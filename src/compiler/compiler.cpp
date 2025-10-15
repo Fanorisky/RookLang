@@ -1,0 +1,192 @@
+#include "compiler.hpp"
+#include <algorithm>
+#include <fstream>
+#include <set>
+
+namespace rook {
+namespace {
+bool primitive(const std::string& s) {
+    return s == "Int" || s == "Bool" || s == "Float" || s == "String";
+}
+bool reserved(const std::string& s) {
+    return s == "Void" || primitive(s) ||
+           std::ranges::any_of(builtins(), [&](auto& b) { return b.name == s; });
+}
+} // namespace
+void Compilation::checkType(std::string t, Loc loc) const {
+    while (arrayType(t))
+        t = element(t);
+    if (!primitive(t) && p.classId(t) < 0) fail(loc, "unknown value type '" + t + "'");
+}
+int Compilation::method(int cls, const std::string& name) const {
+    if (cls < 0) return -1;
+    const auto& methods = p.classes[cls].methods;
+    for (size_t j = 0; j < methods.size(); ++j)
+        if (p.functions[methods[j]].name.ends_with("." + name)) return int(j);
+    return -1;
+}
+int Compilation::field(int cls, const std::string& name) const {
+    if (cls < 0) return -1;
+    const auto& fields = p.classes[cls].fields;
+    for (size_t j = 0; j < fields.size(); ++j)
+        if (fields[j].name == name) return int(j);
+    return -1;
+}
+int Compilation::declare(const ast::Fn& f, int owner) {
+    Function fn{};
+    fn.name = f.name.text;
+    fn.result = f.result;
+    fn.loc = f.name.loc;
+    if (owner >= 0) {
+        auto name = p.classes[owner].name;
+        fn.regs.push_back({name, "this"});
+        fn.name = name + "." + fn.name;
+    } else if (reserved(fn.name) || p.classId(fn.name) >= 0 || globals.contains(fn.name) ||
+               externals.contains(fn.name)) {
+        fail(fn.loc, "duplicate global '" + fn.name + "'");
+    }
+    if (fn.result != "Void") checkType(fn.result, fn.loc);
+    std::set<std::string> seen;
+    for (auto& a : f.params) {
+        checkType(a.type, fn.loc);
+        if (!seen.insert(a.name).second) fail(fn.loc, "duplicate parameter '" + a.name + "'");
+        fn.regs.push_back(a);
+    }
+    fn.params = int(fn.regs.size());
+    if (f.external) {
+        int index = int(p.externals.size());
+        externals.emplace(fn.name, index);
+        p.externals.push_back(std::move(fn));
+        return index;
+    }
+    int index = int(p.functions.size());
+    if (owner < 0) globals.emplace(fn.name, index);
+    p.functions.push_back(std::move(fn));
+    bodies.push_back({&f});
+    return index;
+}
+void Compilation::layout(int i, int depth) {
+    if (state[i] == 2) return;
+    const auto& obj = *objects[i];
+    if (state[i] == 1) fail(obj.name.loc, "cyclic inheritance of '" + obj.name.text + "'");
+    if (depth > 128) fail(obj.name.loc, "inheritance too deep");
+    state[i] = 1;
+    auto& cls = p.classes[i];
+    if (!obj.base.empty()) {
+        int base = p.classId(obj.base);
+        if (base < 0) fail(obj.name.loc, "unknown base class '" + obj.base + "'");
+        layout(base, depth + 1);
+        cls.base = base;
+        cls.fields = p.classes[base].fields;
+        cls.methods = p.classes[base].methods;
+        defaults[i] = defaults[base];
+    }
+    for (auto& v : obj.fields) {
+        auto loc = v.name.loc;
+        if (field(i, v.name.text) >= 0 || method(i, v.name.text) >= 0)
+            fail(loc, "duplicate member '" + v.name.text + "'");
+        checkType(v.type, loc);
+        cls.fields.push_back({v.type, v.name.text});
+        int init = -1;
+        if (v.init) {
+            init = int(p.functions.size());
+            p.functions.push_back({cls.name + ".$" + v.name.text, v.type, 0, {}, {}, loc});
+            bodies.push_back({nullptr, &*v.init});
+        }
+        defaults[i].push_back(init);
+    }
+    std::set<std::string> names;
+    for (auto& f : obj.methods) {
+        auto name = f.name.text;
+        auto loc = f.name.loc;
+        if (!names.insert(name).second || field(i, name) >= 0)
+            fail(loc, "duplicate member '" + name + "'");
+        int slot = method(i, name);
+        int func = declare(f, i);
+        if (slot >= 0) {
+            if (!f.overrideMethod)
+                fail(loc, "expected 'override' for inherited method '" + name + "'");
+            const auto& base = p.functions[cls.methods[slot]];
+            const auto& sub = p.functions[func];
+            bool match = base.params == sub.params && base.result == sub.result;
+            for (int j = 1; match && j < sub.params; ++j)
+                match = base.regs[j].type == sub.regs[j].type;
+            if (!match) fail(loc, "override signature mismatch for '" + name + "'");
+            cls.methods[slot] = func;
+        } else {
+            if (f.overrideMethod) fail(loc, "no inherited method '" + name + "' to override");
+            cls.methods.push_back(func);
+        }
+    }
+    state[i] = 2;
+}
+void Compilation::link(bool requireMain) {
+    for (auto& m : modules)
+        for (auto& obj : m.objects) {
+            auto name = obj.name.text;
+            if (reserved(name) || p.classId(name) >= 0)
+                fail(obj.name.loc, "duplicate class '" + name + "'");
+            p.classes.push_back({name, -1, {}, {}});
+            objects.push_back(&obj);
+        }
+    defaults.resize(objects.size());
+    state.resize(objects.size());
+    for (auto& m : modules)
+        for (auto& f : m.functions)
+            declare(f);
+    for (size_t i = 0; i < objects.size(); ++i)
+        layout(int(i));
+    if (globals.contains("main")) {
+        p.entry = globals.at("main");
+        auto& fn = p.functions[p.entry];
+        if (fn.params != 0 || (fn.result != "Int" && fn.result != "Void"))
+            fail(fn.loc, "main must take no parameters and return Void or Int");
+    } else if (requireMain)
+        fail({}, "expected entry point 'fn main()'");
+    for (size_t i = 0; i < p.functions.size(); ++i)
+        lower(int(i));
+}
+Program compile(const fs::path& input, const CompileOptions& opts) {
+    Compilation c;
+    std::set<fs::path> seen;
+    auto add = [&](const fs::path& path) {
+        auto file = fs::weakly_canonical(fs::absolute(path));
+        if (seen.insert(file).second) c.p.files.push_back(file.string());
+    };
+    add(input);
+    for (size_t i = 0; i < c.p.files.size(); ++i) {
+        std::string file = c.p.files[i];
+        if (i >= 1024) c.fail({int(i)}, "too many imported modules");
+        auto source = opts.overlay ? opts.overlay(file) : std::nullopt;
+        if (!source) {
+            std::ifstream s(file, std::ios::binary);
+            if (!s || !fs::is_regular_file(file)) c.fail({int(i)}, "cannot read source");
+            if (fs::file_size(file) > 16 * 1024 * 1024) c.fail({int(i)}, "source exceeds 16 MiB");
+            source = std::string(std::istreambuf_iterator<char>(s), {});
+        }
+        c.modules.push_back(ast::parse(file, int(i), *source));
+        std::vector<fs::path> roots{fs::path(file).parent_path()};
+        roots.insert(roots.end(), opts.roots.begin(), opts.roots.end());
+        for (auto& t : c.modules.back().imports) {
+            if (auto pkg = opts.packages.find(t.text); pkg != opts.packages.end()) {
+                add(pkg->second);
+                continue;
+            }
+            bool found = false;
+            for (auto& root : roots) {
+                auto path = root / (t.text + ".rook");
+                if (fs::is_regular_file(path) ||
+                    (opts.overlay && opts.overlay(fs::weakly_canonical(fs::absolute(path))))) {
+                    add(path);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) c.fail(t.loc, "module '" + t.text + "' not found");
+        }
+    }
+    c.link(opts.requireMain);
+    if (c.p.entry >= 0) verify(c.p);
+    return std::move(c.p);
+}
+} // namespace rook

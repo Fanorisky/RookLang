@@ -1,0 +1,464 @@
+#include "compiler.hpp"
+#include <algorithm>
+#include <bit>
+#include <charconv>
+#include <cmath>
+
+namespace rook {
+namespace {
+using namespace ast;
+struct Local {
+    int reg;
+    bool mut;
+};
+struct Loop {
+    std::vector<int> breaks, continues;
+};
+class Lower {
+    Compilation& c;
+    Program& p;
+    Function& f;
+    std::vector<std::map<std::string, Local>> scopes{1};
+    std::vector<Loop> loops;
+    int depth = 0;
+    Loc loc;
+    struct Site {
+        Lower& ctx;
+        Loc old;
+        Site(Lower& ctx, Loc at) : ctx(ctx), old(ctx.loc) {
+            ctx.loc = at;
+            if (++ctx.depth > 256) ctx.error("expression too complex");
+        }
+        ~Site() {
+            ctx.loc = old;
+            --ctx.depth;
+        }
+    };
+    [[noreturn]] void error(const std::string& message) const { c.fail(loc, message); }
+    int pc() const { return int(f.code.size()); }
+    int emit(Op op, int a = -1, int b = -1, int d = -1, int64_t imm = 0,
+             std::vector<int> args = {}) {
+        int i = pc();
+        f.code.push_back({op, loc, a, b, d, imm, std::move(args)});
+        return i;
+    }
+    void patch(int where) { f.code[where].imm = pc(); }
+    int reg(std::string t, std::string name = {}) {
+        if (t == "Void") return -1;
+        f.regs.push_back({std::move(t), std::move(name)});
+        return int(f.regs.size() - 1);
+    }
+    std::string type(int r) const { return r < 0 ? "Void" : f.regs[r].type; }
+    Local lookup(const std::string& name) {
+        for (auto i = scopes.rbegin(); i != scopes.rend(); ++i)
+            if (auto it = i->find(name); it != i->end()) return it->second;
+        error("unknown variable '" + name + "'");
+    }
+    int bind(const std::string& name, const std::string& t, bool mut, int value) {
+        int r = reg(t, name);
+        if (!scopes.back().emplace(name, Local{r, mut}).second)
+            error("duplicate local '" + name + "'");
+        emit(Op::Move, r, value);
+        return r;
+    }
+    int coerce(int r, const std::string& expected) {
+        auto t = type(r);
+        if (t == "Void") error("expected a value, got Void");
+        if (expected.empty() || expected == "*" || p.assignable(t, expected)) return r;
+        if (t == "Int" && expected == "Float") {
+            int dst = reg("Float");
+            emit(Op::Widen, dst, r);
+            return dst;
+        }
+        error("expected " + expected + ", got " + t);
+    }
+    int value(const Expr& e, const std::string& expected = {}) {
+        Site site(*this, e.token.loc);
+        return coerce(expr(e, expected), expected);
+    }
+    int literal(const std::string& t, Op op, int64_t n) {
+        int dst = reg(t);
+        emit(op, dst, -1, -1, n);
+        return dst;
+    }
+    int binary(const std::string& op, int lhs, int rhs) {
+        auto lt = type(lhs), rt = type(rhs);
+        if (lt == "Int" && rt == "Float") {
+            lhs = coerce(lhs, rt);
+            lt = rt;
+        }
+        if (lt == "Float" && rt == "Int") {
+            rhs = coerce(rhs, lt);
+            rt = lt;
+        }
+        auto result = [&](const std::string& t, Op code) {
+            int dst = reg(t);
+            emit(code, dst, lhs, rhs);
+            return dst;
+        };
+        if ((op == "==" || op == "!=") && (p.assignable(lt, rt) || p.assignable(rt, lt))) {
+            int dst = result("Bool", Op::Equal);
+            if (op == "!=") emit(Op::Not, dst, dst);
+            return dst;
+        }
+        if (lt == rt && lt == "String" && op == "+") return result(lt, Op::Concat);
+        if (lt == rt && (lt == "Int" || lt == "Float")) {
+            bool i = lt == "Int";
+            if (op == "+") return result(lt, i ? Op::AddI : Op::AddF);
+            if (op == "-") return result(lt, i ? Op::SubI : Op::SubF);
+            if (op == "*") return result(lt, i ? Op::MulI : Op::MulF);
+            if (op == "/") return result(lt, i ? Op::DivI : Op::DivF);
+            if (i && op == "%") return result(lt, Op::ModI);
+            if (op == ">" || op == ">=") std::swap(lhs, rhs);
+            if (op == "<" || op == ">") return result("Bool", i ? Op::LessI : Op::LessF);
+            if (op == "<=" || op == ">=") return result("Bool", i ? Op::LeI : Op::LeF);
+        }
+        error("operator '" + op + "' is undefined for " + lt + " and " + rt);
+    }
+    static std::vector<std::string> paramTypes(const Function& fn, int skip = 0) {
+        std::vector<std::string> types;
+        for (int j = skip; j < fn.params; ++j)
+            types.push_back(fn.regs[j].type);
+        return types;
+    }
+    void arity(const Expr& e, size_t n) {
+        if (e.children.size() != n + 1)
+            error("'" + e.children[0].token.text + "' expects " + std::to_string(n) +
+                  " argument(s), got " + std::to_string(e.children.size() - 1));
+    }
+    int call(const Expr& e) {
+        auto& target = e.children[0];
+        auto name = target.token.text;
+        Site site(*this, target.token.loc);
+        std::vector<int> args;
+        auto invoke = [&](Op op, int index, const std::string& result,
+                          const std::vector<std::string>& params) {
+            arity(e, params.size());
+            for (size_t i = 0; i < params.size(); ++i)
+                args.push_back(value(e.children[i + 1], params[i]));
+            int dst = reg(result);
+            emit(op, dst, -1, -1, index, std::move(args));
+            return dst;
+        };
+        if (target.kind == E::Member) {
+            int obj = value(target.children[0]);
+            auto t = type(obj);
+            if (arrayType(t)) {
+                if (name == "push") {
+                    arity(e, 1);
+                    int item = value(e.children[1], element(t));
+                    emit(Op::Push, obj, item);
+                    return -1;
+                }
+                if (name == "pop") {
+                    arity(e, 0);
+                    int dst = reg(element(t));
+                    emit(Op::Pop, dst, obj);
+                    return dst;
+                }
+                if (name == "remove") {
+                    arity(e, 1);
+                    int idx = value(e.children[1], "Int");
+                    emit(Op::Remove, obj, idx);
+                    return -1;
+                }
+                if (name == "clear") {
+                    arity(e, 0);
+                    emit(Op::Clear, obj);
+                    return -1;
+                }
+            }
+            int cls = p.classId(t), slot = c.method(cls, name);
+            if (slot < 0) error(t + " has no method '" + name + "'");
+            args.push_back(obj);
+            const auto& fn = p.functions[p.classes[cls].methods[slot]];
+            return invoke(Op::Virtual, slot, fn.result, paramTypes(fn, 1));
+        }
+        if (target.kind != E::Name) error("expected a function, class or method");
+        if (c.globals.contains(name)) {
+            int i = c.globals.at(name);
+            auto& fn = p.functions[i];
+            return invoke(Op::Call, i, fn.result, paramTypes(fn));
+        }
+        if (c.externals.contains(name)) {
+            int i = c.externals.at(name);
+            auto& fn = p.externals[i];
+            return invoke(Op::External, i, fn.result, paramTypes(fn));
+        }
+        int cls = p.classId(name);
+        if (cls >= 0) {
+            const auto& fields = p.classes[cls].fields;
+            if (e.children.size() > fields.size() + 1) arity(e, fields.size());
+            for (size_t i = 0; i < fields.size(); ++i) {
+                if (i + 1 < e.children.size())
+                    args.push_back(value(e.children[i + 1], fields[i].type));
+                else {
+                    int init = c.defaults[cls][i];
+                    if (init < 0) error("missing initializer for " + name + "." + fields[i].name);
+                    int r = reg(fields[i].type);
+                    emit(Op::Call, r, -1, -1, init);
+                    args.push_back(r);
+                }
+            }
+            int dst = reg(name);
+            emit(Op::New, dst, -1, -1, cls, std::move(args));
+            return dst;
+        }
+        for (size_t i = 0; i < builtins().size(); ++i) {
+            auto& b = builtins()[i];
+            if (name == b.name) return invoke(Op::Builtin, int(i), b.result, b.params);
+        }
+        error("unknown function '" + name + "'");
+    }
+    int expr(const Expr& e, const std::string& expected = {}) {
+        auto& s = e.token.text;
+        auto& x = e.children;
+        switch (e.kind) {
+        case E::Int: {
+            int64_t n = 0;
+            bool hex = s.starts_with("0x") || s.starts_with("0X");
+            if (std::from_chars(s.data() + (hex ? 2 : 0), s.data() + s.size(), n, hex ? 16 : 10)
+                    .ec != std::errc{})
+                error("integer literal out of range");
+            return literal("Int", Op::Int, n);
+        }
+        case E::Float: {
+            double n = 0;
+            if (std::from_chars(s.data(), s.data() + s.size(), n).ec != std::errc{} ||
+                !std::isfinite(n))
+                error("float literal out of range");
+            return literal("Float", Op::Float, std::bit_cast<int64_t>(n));
+        }
+        case E::String: {
+            auto [it, newString] = c.strings.emplace(s, int(p.strings.size()));
+            if (newString) p.strings.push_back(s);
+            return literal("String", Op::String, it->second);
+        }
+        case E::Bool:
+            return literal("Bool", Op::Bool, s == "true");
+        case E::Name:
+            return lookup(s).reg;
+        case E::Call:
+            return call(e);
+        case E::Unary: {
+            if (s == "-" && x[0].kind == E::Int && x[0].token.text == "9223372036854775808")
+                return literal("Int", Op::Int, INT64_MIN);
+            int src = value(x[0]);
+            auto t = type(src);
+            int dst = reg(t);
+            if (s == "!" && t == "Bool")
+                emit(Op::Not, dst, src);
+            else if (s == "-" && (t == "Int" || t == "Float"))
+                emit(t == "Int" ? Op::NegI : Op::NegF, dst, src);
+            else
+                error("invalid unary '" + s + "' on " + t);
+            return dst;
+        }
+        case E::Binary: {
+            int lhs = value(x[0]);
+            if (s == "&&" || s == "||") {
+                int dst = reg("Bool");
+                emit(Op::Move, dst, coerce(lhs, "Bool"));
+                int test = lhs;
+                if (s == "||") {
+                    test = reg("Bool");
+                    emit(Op::Not, test, lhs);
+                }
+                int skip = emit(Op::Unless, test);
+                int rhs = value(x[1], "Bool");
+                emit(Op::Move, dst, rhs);
+                patch(skip);
+                return dst;
+            }
+            int rhs = value(x[1]);
+            return binary(s, lhs, rhs);
+        }
+        case E::Array: {
+            std::string t = arrayType(expected) ? element(expected) : "";
+            if (x.empty() && t.empty()) error("empty array needs a type, e.g. let a: [Int] = []");
+            std::vector<int> args;
+            for (auto& item : x) {
+                int r = value(item, t);
+                if (t.empty()) t = type(r);
+                args.push_back(r);
+            }
+            int dst = reg("[" + t + "]");
+            emit(Op::Array, dst, -1, -1, 0, std::move(args));
+            return dst;
+        }
+        case E::Member: {
+            int obj = value(x[0]);
+            auto t = type(obj);
+            if ((arrayType(t) || t == "String") && s == "length") {
+                int dst = reg("Int");
+                emit(Op::Length, dst, obj);
+                return dst;
+            }
+            int cls = p.classId(t), field = c.field(cls, s);
+            if (field < 0) error(t + " has no field '" + s + "'");
+            int dst = reg(p.classes[cls].fields[field].type);
+            emit(Op::Get, dst, obj, -1, field);
+            return dst;
+        }
+        case E::Index: {
+            int obj = value(x[0]);
+            auto t = type(obj);
+            if (!arrayType(t)) error("cannot index " + t);
+            int idx = value(x[1], "Int"), dst = reg(element(t));
+            emit(Op::Load, dst, obj, idx);
+            return dst;
+        }
+        }
+        error("invalid expression");
+    }
+    // Evaluate receiver and index once, before either side of a compound assignment.
+    void assign(const Stmt& s) {
+        auto& lhs = s.exprs[0];
+        bool compound = s.token.text != "=";
+        int obj = -1, index = -1, old = -1;
+        std::string t;
+        if (lhs.kind == E::Name) {
+            auto local = lookup(lhs.token.text);
+            if (!local.mut) error("cannot assign to immutable '" + lhs.token.text + "'");
+            old = local.reg;
+            t = type(old);
+        } else if (lhs.kind == E::Member) {
+            obj = value(lhs.children[0]);
+            int cls = p.classId(type(obj));
+            index = c.field(cls, lhs.token.text);
+            if (index < 0) error("unknown or read-only field '" + lhs.token.text + "'");
+            t = p.classes[cls].fields[index].type;
+            if (compound) {
+                old = reg(t);
+                emit(Op::Get, old, obj, -1, index);
+            }
+        } else if (lhs.kind == E::Index) {
+            obj = value(lhs.children[0]);
+            if (!arrayType(type(obj))) error("cannot index " + type(obj));
+            index = value(lhs.children[1], "Int");
+            t = element(type(obj));
+            if (compound) {
+                old = reg(t);
+                emit(Op::Load, old, obj, index);
+            }
+        } else
+            error("invalid assignment target");
+        int rhs = value(s.exprs[1], compound ? "" : t);
+        if (compound) rhs = coerce(binary(s.token.text.substr(0, 1), old, rhs), t);
+        if (lhs.kind == E::Name)
+            emit(Op::Move, old, rhs);
+        else if (lhs.kind == E::Member)
+            emit(Op::Set, obj, rhs, -1, index);
+        else
+            emit(Op::Store, obj, index, rhs);
+    }
+    bool block(const std::vector<Stmt>& body, bool nested = true) {
+        if (nested) scopes.emplace_back();
+        bool terminal = false;
+        for (auto& s : body) {
+            Site site(*this, s.token.loc);
+            if (terminal) error("unreachable statement");
+            terminal = statement(s);
+        }
+        if (nested) scopes.pop_back();
+        return terminal;
+    }
+    bool statement(const Stmt& s) {
+        auto& x = s.exprs;
+        switch (s.kind) {
+        case S::Decl: {
+            if (!s.type.empty()) c.checkType(s.type, loc);
+            int r = value(x[0], s.type);
+            bind(s.name, s.type.empty() ? type(r) : s.type, s.mut, r);
+            break;
+        }
+        case S::Assign:
+            assign(s);
+            break;
+        case S::Eval:
+            if (x[0].kind != E::Call) error("only calls can be used as expression statements");
+            expr(x[0]);
+            break;
+        case S::Return: {
+            if (x.empty() && f.result != "Void") error("expected return value of type " + f.result);
+            if (!x.empty() && f.result == "Void") error("Void function cannot return a value");
+            int r = x.empty() ? -1 : value(x[0], f.result);
+            emit(Op::Return, r);
+            return true;
+        }
+        case S::If: {
+            int cond = value(x[0], "Bool");
+            int alt = emit(Op::Unless, cond);
+            bool left = block(s.body);
+            int done = left || s.other.empty() ? -1 : emit(Op::Jump);
+            patch(alt);
+            bool right = block(s.other);
+            if (done >= 0) patch(done);
+            return left && right;
+        }
+        case S::Break:
+        case S::Continue: {
+            if (loops.empty()) error("'" + s.token.text + "' outside loop");
+            auto& loop = loops.back();
+            (s.kind == S::Break ? loop.breaks : loop.continues).push_back(emit(Op::Jump));
+            return true;
+        }
+        case S::While:
+        case S::For: {
+            bool range = s.kind == S::For;
+            int it = -1, end = -1;
+            scopes.emplace_back();
+            if (range) {
+                int start = value(x[0], "Int");
+                end = reg("Int");
+                int limit = value(x[1], "Int");
+                emit(Op::Move, end, limit);
+                it = bind(s.name, "Int", false, start);
+            }
+            int top = pc(), cond;
+            if (range) {
+                cond = reg("Bool");
+                emit(Op::LessI, cond, it, end);
+            } else
+                cond = value(x[0], "Bool");
+            int done = emit(Op::Unless, cond);
+            loops.emplace_back();
+            block(s.body);
+            for (int jump : loops.back().continues)
+                patch(jump);
+            if (range) {
+                int one = literal("Int", Op::Int, 1);
+                emit(Op::AddI, it, it, one);
+            }
+            emit(Op::Jump, -1, -1, -1, top);
+            patch(done);
+            for (int jump : loops.back().breaks)
+                patch(jump);
+            loops.pop_back();
+            scopes.pop_back();
+            break;
+        }
+        }
+        return false;
+    }
+
+  public:
+    Lower(Compilation& c, int i) : c(c), p(c.p), f(p.functions[i]), loc(f.loc) {
+        for (int r = 0; r < f.params; ++r)
+            scopes[0][f.regs[r].name] = {r, false};
+        auto body = c.bodies[i];
+        if (body.init) {
+            int r = value(*body.init, f.result);
+            emit(Op::Return, r);
+        } else if (!block(body.fn->body, false)) {
+            if (f.result != "Void") error("not all paths return " + f.result);
+            if (!f.code.empty()) loc = f.code.back().loc;
+            emit(Op::Return);
+        }
+    }
+};
+} // namespace
+void Compilation::lower(int i) {
+    Lower(*this, i);
+}
+} // namespace rook
