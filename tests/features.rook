@@ -1,0 +1,71 @@
+/* Nested comments /* work here */ and end here. */
+class Score {
+    var base: Int
+    var history: [Int] = []
+    fn read() -> Int { return this.base }
+    fn increase(n: Int) {
+        this.base += n
+        this.history.push(this.base)
+    }
+}
+
+class DoubleScore extends Score {
+    override fn read() -> Int { return this.base * 2 }
+}
+
+fn show(score: Score) -> Int { return score.read() }
+fn fail() -> Bool {
+    assert(false, "short-circuit failed")
+    return false
+}
+
+fn main() {
+    let score = DoubleScore(3)
+    score.increase(5)
+    let polymorphic: [Score] = [score, Score(4)]
+    assert(show(polymorphic[0]) == 16 && show(polymorphic[1]) == 4, "virtual dispatch")
+    assert(score.history.length == 1 && polymorphic[1].history.length == 0, "default arrays must be fresh")
+    let values = [2, 4, 6]
+    values[1] += 6
+    values.push(8)
+    values.remove(0)
+    assert(values.pop() == 8 && values[0] == 10, "array updates")
+    values.clear()
+    assert(values.length == 0, "clear")
+    let matrix: [[Float]] = [[1, 2.5], [3, 4]]
+    matrix[0][0] *= 2
+    assert(matrix[0][0] == 2.0, "nested arrays")
+    var total = 0
+    var limit = 10
+    for i in 0..limit {
+        if i == 2 { continue }
+        if i == 8 { break }
+        total += i
+        limit = 2
+    }
+    assert(total == 26, "for range captured once")
+    while total > 1 {
+        total /= 2
+        if total > 1 { continue }
+    }
+    assert(total == 1, "while")
+    assert(true || fail(), "or")
+    assert(!(false && fail()), "and")
+    assert(0xFF == 255 && -13 % 5 == -3 && -13 / 5 == -2, "int")
+    assert(9223372036854775807 + 1 == -9223372036854775808, "overflow")
+    assert(-9223372036854775808 / -1 == -9223372036854775808, "division overflow")
+    assert(-9223372036854775808 % -1 == 0, "remainder overflow")
+    assert(3.5e-1 * 2 + 1 == 1.7, "float")
+    assert((4 + 3 * 2 - 8 / 4) == 8 && (2.0 - 1) / 4 == 0.25, "precedence")
+    assert(ceil(0.1) == 1 && floor(-0.2) == -1, "rounding")
+    assert(abs(-1.5) == 1.5 && clamp(32, 0, 10) == 10, "math")
+    assert(pow(2, 5) == 32 && sqrt(16) == 4 && cos(0) == 1 && sin(0) == 0, "math")
+    seed(20)
+    let a = random()
+    seed(20)
+    assert(a == random() && a < 1 && a >= 0, "random seed")
+    assert(substring("rook", 1, 2) == "oo", "string")
+    assert("}".length == 1 && "true" != "false", "string tokens")
+    print("rook \"castle\" \\ λ")
+    print("ok " + str(score.read()) + " " + str(2.5))
+}

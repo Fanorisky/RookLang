@@ -1,0 +1,183 @@
+#include "rook/embed.h"
+#include "rook/vm.hpp"
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+
+using namespace rook;
+namespace {
+void check(bool ok, const std::string& explanation) {
+    if (!ok) throw std::runtime_error(explanation);
+}
+template <class F> void reject(F test, const std::string& why) {
+    try {
+        test();
+    } catch (const std::exception& e) {
+        check(std::string(e.what()).find(why) != std::string::npos,
+              "expected '" + why + "', got " + e.what());
+        return;
+    }
+    throw std::runtime_error("expected failure: " + why);
+}
+Program source(const std::string& text) {
+    CompileOptions opts;
+    opts.overlay = [&](const fs::path&) { return text; };
+    return compile("unit.rook", opts);
+}
+void codec() {
+    auto p = source("fn main() -> Int { let a = 42; if true { return a } return 0 }");
+    std::ostringstream out;
+    save(p, out);
+    auto bytes = out.str();
+    std::istringstream in(bytes);
+    auto copy = load(in);
+    check(VM(copy).run() == 42, "bytecode round trip");
+    char error[8];
+    int status = 0;
+    check(!cv_run_bytes(bytes.data(), bytes.size(), nullptr, &status, error, sizeof error) &&
+              status == 42 && error[0] == 0,
+          "C host failed to run bytes");
+    check(cv_run_bytes(bytes.data(), 4, nullptr, &status, error, sizeof error) && status == 0 &&
+              error[0] && error[7] == 0,
+          "C host lost loader error");
+    std::ostringstream encoded;
+    save(copy, encoded);
+    check(encoded.str() == bytes, "bytecode not canonical");
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        std::istringstream truncated(bytes.substr(0, i));
+        reject([&] { load(truncated); }, "bytecode");
+    }
+    std::istringstream trailing(bytes + "x");
+    reject([&] { load(trailing); }, "trailing bytes");
+    auto invalid = [&](auto fn, const std::string& msg) {
+        auto bad = p;
+        fn(bad.functions[bad.entry].code);
+        reject([&] { verify(bad); }, msg);
+    };
+    invalid([](auto& code) { code[0].op = Op::Count; }, "unknown opcode");
+    invalid([](auto& code) { code[0].args = {-1}; }, "unexpected argument list");
+    invalid([](auto& code) { code[0].a = 999; }, "index out of range");
+    invalid(
+        [](auto& code) {
+            code[0].op = Op::Bool;
+            code[0].imm = 1;
+        },
+        "wrong destination type");
+    invalid(
+        [](auto& code) {
+            code[0].op = Op::Jump;
+            code[0].imm = 1;
+        },
+        "uninitialized register");
+    invalid([](auto& code) { code[0].loc.file = -1; }, "index out of range");
+    invalid(
+        [](auto& code) {
+            code[0].op = Op::Jump;
+            code[0].imm = -2;
+        },
+        "index out of range");
+    auto branches = source("fn main() -> Int { var n = 1; if true { n = 2 } return n }");
+    auto& code = branches.functions[0].code;
+    code[1].op = Op::Jump;
+    code[1].imm = 2;
+    reject([&] { verify(branches); }, "uninitialized register");
+}
+CvValue greet(CvContext* ctx, const CvValue* args, int n, void* data) {
+    check(n == 1 && args[0].tag == CV_STRING, "native signature mismatch");
+    ++*static_cast<int*>(data);
+    auto msg = std::string("hi ") + cv_chars(args[0]);
+    return cv_string(ctx, msg.c_str());
+}
+void embedding() {
+    auto p = source(R"(
+extern fn greet(name: String) -> String
+fn main() {
+    for i in 0..500 {
+        assert(greet("Rook") == "hi Rook", "bad binding")
+    }
+}
+)");
+    reject([&] { VM(p).run(); }, "unbound native function: greet");
+    VM vm(p);
+    int calls = 0;
+    vm.bind("greet", greet, &calls);
+    check(vm.run() == 0 && calls == 500, "embedding callback was not called");
+    check(vm.context().heap.size() < 256, "collector did not reclaim temporary strings");
+    VM wrong(p);
+    wrong.bind("greet", [](CvContext*, const CvValue*, int, void*) { return cv_bool(1); });
+    reject([&] { wrong.run(); }, "bad native return type");
+}
+void memory() {
+    auto p = source(R"(
+class Node {
+    var edges: [Node] = []
+    var label: String = "root"
+}
+fn discard() {
+    let a = Node()
+    let b = Node()
+    a.edges.push(b)
+    b.edges.push(a)
+}
+fn main() {
+    let keep = Node()
+    keep.edges.push(Node())
+    keep.edges[0].label = "saved"
+    for i in 0..1000 { discard() }
+    collect()
+    assert(heapSize() < 20, "cycle leaked")
+    assert(keep.edges[0].label == "saved", "lost nested root")
+}
+)");
+    VM vm(std::move(p));
+    check(vm.run() == 0, "GC root test failed");
+    check(vm.context().stack.empty(), "unbalanced call stack");
+}
+void reload() {
+    const std::string body = R"(
+fn main() -> Int { return playFrames() }
+fn playFrames() -> Int {
+    window(32, 32, "watch", 1)
+    var total = 0
+    while running() {
+        total += points()
+        present()
+    }
+    return total
+})";
+    auto original = source("fn points() -> Int { return 1 }" + body);
+    auto revised = source("fn points() -> Int { let x = 3; return x * 2 }" + body);
+    auto changed = source("class NewType {} fn points() -> Int { return 100 }" + body);
+    Options opts;
+    opts.headless = true;
+    opts.frames = 4;
+    VM vm(original, opts);
+    int tick = 0;
+    vm.watch([&]() -> std::optional<Program> {
+        switch (++tick) {
+        case 1:
+            return revised;
+        case 2:
+            return changed;
+        case 3:
+            throw std::runtime_error("deliberate syntax error");
+        default:
+            return std::nullopt;
+        }
+    });
+    check(vm.run() == 19 && tick == 4, "invalid hot reload or state loss");
+}
+} // namespace
+int main() {
+    try {
+        codec();
+        embedding();
+        memory();
+        reload();
+        std::cout << "Core tests passed\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << "\n";
+        return 1;
+    }
+}

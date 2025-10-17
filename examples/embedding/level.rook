@@ -1,0 +1,6 @@
+extern fn award(points: Int) -> Int
+
+fn main() {
+    award(25)
+    assert(award(75) == 100, "host score out of sync")
+}
