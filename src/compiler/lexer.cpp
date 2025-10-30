@@ -5,6 +5,16 @@
 namespace rook::ast {
 std::vector<Token> lex(const std::string& path, int file, const std::string& s) {
     std::vector<Token> tokens;
+    // Each interpolation is lowered to a grouped string concatenation. Only
+    // braces in the expression count; quotes and comments use normal lexing.
+    struct Splice {
+        Loc start;
+        int depth;
+    };
+    std::vector<Splice> splices;
+    auto symbol = [&](std::string value, Loc at) {
+        tokens.push_back({Kind::Symbol, std::move(value), at});
+    };
     size_t i = 0;
     Loc loc{file};
     auto peek = [&](size_t n = 0) -> unsigned char { return i + n < s.size() ? s[i + n] : 0; };
@@ -75,12 +85,31 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s) 
                 }
             }
             add(Kind::Number);
-        } else if (peek() == '"') {
+        } else if (peek() == '"' || (peek() == '}' && !splices.empty() && !splices.back().depth)) {
+            bool resumed = peek() == '}';
+            if (resumed) {
+                splices.pop_back();
+                symbol(")", start);
+                symbol("+", start);
+            }
             advance();
+            bool more = false;
             std::string str;
             while (i < s.size() && peek() != '"') {
                 if (peek() == '\n' || peek() == 0)
                     throw Diagnostic(path, start, "unterminated string");
+                if (peek() == '$' && peek(1) == '{') {
+                    if (!resumed) symbol("(", start);
+                    tokens.push_back({Kind::String, std::move(str), start});
+                    symbol("+", loc);
+                    tokens.push_back({Kind::Id, "str", loc});
+                    symbol("(", loc);
+                    splices.push_back({loc, 0});
+                    advance();
+                    advance();
+                    more = true;
+                    break;
+                }
                 if (peek() != '\\') {
                     str += advance();
                     continue;
@@ -89,6 +118,9 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s) 
                 if (i == s.size()) break;
                 auto esc = loc;
                 switch (advance()) {
+                case '$':
+                    str += '$';
+                    break;
                 case 'n':
                     str += '\n';
                     break;
@@ -108,12 +140,18 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s) 
                     throw Diagnostic(path, esc, "unknown string escape");
                 }
             }
+            if (more) continue;
             if (i == s.size()) throw Diagnostic(path, start, "unterminated string");
             advance();
             tokens.push_back({Kind::String, std::move(str), start});
+            if (resumed) symbol(")", loc);
         } else {
             constexpr std::string_view symbols = "(){}[],:;.+-*/%<>=!&|";
             char c = advance();
+            if (!splices.empty()) {
+                if (c == '{') ++splices.back().depth;
+                if (c == '}') --splices.back().depth;
+            }
             if (symbols.find(c) == symbols.npos)
                 throw Diagnostic(path, start, "unexpected character");
             if ((peek() == '=' && std::string_view("+-*/%<>=!").find(c) != symbols.npos) ||
@@ -122,6 +160,8 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s) 
             add(Kind::Symbol);
         }
     }
+    if (!splices.empty())
+        throw Diagnostic(path, splices.back().start, "unterminated interpolation");
     tokens.push_back({Kind::End, "<eof>", loc});
     return tokens;
 }
