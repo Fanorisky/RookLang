@@ -1,0 +1,3 @@
+// override cannot restrict visibility
+class Key { fn test() {} }
+class Derived extends Key { private override fn test() {} }

@@ -21,6 +21,19 @@ class Lower {
     std::vector<std::map<std::string, Local>> scopes{1};
     std::vector<Loop> loops;
     int depth = 0;
+    int owner = -1;
+    void access(Compilation::Member member, const std::string& name) {
+        if (member.access == Access::Public || member.owner == owner) return;
+        if (member.access == Access::Protected && owner >= 0 &&
+            p.assignable(p.classes[owner].name, p.classes[member.owner].name))
+            return;
+        auto label = member.access == Access::Private ? "private" : "protected";
+        error(std::string("cannot access ") + label + " member '" + name + "'");
+    }
+    void methodAccess(int index) {
+        auto& method = c.bodies[index];
+        access({method.owner, method.fn->access}, p.functions[index].name);
+    }
     Loc loc;
     struct Site {
         Lower& ctx;
@@ -170,6 +183,7 @@ class Lower {
             }
             int cls = p.classId(t), slot = c.method(cls, name);
             if (slot < 0) error(t + " has no method '" + name + "'");
+            methodAccess(p.classes[cls].methods[slot]);
             args.push_back(obj);
             const auto& fn = p.functions[p.classes[cls].methods[slot]];
             return invoke(Op::Virtual, slot, fn.result, paramTypes(fn, 1));
@@ -190,9 +204,10 @@ class Lower {
             const auto& fields = p.classes[cls].fields;
             if (e.children.size() > fields.size() + 1) arity(e, fields.size());
             for (size_t i = 0; i < fields.size(); ++i) {
-                if (i + 1 < e.children.size())
+                if (i + 1 < e.children.size()) {
+                    access(c.fieldAccess[cls][i], fields[i].name);
                     args.push_back(value(e.children[i + 1], fields[i].type));
-                else {
+                } else {
                     int init = c.defaults[cls][i];
                     if (init < 0) error("missing initializer for " + name + "." + fields[i].name);
                     int r = reg(fields[i].type);
@@ -296,6 +311,7 @@ class Lower {
             }
             int cls = p.classId(t), field = c.field(cls, s);
             if (field < 0) error(t + " has no field '" + s + "'");
+            access(c.fieldAccess[cls][field], s);
             int dst = reg(p.classes[cls].fields[field].type);
             emit(Op::Get, dst, obj, -1, field);
             return dst;
@@ -327,6 +343,7 @@ class Lower {
             int cls = p.classId(type(obj));
             index = c.field(cls, lhs.token.text);
             if (index < 0) error("unknown or read-only field '" + lhs.token.text + "'");
+            access(c.fieldAccess[cls][index], lhs.token.text);
             t = p.classes[cls].fields[index].type;
             if (compound) {
                 old = reg(t);
@@ -447,6 +464,7 @@ class Lower {
         for (int r = 0; r < f.params; ++r)
             scopes[0][f.regs[r].name] = {r, false};
         auto body = c.bodies[i];
+        owner = body.owner;
         if (body.init) {
             int r = value(*body.init, f.result);
             emit(Op::Return, r);

@@ -1,0 +1,3 @@
+// cannot access private
+class Key { private var n: Int = 1 }
+class Derived extends Key { fn get() -> Int { return this.n } }

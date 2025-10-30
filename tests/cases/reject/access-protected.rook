@@ -1,0 +1,3 @@
+// cannot access protected
+class Key { protected fn unseen() {} }
+fn main() { Key().unseen() }
