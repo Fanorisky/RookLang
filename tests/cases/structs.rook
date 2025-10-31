@@ -1,0 +1,42 @@
+struct Point {
+    var x: Int
+    var y: Int
+    fn shift() { this.x += 1 }
+    operator +(p: Point) -> Point { return Point(this.x + p.x, this.y + p.y) }
+}
+struct Pair {
+    var a: Point
+    var b: Point
+}
+class Player {
+    var pos: Point
+    fn position() -> Point { return this.pos }
+}
+fn move(p: Point) { p.x = 9 }
+fn main() {
+    let original = Point(2, 3)
+    var next = original
+    next.shift()
+    assert(next.x == 3 && original.x == 2, "binding")
+    next = original
+    move(original)
+    next.y = 6
+    assert(original == Point(2, 3) && next != original, "argument")
+    let pair = Pair(original, original)
+    let other = pair
+    assert(pair == other, "nested equality")
+    other.a.x = 8
+    assert(pair.a.x == 2 && other.b.x == 2 && other != pair, "nested fields")
+    let values = [original]
+    values.push(original)
+    values[0].shift()
+    values[1] = original
+    values[1].y = 0
+    assert(original.y == 3 && original.x == 2, "array")
+    let player = Player(original)
+    player.pos.shift()
+    player.position().shift()
+    assert(player.pos.x == 3 && original.x == 2, "return")
+    assert(original + next == Point(4, 9), "operator")
+    print("ok")
+}

@@ -1,0 +1,3 @@
+// struct cannot participate
+struct Position {}
+class Entity extends Position {}

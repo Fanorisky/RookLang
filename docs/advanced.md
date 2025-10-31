@@ -15,3 +15,7 @@ Satu kelas dapat mendefinisikan `constructor(name: String) { this.name = name }`
 ## Operator
 
 Deklarasikan `operator +(other: Point) -> Point { ... }` sebagai method. Penerima adalah operand kiri. Operator biner yang dapat diubah ialah `+ - * / % == < <= > >=`, serta unary `-` dan `!`. Perbandingan dan `!` harus menghasilkan Bool. Operator `!=` membalik hasil `==`. Tiap simbol dan jumlah operand memiliki satu implementasi per kelas. Library game menyediakan operasi vektor seperti `pos += velocity * dt`.
+
+## Struct dan semantik nilai
+
+`struct Point { var x: Float; var y: Float }` mendukung constructor, operator, dan method. Inisialisasi variabel, assignment, pemanggilan fungsi, pengembalian nilai, dan penyimpanan elemen menyalin struct. Field struct bersarang ikut disalin. Field kelas dan array tetap menyimpan referensi. `p.x += 1` dan `p.shift()` memodifikasi penerima aslinya. Kesetaraan default membandingkan field. Struct tidak ikut pewarisan kelas dan tidak boleh bersiklus melalui field struct langsung. Representasi internal masih memakai heap dengan helper salin dari compiler. Lihat [pengujian](../tests/cases/structs.rook).

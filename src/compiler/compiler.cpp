@@ -75,6 +75,8 @@ void Compilation::layout(int i, int depth) {
     if (!obj.base.empty()) {
         int base = p.classId(obj.base);
         if (base < 0) fail(obj.name.loc, "unknown base class '" + obj.base + "'");
+        if (obj.flavor == ast::Flavor::Struct || objects[base]->flavor == ast::Flavor::Struct)
+            fail(obj.name.loc, "struct cannot participate in inheritance");
         layout(base, depth + 1);
         cls.base = base;
         cls.fields = p.classes[base].fields;
@@ -131,6 +133,25 @@ void Compilation::layout(int i, int depth) {
     }
     state[i] = 2;
 }
+// Emit one pair of helper functions per value type. Nested structs call their
+// own helpers, so the generated code stays linear in the number of fields.
+void Compilation::structHelpers(int id, int depth) {
+    if (id < 0 || objects[id]->flavor != ast::Flavor::Struct || copies[id] >= 0) return;
+    auto& cls = p.classes[id];
+    auto loc = objects[id]->name.loc;
+    if (copies[id] == -2) fail(loc, "recursive struct layout for '" + cls.name + "'");
+    if (depth > 128) fail(loc, "struct nesting too deep");
+    copies[id] = -2;
+    for (auto& field : cls.fields)
+        structHelpers(p.classId(field.type), depth + 1);
+    copies[id] = int(p.functions.size());
+    p.functions.push_back({cls.name + ".$copy", cls.name, 1, {{cls.name, "self"}}, {}, loc});
+    bodies.push_back({nullptr, nullptr, id});
+    equals[id] = int(p.functions.size());
+    p.functions.push_back(
+        {cls.name + ".$equal", "Bool", 2, {{cls.name, "left"}, {cls.name, "right"}}, {}, loc});
+    bodies.push_back({nullptr, nullptr, id});
+}
 void Compilation::link(bool requireMain) {
     for (auto& m : modules)
         for (auto& obj : m.objects) {
@@ -140,6 +161,8 @@ void Compilation::link(bool requireMain) {
             p.classes.push_back({name, -1, {}, {}});
             objects.push_back(&obj);
         }
+    copies.resize(objects.size(), -1);
+    equals.resize(objects.size(), -1);
     defaults.resize(objects.size());
     constructors.resize(objects.size(), -1);
     fieldAccess.resize(objects.size());
@@ -149,6 +172,8 @@ void Compilation::link(bool requireMain) {
             declare(f);
     for (size_t i = 0; i < objects.size(); ++i)
         layout(int(i));
+    for (size_t i = 0; i < objects.size(); ++i)
+        structHelpers(int(i));
     if (globals.contains("main")) {
         p.entry = globals.at("main");
         auto& fn = p.functions[p.entry];
