@@ -1,0 +1,3 @@
+// cannot access private
+class Key { private constructor() {} }
+fn main() { Key() }

@@ -1,0 +1,4 @@
+// constructor does not initialize
+class Hero { var hp: Int
+    constructor() {}
+}

@@ -39,7 +39,7 @@ int Compilation::declare(const ast::Fn& f, int owner) {
     fn.loc = f.name.loc;
     if (owner >= 0) {
         auto name = p.classes[owner].name;
-        fn.regs.push_back({name, "this"});
+        if (f.name.text != "$new") fn.regs.push_back({name, "this"});
         fn.name = name + "." + fn.name;
     } else if (reserved(fn.name) || p.classId(fn.name) >= 0 || globals.contains(fn.name) ||
                externals.contains(fn.name)) {
@@ -97,6 +97,10 @@ void Compilation::layout(int i, int depth) {
         }
         defaults[i].push_back(init);
     }
+    if (obj.constructor)
+        constructors[i] = declare(*obj.constructor, i);
+    else if (cls.base >= 0 && constructors[cls.base] >= 0)
+        fail(obj.name.loc, "subclass must provide a constructor that calls super");
     std::set<std::string> names;
     for (auto& f : obj.methods) {
         auto name = f.name.text;
@@ -137,6 +141,7 @@ void Compilation::link(bool requireMain) {
             objects.push_back(&obj);
         }
     defaults.resize(objects.size());
+    constructors.resize(objects.size(), -1);
     fieldAccess.resize(objects.size());
     state.resize(objects.size());
     for (auto& m : modules)

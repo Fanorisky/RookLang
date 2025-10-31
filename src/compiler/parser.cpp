@@ -191,12 +191,7 @@ class Parser {
         end();
         return s;
     }
-    Fn function(bool over = false, bool ext = false) {
-        want("fn");
-        Fn f{};
-        f.name = id();
-        f.overrideMethod = over;
-        f.external = ext;
+    void parameters(Fn& f) {
         want("(");
         if (!is(")")) do {
                 auto name = id();
@@ -204,6 +199,14 @@ class Parser {
                 f.params.push_back({type(), name.text});
             } while (eat(",") && !is(")"));
         want(")");
+    }
+    Fn function(bool over = false, bool ext = false) {
+        want("fn");
+        Fn f{};
+        f.name = id();
+        f.overrideMethod = over;
+        f.external = ext;
+        parameters(f);
         if (eat("->")) f.result = type();
         if (ext)
             end();
@@ -224,7 +227,17 @@ class Parser {
         want("{");
         while (!eat("}")) {
             auto access = visibility();
-            if (eat("var")) {
+            if (eat("constructor")) {
+                if (obj.constructor) error("duplicate constructor");
+                Fn f{};
+                f.name = ts[at - 1];
+                f.name.text = "$new";
+                f.access = access;
+                f.result = obj.name.text;
+                parameters(f);
+                f.body = block();
+                obj.constructor = std::move(f);
+            } else if (eat("var")) {
                 Field field{};
                 field.access = access;
                 field.name = id();

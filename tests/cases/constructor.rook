@@ -1,0 +1,24 @@
+class Actor {
+    private var hp: Int
+    var label: String
+    constructor(name: String, level: Int) {
+        this.hp = level * 10
+        this.label = "${name}:${this.hp}"
+        this.hit()
+    }
+    fn hit() { this.hp -= 1 }
+    fn health() -> Int { return this.hp }
+}
+class Knight extends Actor {
+    private var shield: Int
+    constructor(name: String) {
+        super(name, 3)
+        this.shield = 5
+    }
+    fn defense() -> Int { return this.shield + this.health() }
+}
+fn main() {
+    let k = Knight("Rook")
+    assert(k.label == "Rook:30" && k.defense() == 34, "custom constructor")
+    print("ok")
+}

@@ -22,6 +22,13 @@ class Lower {
     std::vector<Loop> loops;
     int depth = 0;
     int owner = -1;
+    bool inConstructor = false;
+    std::vector<int> initial;
+    bool initializing() const { return inConstructor && !scopes.front().contains("this"); }
+    static bool onThis(const Expr& e) {
+        return e.kind == E::Member && e.children[0].kind == E::Name &&
+               e.children[0].token.text == "this";
+    }
     void access(Compilation::Member member, const std::string& name) {
         if (member.access == Access::Public || member.owner == owner) return;
         if (member.access == Access::Protected && owner >= 0 &&
@@ -65,6 +72,7 @@ class Lower {
     Local lookup(const std::string& name) {
         for (auto i = scopes.rbegin(); i != scopes.rend(); ++i)
             if (auto it = i->find(name); it != i->end()) return it->second;
+        if (name == "this" && initializing()) error("initialize every field before using this");
         error("unknown variable '" + name + "'");
     }
     int bind(const std::string& name, const std::string& t, bool mut, int value) {
@@ -201,6 +209,11 @@ class Lower {
         }
         int cls = p.classId(name);
         if (cls >= 0) {
+            int ctor = c.constructors[cls];
+            if (ctor >= 0) {
+                methodAccess(ctor);
+                return invoke(Op::Call, ctor, name, paramTypes(p.functions[ctor]));
+            }
             const auto& fields = p.classes[cls].fields;
             if (e.children.size() > fields.size() + 1) arity(e, fields.size());
             for (size_t i = 0; i < fields.size(); ++i) {
@@ -302,6 +315,12 @@ class Lower {
             return dst;
         }
         case E::Member: {
+            if (initializing() && onThis(e)) {
+                int field = c.field(owner, s);
+                if (field < 0 || initial[field] < 0) error("field '" + s + "' not initialized");
+                access(c.fieldAccess[owner][field], s);
+                return initial[field];
+            }
             int obj = value(x[0]);
             auto t = type(obj);
             if ((arrayType(t) || t == "String") && s == "length") {
@@ -331,6 +350,20 @@ class Lower {
     void assign(const Stmt& s) {
         auto& lhs = s.exprs[0];
         bool compound = s.token.text != "=";
+        if (initializing() && onThis(lhs)) {
+            int field = c.field(owner, lhs.token.text);
+            if (field < 0) error("unknown field '" + lhs.token.text + "'");
+            access(c.fieldAccess[owner][field], lhs.token.text);
+            if (scopes.size() != 1) error("initialize required fields at constructor top level");
+            if (compound && initial[field] < 0) error("field not initialized");
+            auto t = p.classes[owner].fields[field].type;
+            int rhs = value(s.exprs[1], compound ? "" : t);
+            if (compound) rhs = coerce(binary(s.token.text.substr(0, 1), initial[field], rhs), t);
+            int dst = reg(t);
+            emit(Op::Move, dst, rhs);
+            initial[field] = dst;
+            return;
+        }
         int obj = -1, index = -1, old = -1;
         std::string t;
         if (lhs.kind == E::Name) {
@@ -397,6 +430,7 @@ class Lower {
             expr(x[0]);
             break;
         case S::Return: {
+            if (inConstructor) error("constructor cannot return explicitly");
             if (x.empty() && f.result != "Void") error("expected return value of type " + f.result);
             if (!x.empty() && f.result == "Void") error("Void function cannot return a value");
             int r = x.empty() ? -1 : value(x[0], f.result);
@@ -459,13 +493,68 @@ class Lower {
         return false;
     }
 
+    // Keep required fields in typed registers until the object is fully initialized.
+    // This prevents a partially constructed reference from escaping into user code.
+    void constructor(const Fn& fn) {
+        inConstructor = true;
+        auto& cls = p.classes[owner];
+        initial.resize(cls.fields.size(), -1);
+        size_t start = 0, firstField = 0;
+        if (cls.base >= 0) {
+            Expr super{E::Call, fn.name, {{E::Name, fn.name, {}}}};
+            if (!fn.body.empty() && fn.body.front().kind == S::Eval) {
+                auto& expr = fn.body.front().exprs[0];
+                if (expr.kind == E::Call && expr.children.front().kind == E::Name &&
+                    expr.children.front().token.text == "super") {
+                    super = expr;
+                    start = 1;
+                }
+            }
+            if (!start && c.constructors[cls.base] >= 0)
+                error("expected super(...) first in constructor");
+            auto& parent = p.classes[cls.base];
+            super.children[0].token.text = parent.name;
+            int parentReg = call(super);
+            firstField = parent.fields.size();
+            for (size_t j = 0; j < firstField; ++j) {
+                initial[j] = reg(cls.fields[j].type);
+                emit(Op::Get, initial[j], parentReg, -1, j);
+            }
+        }
+        for (size_t j = firstField; j < initial.size(); ++j) {
+            int init = c.defaults[owner][j];
+            if (init >= 0) {
+                initial[j] = reg(cls.fields[j].type);
+                emit(Op::Call, initial[j], -1, -1, init);
+            }
+        }
+        auto finish = [&] {
+            if (!initializing() || std::ranges::find(initial, -1) != initial.end()) return;
+            int self = reg(cls.name, "this");
+            emit(Op::New, self, -1, -1, owner, initial);
+            scopes.front()["this"] = {self, false};
+        };
+        finish();
+        for (size_t j = start; j < fn.body.size(); ++j) {
+            Site site(*this, fn.body[j].token.loc);
+            statement(fn.body[j]);
+            finish();
+        }
+        for (size_t j = 0; j < initial.size(); ++j)
+            if (initial[j] < 0)
+                error("constructor does not initialize '" + cls.fields[j].name + "'");
+        emit(Op::Return, lookup("this").reg);
+    }
+
   public:
     Lower(Compilation& c, int i) : c(c), p(c.p), f(p.functions[i]), loc(f.loc) {
         for (int r = 0; r < f.params; ++r)
             scopes[0][f.regs[r].name] = {r, false};
         auto body = c.bodies[i];
         owner = body.owner;
-        if (body.init) {
+        if (owner >= 0 && c.constructors[owner] == i)
+            constructor(*body.fn);
+        else if (body.init) {
             int r = value(*body.init, f.result);
             emit(Op::Return, r);
         } else if (!block(body.fn->body, false)) {
