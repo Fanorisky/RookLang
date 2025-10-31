@@ -3,6 +3,13 @@ class Vec2 {
     var x: Float = 0
     var y: Float = 0
 
+    operator +(v: Vec2) -> Vec2 { return Vec2(this.x + v.x, this.y + v.y) }
+    operator -(v: Vec2) -> Vec2 { return Vec2(this.x - v.x, this.y - v.y) }
+    operator *(k: Float) -> Vec2 { return Vec2(this.x * k, this.y * k) }
+    operator /(k: Float) -> Vec2 { return Vec2(this.x / k, this.y / k) }
+    operator ==(v: Vec2) -> Bool { return this.x == v.x && this.y == v.y }
+    operator -() -> Vec2 { return this * -1 }
+
     fn add(v: Vec2) -> Vec2 { return Vec2(this.x + v.x, this.y + v.y) }
     fn scale(k: Float) -> Vec2 { return Vec2(this.x * k, this.y * k) }
     fn length() -> Float { return sqrt(this.x * this.x + this.y * this.y) }

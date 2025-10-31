@@ -1,0 +1,2 @@
+// must return Bool
+class N { operator ==(x: N) -> Int { return 1 } }

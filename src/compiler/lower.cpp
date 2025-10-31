@@ -102,7 +102,27 @@ class Lower {
         emit(op, dst, -1, -1, n);
         return dst;
     }
+    int overload(const std::string& op, int left, int right = -1) {
+        int cls = p.classId(type(left));
+        if (cls < 0) return -1;
+        auto prefix = right < 0 ? "$unary" : "$binary";
+        int slot = c.method(cls, prefix + (op == "!=" ? std::string("==") : op));
+        if (slot < 0) return -1;
+        int index = p.classes[cls].methods[slot];
+        methodAccess(index);
+        auto& fn = p.functions[index];
+        std::vector<int> args{left};
+        if (right >= 0) {
+            auto expected = fn.regs[1].type;
+            args.push_back(coerce(right, expected));
+        }
+        int dst = reg(fn.result);
+        emit(Op::Virtual, dst, -1, -1, slot, std::move(args));
+        if (op == "!=") emit(Op::Not, dst, dst);
+        return dst;
+    }
     int binary(const std::string& op, int lhs, int rhs) {
+        if (int custom = overload(op, lhs, rhs); custom >= 0) return custom;
         auto lt = type(lhs), rt = type(rhs);
         if (lt == "Int" && rt == "Float") {
             lhs = coerce(lhs, rt);
@@ -272,6 +292,7 @@ class Lower {
             if (s == "-" && x[0].kind == E::Int && x[0].token.text == "9223372036854775808")
                 return literal("Int", Op::Int, INT64_MIN);
             int src = value(x[0]);
+            if (int custom = overload(s, src); custom >= 0) return custom;
             auto t = type(src);
             int dst = reg(t);
             if (s == "!" && t == "Bool")
