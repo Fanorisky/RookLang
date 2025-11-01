@@ -11,11 +11,28 @@ struct Token {
 };
 std::vector<Token> lex(const std::string& path, int file, const std::string& source);
 
-enum class E { Int, Float, Bool, String, Name, Array, Unary, Binary, Call, Member, Index };
+enum class E {
+    Int,
+    Float,
+    Bool,
+    String,
+    Name,
+    Array,
+    Unary,
+    Binary,
+    Call,
+    Member,
+    Index,
+    Match,
+    Arm,
+    Block
+};
+struct Stmt;
 struct Expr {
     E kind;
     Token token;
     std::vector<Expr> children;
+    std::vector<Stmt> body{};
 };
 enum class S { Decl, Assign, Eval, Return, If, While, For, Break, Continue };
 struct Stmt {

@@ -1,0 +1,3 @@
+// non-exhaustive match
+enum N { One(n: Int) }
+fn main() { match One(2) { One(x) if x > 0 => print(x) } }

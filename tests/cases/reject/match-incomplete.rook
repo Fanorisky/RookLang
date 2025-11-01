@@ -1,0 +1,3 @@
+// non-exhaustive match
+enum State { Awake, Asleep }
+fn main() { match Awake { Awake => print(1) } }

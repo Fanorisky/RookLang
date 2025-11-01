@@ -155,7 +155,8 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s) 
             if (symbols.find(c) == symbols.npos)
                 throw Diagnostic(path, start, "unexpected character");
             if ((peek() == '=' && std::string_view("+-*/%<>=!").find(c) != symbols.npos) ||
-                (peek() == c && (c == '.' || c == '&' || c == '|')) || (c == '-' && peek() == '>'))
+                (peek() == c && (c == '.' || c == '&' || c == '|')) ||
+                ((c == '-' || c == '=') && peek() == '>'))
                 advance();
             add(Kind::Symbol);
         }

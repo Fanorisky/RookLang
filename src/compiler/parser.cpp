@@ -68,8 +68,30 @@ class Parser {
             } while (eat(",") && !is(close));
         want(close);
     }
+    Expr match(Token token) {
+        Expr result{E::Match, std::move(token), {}};
+        result.children.push_back(expression());
+        want("{");
+        if (is("}")) error("match requires an arm");
+        while (!eat("}")) {
+            Expr arm{E::Arm, cur(), {}};
+            arm.children.push_back(expression());
+            if (eat("if")) arm.children.push_back(expression());
+            want("=>");
+            if (is("{")) {
+                Expr body{E::Block, cur(), {}};
+                body.body = block();
+                arm.children.push_back(std::move(body));
+            } else
+                arm.children.push_back(expression());
+            result.children.push_back(std::move(arm));
+            if (!eat(",")) end();
+        }
+        return result;
+    }
     Expr primary() {
         Token t = cur();
+        if (eat("match")) return match(t);
         if (eat("(")) {
             auto e = expression();
             want(")");
@@ -182,6 +204,10 @@ class Parser {
         else {
             s.kind = S::Eval;
             s.exprs.push_back(expression());
+            if (s.exprs[0].kind == E::Match) {
+                eat(";");
+                return s;
+            }
             if (is("=") || is("+=") || is("-=") || is("*=") || is("/=") || is("%=")) {
                 s.kind = S::Assign;
                 s.token = ts[at++];

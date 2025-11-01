@@ -1,0 +1,44 @@
+enum PlayerState {
+    Idle
+    Running(speed: Float)
+    Attacking(damage: Int)
+    Dead
+}
+enum List { Nil, Cons(value: Int, tail: List) }
+
+fn describe(state: PlayerState) -> String {
+    return match state {
+        Idle => "idle"
+        Running(speed) if speed > 5 => "sprint"
+        Running(_) => "walk"
+        PlayerState.Attacking(damage) => "damage ${damage}"
+        Dead => "dead"
+    }
+}
+fn firstTwo(list: List) -> Int {
+    return match list {
+        Cons(a, Cons(b, _)) => a + b
+        _ => 0
+    }
+}
+fn viaBlocks(b: Bool) -> Int {
+    match b {
+        true => { return 7 }
+        false => { return 1 }
+    }
+}
+fn main() {
+    assert(describe(Running(6)) == "sprint", "guards")
+    assert(describe(Running(2)) == "walk", "fallback")
+    assert(describe(Attacking(9)) == "damage 9", "binding")
+    let list = Cons(7, Cons(11, Nil))
+    assert(firstTwo(list) == 18 && firstTwo(Nil) == 0, "nested")
+    let values = [1, 2]
+    let label = match values.pop() { 0 => "empty", 2 => "two", _ => "other" }
+    assert(label == "two" && values.length == 1, "evaluate once")
+    assert(viaBlocks(true) == 7, "control flow")
+    match label {
+        "two" => print("ok")
+        _ => { assert(false, "bad") }
+    }
+}
