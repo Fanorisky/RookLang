@@ -1,0 +1,16 @@
+enum Action {
+    Idle
+    Run(speed: Float)
+    Attack(name: String, damage: Int)
+}
+enum Chain { Empty, Next(n: Int, tail: Chain) }
+fn main() {
+    let actions = [Idle, Run(3), Action.Attack("heavy", 42)]
+    assert(actions[0] == Action.Idle && actions[1] != Idle, "tag equality")
+    assert(actions[1] == Run(3.0) && actions[1] != Run(2), "numeric payload")
+    assert(actions[2].tag == 2 && actions[2] == Attack("heavy", 42), "payload equality")
+    let list = Chain.Next(1, Next(2, Empty))
+    collect()
+    assert(list == Next(1, Next(2, Empty)) && list != Next(1, Empty), "recursive equality")
+    print("ok")
+}

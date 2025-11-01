@@ -1,0 +1,3 @@
+// unknown or read-only field
+enum State { Idle }
+fn main() { State.Idle.tag = 1 }

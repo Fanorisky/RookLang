@@ -1,0 +1,3 @@
+// expected Int
+enum A { Attack(power: Int) }
+fn main() { print(A.Attack("bad")) }

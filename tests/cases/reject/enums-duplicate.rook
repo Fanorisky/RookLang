@@ -1,0 +1,2 @@
+// duplicate enum variant
+enum A { Idle, Idle }

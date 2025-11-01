@@ -183,6 +183,92 @@ class Lower {
             error("'" + e.children[0].token.text + "' expects " + std::to_string(n) +
                   " argument(s), got " + std::to_string(e.children.size() - 1));
     }
+    bool local(const std::string& name) const {
+        for (auto& scope : scopes)
+            if (scope.contains(name)) return true;
+        return false;
+    }
+    int enumClass(const Expr& target) const {
+        if (target.kind != E::Member || target.children[0].kind != E::Name) return -1;
+        auto& qualifier = target.children[0].token.text;
+        int i = p.classId(qualifier);
+        return i >= 0 && c.objects[i]->flavor == Flavor::Enum && !local(qualifier) ? i : -1;
+    }
+    int variant(const Expr& target, const Expr* invocation = nullptr) {
+        auto& name = target.token.text;
+        int qualifier = enumClass(target);
+        int cls = -1, tag = -1;
+        for (size_t i = 0; i < c.objects.size(); ++i) {
+            if (qualifier >= 0 && int(i) != qualifier) continue;
+            auto& variants = c.objects[i]->variants;
+            for (size_t j = 0; j < variants.size(); ++j)
+                if (variants[j].name.text == name) {
+                    if (cls >= 0)
+                        error("ambiguous enum variant '" + name + "', qualify with its type");
+                    cls = int(i);
+                    tag = int(j);
+                }
+        }
+        if (cls < 0) {
+            if (qualifier >= 0) error("unknown enum variant '" + name + "'");
+            return -1;
+        }
+        auto& selected = c.objects[cls]->variants[tag];
+        if (invocation)
+            arity(*invocation, selected.params.size());
+        else if (!selected.params.empty())
+            error("missing payload for '" + name + "'");
+        std::vector<int> fields{literal("Int", Op::Int, tag)};
+        for (auto& item : c.objects[cls]->variants) {
+            size_t index = 1;
+            for (auto& param : item.params) {
+                std::vector<int> payload;
+                if (&item == &selected)
+                    payload.push_back(copy(value(invocation->children[index++], param.type)));
+                int a = reg("[" + param.type + "]");
+                emit(Op::Array, a, -1, -1, 0, std::move(payload));
+                fields.push_back(a);
+            }
+        }
+        int dst = reg(p.classes[cls].name);
+        emit(Op::New, dst, -1, -1, cls, std::move(fields));
+        return dst;
+    }
+    int tagOf(int obj) {
+        int dst = reg("Int");
+        emit(Op::Get, dst, obj, -1, 0);
+        return dst;
+    }
+    int payload(int obj, const Variant& v, size_t j) {
+        auto& t = v.params[j].type;
+        int arr = reg("[" + t + "]"), dst = reg(t);
+        emit(Op::Get, arr, obj, -1, v.offset + j);
+        int zero = literal("Int", Op::Int, 0);
+        emit(Op::Load, dst, arr, zero);
+        return dst;
+    }
+    void enumEquality() {
+        int tag = tagOf(0), other = tagOf(1);
+        int same = binary("==", tag, other);
+        std::vector<int> done{emit(Op::Unless, same)};
+        auto& variants = c.objects[owner]->variants;
+        for (size_t i = 0; i < variants.size(); ++i) {
+            auto& v = variants[i];
+            if (v.params.empty()) continue;
+            int test = binary("==", tag, literal("Int", Op::Int, i));
+            int skip = emit(Op::Unless, test);
+            for (size_t j = 0; j < v.params.size(); ++j) {
+                int a = payload(0, v, j), b = payload(1, v, j);
+                int eq = binary("==", a, b);
+                emit(Op::Move, same, eq);
+                done.push_back(emit(Op::Unless, same));
+            }
+            patch(skip);
+        }
+        for (int j : done)
+            patch(j);
+        emit(Op::Return, same);
+    }
     int call(const Expr& e) {
         auto& target = e.children[0];
         auto name = target.token.text;
@@ -198,6 +284,7 @@ class Lower {
             return dst;
         };
         if (target.kind == E::Member) {
+            if (enumClass(target) >= 0) return variant(target, &e);
             int obj = value(target.children[0]);
             auto t = type(obj);
             if (arrayType(t)) {
@@ -245,6 +332,7 @@ class Lower {
         }
         int cls = p.classId(name);
         if (cls >= 0) {
+            if (c.objects[cls]->flavor == Flavor::Enum) error("construct an enum variant instead");
             int ctor = c.constructors[cls];
             if (ctor >= 0) {
                 methodAccess(ctor);
@@ -272,6 +360,7 @@ class Lower {
             auto& b = builtins()[i];
             if (name == b.name) return invoke(Op::Builtin, int(i), b.result, b.params);
         }
+        if (int dst = variant(target, &e); dst >= 0) return dst;
         error("unknown function '" + name + "'");
     }
     int expr(const Expr& e, const std::string& expected = {}) {
@@ -301,6 +390,8 @@ class Lower {
         case E::Bool:
             return literal("Bool", Op::Bool, s == "true");
         case E::Name:
+            if (!local(s))
+                if (int dst = variant(e); dst >= 0) return dst;
             return lookup(s).reg;
         case E::Call:
             return call(e);
@@ -352,6 +443,7 @@ class Lower {
             return dst;
         }
         case E::Member: {
+            if (enumClass(e) >= 0) return variant(e);
             if (initializing() && onThis(e)) {
                 int field = c.field(owner, s);
                 if (field < 0 || initial[field] < 0) error("field '" + s + "' not initialized");
@@ -366,6 +458,7 @@ class Lower {
                 return dst;
             }
             int cls = p.classId(t), field = c.field(cls, s);
+            if (cls >= 0 && c.objects[cls]->flavor == Flavor::Enum && s == "tag") return tagOf(obj);
             if (field < 0) error(t + " has no field '" + s + "'");
             access(c.fieldAccess[cls][field], s);
             int dst = reg(p.classes[cls].fields[field].type);
@@ -617,7 +710,9 @@ class Lower {
             scopes[0][f.regs[r].name] = {r, false};
         auto body = c.bodies[i];
         owner = body.owner;
-        if (owner >= 0 && (c.copies[owner] == i || c.equals[owner] == i))
+        if (owner >= 0 && c.objects[owner]->flavor == Flavor::Enum && c.equals[owner] == i)
+            enumEquality();
+        else if (owner >= 0 && (c.copies[owner] == i || c.equals[owner] == i))
             structBody(c.equals[owner] == i);
         else if (owner >= 0 && c.constructors[owner] == i)
             constructor(*body.fn);
