@@ -189,9 +189,10 @@ class Lower {
             if (scope.contains(name)) return true;
         return false;
     }
-    int enumClass(const Expr& target) const {
+    int enumClass(const Expr& target) {
         if (target.kind != E::Member || target.children[0].kind != E::Name) return -1;
         auto& qualifier = target.children[0].token.text;
+        c.specialize(qualifier, loc);
         int i = p.classId(qualifier);
         return i >= 0 && c.objects[i]->flavor == Flavor::Enum && !local(qualifier) ? i : -1;
     }
@@ -324,6 +325,24 @@ class Lower {
             return invoke(Op::Virtual, slot, fn.result, paramTypes(fn, 1));
         }
         if (target.kind != E::Name) error("expected a function, class or method");
+        if (c.generic(name)) {
+            // Evaluate arguments exactly once before deriving the specialization.
+            std::vector<std::string> types;
+            Expr resolved = e;
+            scopes.emplace_back();
+            for (size_t j = 1; j < e.children.size(); ++j) {
+                int arg = value(e.children[j]);
+                types.push_back(type(arg));
+                auto key = "$arg" + std::to_string(j);
+                scopes.back()[key] = {arg, false};
+                resolved.children[j] = {E::Name, {Kind::Id, key, e.children[j].token.loc}, {}};
+            }
+            resolved.children.front().token.text = c.infer(name, types, loc);
+            int dst = call(resolved);
+            scopes.pop_back();
+            return dst;
+        }
+        c.specialize(name, loc);
         if (c.globals.contains(name)) {
             int i = c.globals.at(name);
             auto& fn = p.functions[i];

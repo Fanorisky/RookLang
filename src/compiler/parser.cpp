@@ -45,6 +45,59 @@ class Parser {
             name += "." + id().text;
         return name;
     }
+    void closeAngles() {
+        if (is(">=")) {
+            ts[at].text = "=";
+            ++ts[at].loc.column;
+        } else
+            want(">");
+    }
+    std::vector<Slot> typeParams() {
+        std::vector<Slot> params;
+        if (!eat("<")) return params;
+        do {
+            auto token = id();
+            for (auto& p : params)
+                if (p.name == token.text) error("duplicate type parameter");
+            params.push_back({eat(":") ? type() : "", token.text});
+        } while (eat(","));
+        closeAngles();
+        return params;
+    }
+    std::string typeArgs() {
+        want("<");
+        std::string suffix = "<";
+        do {
+            if (suffix.size() > 1) suffix += ",";
+            suffix += type();
+        } while (eat(","));
+        closeAngles();
+        return suffix + ">";
+    }
+    // Treat '<' as a comparison unless a complete argument list precedes
+    // a call, a qualified variant or an explicit function reference.
+    bool explicitArgs() const {
+        if (!is("<")) return false;
+        int nesting = 0;
+        for (size_t j = at; j + 1 < ts.size(); ++j) {
+            auto& t = ts[j];
+            if (t.kind == Kind::Id) continue;
+            if (t.kind != Kind::Symbol) return false;
+            if (t.text == "<")
+                ++nesting;
+            else if (t.text == ">") {
+                if (--nesting == 0) {
+                    auto& next = ts[j + 1];
+                    return next.text == "(" || next.text == "." || next.text == ")" ||
+                           next.text == "," || next.text == ";" || next.text == "}" ||
+                           next.loc.line != t.loc.line;
+                }
+            } else if (t.text != "[" && t.text != "]" && t.text != "," && t.text != "." &&
+                       t.text != "(" && t.text != ")" && t.text != "->")
+                return false;
+        }
+        return false;
+    }
     std::string type() {
         Nest n(*this);
         if (eat("[")) {
@@ -52,7 +105,9 @@ class Parser {
             want("]");
             return "[" + t + "]";
         }
-        return pathName();
+        auto name = pathName();
+        if (is("<")) name += typeArgs();
+        return name;
     }
     void end() {
         if (!eat(";") && !is("}") && cur().kind != Kind::End &&
@@ -130,6 +185,10 @@ class Parser {
         int chain = 0;
         for (;;) {
             if (++chain > 256) error("expression too long");
+            if ((e.kind == E::Name || e.kind == E::Member) && explicitArgs()) {
+                e.token.text += typeArgs();
+                continue;
+            }
             Token t = cur();
             E kind;
             if (eat(".")) {
@@ -232,10 +291,11 @@ class Parser {
             } while (eat(",") && !is(")"));
         want(")");
     }
-    Fn function(bool over = false, bool ext = false) {
+    Fn function(bool over = false, bool ext = false, bool top = false) {
         want("fn");
         Fn f{};
         f.name = id();
+        if (top && !ext) f.generics = typeParams();
         f.overrideMethod = over;
         f.external = ext;
         parameters(f);
@@ -279,6 +339,7 @@ class Parser {
         Object obj{};
         obj.flavor = trait ? Flavor::Trait : Flavor::Interface;
         obj.name = id();
+        obj.generics = typeParams();
         want("{");
         while (!eat("}")) {
             eat("public");
@@ -302,6 +363,7 @@ class Parser {
         Object obj{};
         obj.flavor = Flavor::Enum;
         obj.name = id();
+        obj.generics = typeParams();
         want("{");
         if (is("}")) error("enum needs at least one variant");
         size_t offset = 1;
@@ -319,6 +381,7 @@ class Parser {
         Object obj{};
         if (ts[at - 1].text == "struct") obj.flavor = Flavor::Struct;
         obj.name = id();
+        obj.generics = typeParams();
         if (eat("extends")) obj.base = type();
         if (eat("implements")) do {
                 obj.implements.push_back(type());
@@ -386,7 +449,7 @@ class Parser {
             else if (eat("class") || eat("struct"))
                 m.objects.push_back(object());
             else {
-                auto fn = function(false, eat("extern"));
+                auto fn = function(false, eat("extern"), true);
                 if (fn.external && access != Access::Public)
                     error("external binding must be public");
                 fn.access = access;

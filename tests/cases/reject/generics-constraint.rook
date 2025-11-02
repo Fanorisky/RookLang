@@ -1,0 +1,4 @@
+// does not satisfy
+interface Named { fn name() -> String }
+fn keep<T: Named>(x: T) -> T { return x }
+fn main() { keep(42) }

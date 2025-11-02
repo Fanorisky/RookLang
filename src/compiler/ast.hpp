@@ -46,6 +46,7 @@ struct Stmt {
 enum class Access { Private, Protected, Public };
 struct Fn {
     Token name;
+    std::vector<Slot> generics;
     std::vector<Slot> params;
     std::string result = "Void";
     std::vector<Stmt> body;
@@ -68,6 +69,7 @@ struct Object {
     Flavor flavor = Flavor::Class;
     Access access = Access::Public;
     Token name;
+    std::vector<Slot> generics;
     std::string base;
     std::vector<std::string> implements;
     std::vector<Field> fields;
