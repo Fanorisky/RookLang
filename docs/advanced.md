@@ -40,3 +40,7 @@ fn main() { print(label(Attack(4))) }
 ```
 
 Subjek dievaluasi sekali. Cabang pertama yang cocok dipakai. `match` sebagai nilai membutuhkan ekspresi dengan tipe hasil yang cocok. Sebagai pernyataan, gunakan pemanggilan fungsi atau blok. Pola mendukung enum bersarang, literal Int, Bool, String, dan wildcard `_`. Cabang dengan guard atau pola payload yang membatasi nilai memerlukan cabang cadangan. Int dan String membutuhkan wildcard. Lihat [contoh lengkap](../tests/cases/match.rook).
+
+## Interface dan trait
+
+`interface Actor { fn id() -> Int }` menetapkan kontrak. `trait Scored { fn score() -> Int; fn bonus() -> Int { return this.score() * 2 } }` dapat menyumbang implementasi default. Deklarasikan `class Hero implements Actor, Scored` untuk memenuhi keduanya. Struct juga dapat mengimplementasikan kontrak. Semua method kontrak harus publik dan cocok persis. Bila dua trait menyumbang default yang sama, tulis implementasi eksplisit. Subkelas mewarisi kontrak dan dapat mengubah perilaku lewat override. Lihat [contoh](../tests/cases/contracts.rook).

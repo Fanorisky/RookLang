@@ -1,0 +1,3 @@
+// contract signature mismatch
+trait A { fn n() -> Int }
+class B implements A { fn n() -> Float { return 1 } }
