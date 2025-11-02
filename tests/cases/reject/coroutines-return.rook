@@ -1,0 +1,3 @@
+// use yield for coroutine values
+coroutine fn bad() -> Int { return 42 }
+fn main() {}

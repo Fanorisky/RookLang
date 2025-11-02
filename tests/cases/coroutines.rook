@@ -1,0 +1,56 @@
+coroutine fn pulses(n: Int) -> Int {
+    var total = 0
+    let count = fn() { total += 1 }
+    for i in 0..n {
+        if i == 2 { continue }
+        count()
+        yield i * 10 + total
+        if i >= 3 { break }
+    }
+    yield total
+}
+coroutine fn ticks(values: [Int]) {
+    var i = 0
+    while true {
+        values.push(i)
+        yield
+        i += 1
+        if i == 2 { return }
+    }
+}
+coroutine fn each<T>(values: [T]) -> T {
+    for i in 0..values.length { yield values[i] }
+}
+class Unit {
+    private var health: Int = 3
+    coroutine fn damage() -> Int {
+        while this.health > 0 {
+            this.health -= 1
+            yield this.health
+        }
+    }
+}
+fn main() {
+    let a: Coroutine<Int> = pulses(9)
+    let b = pulses(1)
+    assert(!a.done() && a.resume() && a.value() == 1, "first")
+    assert(b.resume() && b.value() == 1, "independent")
+    collect()
+    assert(a.resume() && a.value() == 12, "next")
+    assert(a.resume() && a.value() == 33, "continue")
+    assert(a.resume() && a.value() == 3, "break")
+    assert(!a.resume() && a.done() && !a.resume() && a.value() == 3, "done")
+    let entries: [Int] = []
+    let timer: Coroutine<Void> = ticks(entries)
+    assert(entries.length == 0 && timer.resume() && timer.resume(), "lazy")
+    assert(!timer.resume() && entries[1] == 1, "early return")
+    let strings = each(["a", "b", "c"])
+    var out = ""
+    while strings.resume() { out += strings.value() }
+    assert(out == "abc", "generic")
+    let unit = Unit().damage()
+    var sum = 0
+    while unit.resume() { collect(); sum += unit.value() }
+    assert(sum == 3, "this")
+    print("ok")
+}

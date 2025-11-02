@@ -72,3 +72,22 @@ fn main() {
 ```
 
 Lambda menggunakan parameter bertipe seperti fungsi biasa. Setiap pemanggilan `counter()` membuat penyimpanan baru. Semua closure yang menangkap `var` dari deklarasi yang sama berbagi perubahan. Parameter, `let`, dan indeks loop ditangkap per nilai, dengan aturan salin struct dan referensi kelas yang sama seperti argumen fungsi. Closure di dalam method bisa mengakses `this` dan anggota privat milik kelas itu. Lihat [uji cakupan dan GC](../tests/cases/closures.rook).
+
+## Coroutine
+
+```rook
+coroutine fn countdown(seconds: Int) -> Int {
+    var left = seconds
+    while left > 0 {
+        yield left
+        left -= 1
+    }
+}
+
+fn main() {
+    let timer: Coroutine<Int> = countdown(3)
+    while timer.resume() { print(timer.value()) }
+}
+```
+
+Memanggil fungsi ini membuat handle. Setiap `resume()` melanjutkan eksekusi sampai `yield` berikutnya dan mengembalikan true. Saat badan selesai atau menemukan `return`, `resume()` mengembalikan false dan `done()` menjadi true. Nilai terakhir dapat dibaca lewat `value()` setelah yield pertama, termasuk setelah selesai. Gunakan `coroutine fn wait() { yield }` untuk jeda tanpa nilai, dengan tipe `Coroutine<Void>`. Dalam game, panggil `resume()` sekali per frame atau sesuai jadwal sendiri. Coroutine berjalan kooperatif pada thread pemanggil. Pemanggilan ulang saat masih berjalan menghasilkan error. Hanya badan coroutine sendiri yang bisa melakukan yield. Lihat [contoh loop, method dan closure](../tests/cases/coroutines.rook).

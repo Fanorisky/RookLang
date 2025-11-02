@@ -25,6 +25,7 @@ class Lower {
     Captures captures;
     int depth = 0;
     int owner = -1, lexicalOwner = -1;
+    CoroutineFrame* frame = nullptr;
     bool inConstructor = false;
     std::vector<int> initial;
     bool initializing() const { return inConstructor && !scopes.front().contains("this"); }
@@ -814,6 +815,127 @@ class Lower {
         if (nested) scopes.pop_back();
         return terminal;
     }
+    // State 0 starts the body. Positive states resume after a yield.
+    // A running coroutine cannot be re-entered from a callback.
+    static constexpr int runningState = -2, finishedState = -1;
+    int frameSlot(int index) {
+        int dst = reg(p.classes[owner].fields[index].type);
+        emit(Op::Get, dst, 0, -1, index);
+        return dst;
+    }
+    void setState(int state) { emit(Op::Set, 0, literal("Int", Op::Int, state), -1, 0); }
+    void rejectIf(int cond, const std::string& reason) {
+        int skip = emit(Op::Unless, cond);
+        int msg = expr({E::String, {Kind::String, reason, loc}, {}});
+        auto& list = builtins();
+        auto check = std::ranges::find(list, "assert", &Builtin::name);
+        emit(Op::Builtin, -1, -1, -1, check - list.begin(), {literal("Bool", Op::Bool, 0), msg});
+        patch(skip);
+    }
+    void finish() {
+        setState(finishedState);
+        emit(Op::Return, literal("Bool", Op::Bool, 0));
+    }
+    void suspend(const Stmt& s) {
+        if (!frame) error("yield outside coroutine");
+        if (frame->item == "Void") {
+            if (!s.exprs.empty()) error("Void coroutine cannot yield a value");
+        } else {
+            if (s.exprs.empty()) error("expected yield value of type " + frame->item);
+            int item = copy(value(s.exprs.front(), frame->item));
+            int latest = frameSlot(1);
+            emit(Op::Clear, latest);
+            emit(Op::Push, latest, item);
+        }
+        std::vector<std::pair<int, int>> saved;
+        for (auto& scope : scopes) {
+            for (auto& [name, local] : scope) {
+                auto [slot, fresh] = frame->spills.emplace(local.reg, -1);
+                if (fresh)
+                    slot->second = c.addSpill(owner, type(local.reg),
+                                              "$save" + std::to_string(local.reg) + "." + name);
+                saved.emplace_back(local.reg, slot->second);
+                emit(Op::Push, frameSlot(slot->second), local.reg);
+            }
+        }
+        setState(int(frame->entries.size()));
+        emit(Op::Return, literal("Bool", Op::Bool, 1));
+        frame->entries.push_back(pc());
+        for (auto [r, slot] : saved)
+            emit(Op::Pop, r, frameSlot(slot));
+    }
+    void resume() {
+        auto& factory = p.functions[frame->factory];
+        auto source = c.bodies[frame->factory];
+        lexicalOwner = source.owner;
+        captures = analyzeCaptures(source.fn, nullptr);
+        int dispatch = emit(Op::Jump);
+        frame->entries.push_back(pc());
+        int first = frame->item == "Void" ? 1 : 2;
+        for (int j = 0; j < factory.params; ++j) {
+            auto& param = factory.regs[j];
+            int r = reg(param.type, param.name);
+            scopes.front()[param.name] = {r, false};
+            frame->spills.emplace(r, first + j);
+            emit(Op::Pop, r, frameSlot(first + j));
+        }
+        if (!block(source.fn->body, false)) finish();
+
+        // Emit the dispatch table last, once all continuation PCs are known.
+        patch(dispatch);
+        int state = frameSlot(0);
+        rejectIf(binary("==", state, literal("Int", Op::Int, runningState)),
+                 "coroutine already running");
+        int start = emit(Op::Unless, binary("==", state, literal("Int", Op::Int, finishedState)));
+        emit(Op::Return, literal("Bool", Op::Bool, 0));
+        patch(start);
+        setState(runningState);
+        for (size_t j = 1; j < frame->entries.size(); ++j) {
+            int other = binary("!=", state, literal("Int", Op::Int, j));
+            emit(Op::Unless, other, -1, -1, frame->entries[j]);
+        }
+        emit(Op::Jump, -1, -1, -1, frame->entries.front());
+    }
+    Lower(Compilation& c, int i, CoroutineFrame& plan)
+        : c(c), p(c.p), f(p.functions[i]), owner(plan.cls), frame(&plan), loc(f.loc) {
+        auto& name = c.bodies[i].fn->name.text;
+        if (name == "resume")
+            resume();
+        else if (name == "done") {
+            int result = binary("==", frameSlot(0), literal("Int", Op::Int, finishedState));
+            emit(Op::Return, result);
+        } else {
+            int latest = frameSlot(1);
+            int size = reg("Int");
+            emit(Op::Length, size, latest);
+            int zero = literal("Int", Op::Int, 0);
+            rejectIf(binary("==", size, zero), "coroutine has not yielded a value");
+            int item = reg(plan.item);
+            emit(Op::Load, item, latest, zero);
+            emit(Op::Return, copy(item));
+        }
+    }
+    void coroutineFactory(int i) {
+        auto plan = c.makeFrame(i);
+        auto& cls = p.classes[plan.cls];
+        // Lower resume first so the factory knows the exact spill layout.
+        for (int method : cls.methods)
+            Lower(c, method, plan);
+        std::vector<int> fields{literal("Int", Op::Int, 0)};
+        int first = plan.item == "Void" ? 1 : 2;
+        for (size_t j = 1; j < cls.fields.size(); ++j) {
+            int r = reg(cls.fields[j].type);
+            std::vector<int> args;
+            int index = int(j) - first;
+            if (index >= 0 && index < f.params) args.push_back(index);
+            emit(Op::Array, r, -1, -1, 0, std::move(args));
+            fields.push_back(r);
+        }
+        int instance = reg(cls.name);
+        emit(Op::New, instance, -1, -1, plan.cls, std::move(fields));
+        emit(Op::Return, instance);
+    }
+
     bool statement(const Stmt& s) {
         auto& x = s.exprs;
         switch (s.kind) {
@@ -831,7 +953,15 @@ class Lower {
             if (x[0].kind != E::Call) error("only calls can be used as expression statements");
             expr(x[0]);
             break;
+        case S::Yield:
+            suspend(s);
+            break;
         case S::Return: {
+            if (frame) {
+                if (!x.empty()) error("use yield for coroutine values");
+                finish();
+                return true;
+            }
             if (inConstructor) error("constructor cannot return explicitly");
             if (x.empty() && f.result != "Void") error("expected return value of type " + f.result);
             if (!x.empty() && f.result == "Void") error("Void function cannot return a value");
@@ -866,6 +996,7 @@ class Lower {
                 end = reg("Int");
                 int limit = value(x[1], "Int");
                 emit(Op::Move, end, limit);
+                if (frame) scopes.back()["$end"] = {end, false};
                 it = bind(s.name, "Int", false, start);
             }
             int top = pc(), cond;
@@ -982,6 +1113,10 @@ class Lower {
     Lower(Compilation& c, int i) : c(c), p(c.p), f(p.functions[i]), loc(f.loc) {
         auto body = c.bodies[i];
         owner = lexicalOwner = body.owner;
+        if (body.fn && body.fn->coroutine) {
+            coroutineFactory(i);
+            return;
+        }
         captures = analyzeCaptures(body.fn, body.init);
         int first = 0;
         if (auto it = c.environments.find(owner); it != c.environments.end()) {

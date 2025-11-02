@@ -1,0 +1,3 @@
+// expected Int, got Bool
+coroutine fn bad() -> Int { yield false }
+fn main() {}

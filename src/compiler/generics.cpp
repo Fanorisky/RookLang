@@ -83,12 +83,24 @@ std::string Compilation::infer(const std::string& name, const std::vector<std::s
 void Compilation::specialize(const std::string& key, Loc loc) {
     auto name = baseName(key);
     if (key == name || globals.contains(key) || p.classId(key) >= 0) return;
-    if (name != "$Fn" && !generic(name)) fail(loc, "unknown generic '" + name + "'");
+    if (name != "$Fn" && name != "Coroutine" && !generic(name))
+        fail(loc, "unknown generic '" + name + "'");
     if (key.size() > 4096 || factoryDepth >= 64 ||
         generatedTypes.size() + generatedFns.size() >= 2048)
         fail(loc, "generic specialization limit exceeded");
     ++factoryDepth;
     auto args = arguments(key);
+    if (name == "Coroutine") {
+        if (args.size() != 1) fail(loc, "Coroutine expects one yield type");
+        auto& handle = generatedTypes.emplace_back();
+        handle.flavor = Flavor::Interface;
+        handle.name = {Kind::Id, key, loc};
+        handle.methods = coroutineMethods(args.front(), loc, true);
+        int id = registerObject(handle);
+        if (linked) layout(id);
+        --factoryDepth;
+        return;
+    }
     // Function values share one interface per exact signature. The verifier
     // and both execution targets already check and dispatch these contracts.
     if (name == "$Fn") {
@@ -143,6 +155,7 @@ void Compilation::templates() {
     std::set<std::string> all;
     for (auto& m : modules) {
         for (auto& obj : m.objects) {
+            if (obj.name.text == "Coroutine") fail(obj.name.loc, "reserved type Coroutine");
             if (!all.insert(obj.name.text).second)
                 fail(obj.name.loc, "duplicate class '" + obj.name.text + "'");
             if (!obj.generics.empty()) genericTypes[obj.name.text] = &obj;
