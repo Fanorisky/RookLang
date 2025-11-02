@@ -162,6 +162,15 @@ class Parser {
     Expr primary() {
         Token t = cur();
         if (eat("match")) return match(t);
+        if (eat("fn")) {
+            Expr lambda{E::Lambda, t, {}};
+            Fn fn{};
+            parameters(fn);
+            lambda.params = std::move(fn.params);
+            lambda.result = eat("->") ? type() : "Void";
+            lambda.body = block();
+            return lambda;
+        }
         if (eat("(")) {
             auto e = expression();
             want(")");

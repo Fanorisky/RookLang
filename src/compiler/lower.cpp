@@ -11,6 +11,7 @@ using namespace ast;
 struct Local {
     int reg;
     bool mut;
+    bool boxed = false;
 };
 struct Loop {
     std::vector<int> breaks, continues;
@@ -21,6 +22,7 @@ class Lower {
     Function& f;
     std::vector<std::map<std::string, Local>> scopes{1};
     std::vector<Loop> loops;
+    Captures captures;
     int depth = 0;
     int owner = -1, lexicalOwner = -1;
     bool inConstructor = false;
@@ -86,12 +88,22 @@ class Lower {
         emit(Op::Call, dst, -1, -1, c.copies[cls], {src});
         return dst;
     }
-    int bind(const std::string& name, const std::string& t, bool mut, int value) {
-        int r = reg(t, name);
-        if (!scopes.back().emplace(name, Local{r, mut}).second)
+    int bind(const std::string& name, const std::string& t, bool mut, int value,
+             bool boxed = false) {
+        int r = reg(boxed ? "[" + t + "]" : t, name);
+        if (!scopes.back().emplace(name, Local{r, mut, boxed}).second)
             error("duplicate local '" + name + "'");
-        emit(Op::Move, r, copy(value));
+        if (boxed)
+            emit(Op::Array, r, -1, -1, 0, {copy(value)});
+        else
+            emit(Op::Move, r, copy(value));
         return r;
+    }
+    int readLocal(Local local) {
+        if (!local.boxed) return local.reg;
+        int dst = reg(element(type(local.reg)));
+        emit(Op::Load, dst, local.reg, literal("Int", Op::Int, 0));
+        return dst;
     }
     int coerce(int r, const std::string& expected) {
         auto t = type(r);
@@ -285,7 +297,7 @@ class Lower {
             Token key{Kind::Id, "$capture" + std::to_string(fields.size()), loc};
             obj.fields.push_back({key, type(local.reg), {}, Access::Private});
             fields.push_back(copy(local.reg));
-            env.names.push_back(name);
+            env.bindings.emplace_back(name, local.boxed);
         }
         int cls = c.registerObject(obj);
         c.environments.emplace(cls, std::move(env));
@@ -589,6 +601,17 @@ class Lower {
         switch (e.kind) {
         case E::Match:
             return match(e, expected, false).first;
+        case E::Lambda: {
+            std::map<std::string, Local> bindings;
+            for (auto& name : captures.names.at(&e)) {
+                if (local(name) || name == "this") bindings.emplace(name, lookup(name));
+            }
+            Fn fn{};
+            fn.params = e.params;
+            fn.result = e.result;
+            fn.body = e.body;
+            return closure(std::move(fn), bindings);
+        }
         case E::Block:
         case E::Arm:
             error("unexpected match arm");
@@ -626,7 +649,7 @@ class Lower {
                     if (builtin.name == s) return reference(e, builtin.params, builtin.result);
                 if (int dst = variant(e); dst >= 0) return dst;
             }
-            return lookup(s).reg;
+            return readLocal(lookup(s));
         case E::Call:
             return call(e);
         case E::Unary: {
@@ -736,8 +759,18 @@ class Lower {
         if (lhs.kind == E::Name) {
             auto local = lookup(lhs.token.text);
             if (!local.mut) error("cannot assign to immutable '" + lhs.token.text + "'");
-            old = local.reg;
-            t = type(old);
+            if (local.boxed) {
+                obj = local.reg;
+                index = literal("Int", Op::Int, 0);
+                t = element(type(obj));
+                if (compound) {
+                    old = reg(t);
+                    emit(Op::Load, old, obj, index);
+                }
+            } else {
+                old = local.reg;
+                t = type(old);
+            }
         } else if (lhs.kind == E::Member) {
             obj = value(lhs.children[0]);
             int cls = p.classId(type(obj));
@@ -763,7 +796,7 @@ class Lower {
         int rhs = value(s.exprs[1], compound ? "" : t);
         if (compound) rhs = coerce(binary(s.token.text.substr(0, 1), old, rhs), t);
         rhs = copy(rhs);
-        if (lhs.kind == E::Name)
+        if (lhs.kind == E::Name && obj < 0)
             emit(Op::Move, old, rhs);
         else if (lhs.kind == E::Member)
             emit(Op::Set, obj, rhs, -1, index);
@@ -787,7 +820,7 @@ class Lower {
         case S::Decl: {
             if (!s.type.empty()) c.checkType(s.type, loc);
             int r = value(x[0], s.type);
-            bind(s.name, s.type.empty() ? type(r) : s.type, s.mut, r);
+            bind(s.name, s.type.empty() ? type(r) : s.type, s.mut, r, captures.cells.contains(&s));
             break;
         }
         case S::Assign:
@@ -883,6 +916,9 @@ class Lower {
                 error("expected super(...) first in constructor");
             auto& parent = p.classes[cls.base];
             super.children[0].token.text = parent.name;
+            // The synthetic call holds copies of the original arguments.
+            auto copied = analyzeCaptures(nullptr, &super);
+            captures.names.merge(copied.names);
             int parentReg = call(super);
             firstField = parent.fields.size();
             for (size_t j = 0; j < firstField; ++j) {
@@ -946,14 +982,16 @@ class Lower {
     Lower(Compilation& c, int i) : c(c), p(c.p), f(p.functions[i]), loc(f.loc) {
         auto body = c.bodies[i];
         owner = lexicalOwner = body.owner;
+        captures = analyzeCaptures(body.fn, body.init);
         int first = 0;
         if (auto it = c.environments.find(owner); it != c.environments.end()) {
             auto& env = it->second;
             lexicalOwner = env.lexicalOwner;
-            for (size_t j = 0; j < env.names.size(); ++j) {
-                int r = reg(p.classes[owner].fields[j].type, env.names[j]);
+            for (size_t j = 0; j < env.bindings.size(); ++j) {
+                auto& [name, boxed] = env.bindings[j];
+                int r = reg(p.classes[owner].fields[j].type, name);
                 emit(Op::Get, r, 0, -1, j);
-                scopes.front()[env.names[j]] = {r, false};
+                scopes.front()[name] = {r, boxed, boxed};
             }
             first = 1;
             scopes.emplace_back();

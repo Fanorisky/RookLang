@@ -1,11 +1,18 @@
 #pragma once
 #include "ast.hpp"
 #include <map>
+#include <set>
 #include <unordered_map>
 
 namespace rook {
 void substitute(ast::Fn&, const std::map<std::string, std::string>&);
 void substitute(ast::Object&, const std::map<std::string, std::string>&);
+struct Captures {
+    std::set<const ast::Stmt*> cells;
+    std::map<const ast::Expr*, std::set<std::string>> names;
+};
+Captures analyzeCaptures(const ast::Fn*, const ast::Expr*);
+
 struct Compilation {
     Program p;
     std::vector<ast::Module> modules;
@@ -37,7 +44,7 @@ struct Compilation {
     std::deque<ast::Object> generatedTypes;
     struct Environment {
         int lexicalOwner;
-        std::vector<std::string> names;
+        std::vector<std::pair<std::string, bool>> bindings;
     };
     std::map<int, Environment> environments;
     struct Bound {

@@ -1,0 +1,3 @@
+// cannot access private member
+class Box { private var secret: Int = 42 }
+fn main() { let box = Box(); let f = fn() -> Int { return box.secret } }

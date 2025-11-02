@@ -56,3 +56,19 @@ Tulis `class Box<T> { var item: T }` dan `fn first<T>(items: [T]) -> T { return 
 ## Fungsi sebagai nilai
 
 Tipe `fn(Int) -> String` menerima satu Int dan mengembalikan String. Hasil default adalah Void. Fungsi bisa dikirim sebagai argumen, dikembalikan, dan disimpan dalam array atau field. Contohnya `let hit = enemy.damage` menyimpan penerima saat evaluasi dan tetap mengikuti override. Gunakan `id<Int>` untuk reference fungsi generik dan `let root = sqrt` untuk builtin dengan tipe tetap. Lihat [contoh callback](../tests/cases/functions.rook).
+
+## Closure
+
+```rook
+fn counter() -> fn() -> Int {
+    var x = 0
+    return fn() -> Int { x += 1; return x }
+}
+fn main() {
+    let next = counter()
+    print(next())
+    print(next())
+}
+```
+
+Lambda menggunakan parameter bertipe seperti fungsi biasa. Setiap pemanggilan `counter()` membuat penyimpanan baru. Semua closure yang menangkap `var` dari deklarasi yang sama berbagi perubahan. Parameter, `let`, dan indeks loop ditangkap per nilai, dengan aturan salin struct dan referensi kelas yang sama seperti argumen fungsi. Closure di dalam method bisa mengakses `this` dan anggota privat milik kelas itu. Lihat [uji cakupan dan GC](../tests/cases/closures.rook).

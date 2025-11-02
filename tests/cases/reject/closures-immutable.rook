@@ -1,0 +1,2 @@
+// cannot assign to immutable
+fn main() { let n = 0; let f = fn() { n += 1 }; f() }
