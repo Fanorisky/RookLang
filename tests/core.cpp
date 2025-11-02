@@ -177,6 +177,30 @@ fn main() {
 )");
     reject([&] { VM(reentrant).run(); }, "coroutine already running");
 }
+void suspendedReload() {
+    const std::string code = R"(
+fn main() -> Int {
+    window(32, 32, "suspended", 1)
+    let task = script()
+    task.resume()
+    present()
+    task.resume()
+    return task.value()
+}
+)";
+    auto before = source("coroutine fn script() -> Int { yield 1; yield 2 }" + code);
+    auto after = source("coroutine fn script() -> Int { yield 1; yield 3 }" + code);
+    Options opts;
+    opts.headless = true;
+    opts.frames = 1;
+    VM vm(before, opts);
+    bool tried = false;
+    vm.watch([&]() -> std::optional<Program> {
+        tried = true;
+        return after;
+    });
+    check(vm.run() == 2 && tried, "hot reload changed a suspended coroutine");
+}
 void reload() {
     const std::string body = R"(
 fn main() -> Int { return playFrames() }
@@ -219,6 +243,7 @@ int main() {
         embedding();
         memory();
         coroutines();
+        suspendedReload();
         reload();
         std::cout << "Core tests passed\n";
         return 0;
