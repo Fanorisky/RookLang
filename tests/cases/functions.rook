@@ -1,0 +1,43 @@
+fn step(n: Int) -> Int { return n + 1 }
+fn twice(n: Int) -> Int { return n * 2 }
+fn id<T>(value: T) -> T { return value }
+fn select(fast: Bool) -> fn(Int) -> Int {
+    if fast { return twice }
+    return step
+}
+fn transform<T, U>(item: T, callback: fn(T) -> U) -> U { return callback(item) }
+interface Action { fn add(n: Int) -> Int }
+class Score implements Action {
+    var points: Int
+    fn add(n: Int) -> Int {
+        this.points += n
+        return this.points
+    }
+    private fn get() -> Int { return this.points }
+    fn reader() -> fn() -> Int { return this.get }
+}
+class Bonus extends Score {
+    override fn add(n: Int) -> Int {
+        this.points += n * 2
+        return this.points
+    }
+}
+class Button { var click: fn(Int) -> Int }
+fn main() {
+    let callbacks: [fn(Int) -> Int] = [step, twice, id<Int>]
+    assert(callbacks[0](2) == 3 && callbacks[1](2) == 4, "indirect")
+    assert(transform(13, callbacks[2]) == 13, "generic reference")
+    assert(transform(9.0, sqrt) == 3.0 && select(true)(3) == 6, "builtin")
+    let points: Score = Bonus(3)
+    let player: Action = points
+    let button = Button(points.add)
+    let read = points.reader()
+    let update = player.add
+    collect()
+    assert(button.click(2) == 7 && update(3) == 13 && read() == 13, "bound dispatch")
+    button.click = step
+    assert(button.click(0) == 1, "rebind")
+    let gc: fn() = collect
+    gc()
+    print("ok")
+}

@@ -35,6 +35,11 @@ struct Compilation {
     std::map<std::string, const ast::Object*> genericTypes;
     std::deque<ast::Fn> generatedFns;
     std::deque<ast::Object> generatedTypes;
+    struct Environment {
+        int lexicalOwner;
+        std::vector<std::string> names;
+    };
+    std::map<int, Environment> environments;
     struct Bound {
         std::string type, required;
         Loc loc;

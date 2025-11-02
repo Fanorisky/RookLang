@@ -83,12 +83,29 @@ std::string Compilation::infer(const std::string& name, const std::vector<std::s
 void Compilation::specialize(const std::string& key, Loc loc) {
     auto name = baseName(key);
     if (key == name || globals.contains(key) || p.classId(key) >= 0) return;
-    if (!generic(name)) fail(loc, "unknown generic '" + name + "'");
+    if (name != "$Fn" && !generic(name)) fail(loc, "unknown generic '" + name + "'");
     if (key.size() > 4096 || factoryDepth >= 64 ||
         generatedTypes.size() + generatedFns.size() >= 2048)
         fail(loc, "generic specialization limit exceeded");
     ++factoryDepth;
     auto args = arguments(key);
+    // Function values share one interface per exact signature. The verifier
+    // and both execution targets already check and dispatch these contracts.
+    if (name == "$Fn") {
+        auto& signature = generatedTypes.emplace_back();
+        signature.flavor = Flavor::Interface;
+        signature.name = {Kind::Id, key, loc};
+        auto& fn = signature.methods.emplace_back();
+        fn.name = {Kind::Id, "$invoke", loc};
+        fn.required = true;
+        fn.result = args.at(0);
+        for (size_t i = 1; i < args.size(); ++i)
+            fn.params.push_back({args[i], "$p" + std::to_string(i)});
+        int id = registerObject(signature);
+        if (linked) layout(id);
+        --factoryDepth;
+        return;
+    }
     bool isFn = genericFns.contains(name);
     auto& params = isFn ? genericFns.at(name)->generics : genericTypes.at(name)->generics;
     if (args.size() != params.size())

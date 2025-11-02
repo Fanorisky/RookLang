@@ -89,8 +89,8 @@ class Parser {
                 if (--nesting == 0) {
                     auto& next = ts[j + 1];
                     return next.text == "(" || next.text == "." || next.text == ")" ||
-                           next.text == "," || next.text == ";" || next.text == "}" ||
-                           next.loc.line != t.loc.line;
+                           next.text == "]" || next.text == "," || next.text == ";" ||
+                           next.text == "}" || next.loc.line != t.loc.line;
                 }
             } else if (t.text != "[" && t.text != "]" && t.text != "," && t.text != "." &&
                        t.text != "(" && t.text != ")" && t.text != "->")
@@ -104,6 +104,15 @@ class Parser {
             auto t = type();
             want("]");
             return "[" + t + "]";
+        }
+        if (eat("fn")) {
+            want("(");
+            std::vector<Slot> params;
+            if (!is(")")) do {
+                    params.push_back({type(), ""});
+                } while (eat(",") && !is(")"));
+            want(")");
+            return functionType(eat("->") ? type() : "Void", params);
         }
         auto name = pathName();
         if (is("<")) name += typeArgs();

@@ -1,0 +1,2 @@
+// is not callable
+fn main() { let x = 3; x() }
