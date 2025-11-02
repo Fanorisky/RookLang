@@ -66,6 +66,7 @@ struct Variant {
 enum class Flavor { Class, Struct, Enum, Interface, Trait };
 struct Object {
     Flavor flavor = Flavor::Class;
+    Access access = Access::Public;
     Token name;
     std::string base;
     std::vector<std::string> implements;
@@ -74,8 +75,14 @@ struct Object {
     std::optional<Fn> constructor;
     std::vector<Variant> variants;
 };
+struct Import {
+    Token path;
+    std::string alias;
+    int module = -1;
+};
 struct Module {
-    std::vector<Token> imports;
+    std::string space;
+    std::vector<Import> imports;
     std::vector<Fn> functions;
     std::vector<Object> objects;
 };

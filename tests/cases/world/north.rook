@@ -1,0 +1,7 @@
+namespace world.north
+private fn bonus() -> Int { return 2 }
+public class Player {
+    var score: Int
+    constructor(score: Int) { this.score = score + bonus() }
+}
+fn create() -> Player { return Player(10) }

@@ -39,6 +39,12 @@ class Parser {
             error("expected identifier, got '" + cur().text + "'");
         return ts[at++];
     }
+    std::string pathName() {
+        std::string name = id().text;
+        while (eat("."))
+            name += "." + id().text;
+        return name;
+    }
     std::string type() {
         Nest n(*this);
         if (eat("[")) {
@@ -46,7 +52,7 @@ class Parser {
             want("]");
             return "[" + t + "]";
         }
-        return id().text;
+        return pathName();
     }
     void end() {
         if (!eat(";") && !is("}") && cur().kind != Kind::End &&
@@ -313,9 +319,9 @@ class Parser {
         Object obj{};
         if (ts[at - 1].text == "struct") obj.flavor = Flavor::Struct;
         obj.name = id();
-        if (eat("extends")) obj.base = id().text;
+        if (eat("extends")) obj.base = type();
         if (eat("implements")) do {
-                obj.implements.push_back(id().text);
+                obj.implements.push_back(type());
             } while (eat(","));
         want("{");
         while (!eat("}")) {
@@ -354,14 +360,24 @@ class Parser {
         : path(path), ts(lex(path, file, s)) {}
     Module module() {
         Module m;
+        if (eat("namespace")) {
+            m.space = pathName();
+            end();
+        }
         while (cur().kind != Kind::End) {
             if (eat("import")) {
                 Token t = id();
                 while (eat("."))
                     t.text += "/" + id().text;
+                std::string alias;
+                if (eat("as")) alias = id().text;
                 end();
-                m.imports.push_back(t);
-            } else if (eat("interface"))
+                m.imports.push_back({t, alias});
+                continue;
+            }
+            auto access = visibility();
+            if (access == Access::Protected) error("protected requires a class member");
+            if (eat("interface"))
                 m.objects.push_back(contract(false));
             else if (eat("trait"))
                 m.objects.push_back(contract(true));
@@ -369,8 +385,15 @@ class Parser {
                 m.objects.push_back(enumeration());
             else if (eat("class") || eat("struct"))
                 m.objects.push_back(object());
-            else
-                m.functions.push_back(function(false, eat("extern")));
+            else {
+                auto fn = function(false, eat("extern"));
+                if (fn.external && access != Access::Public)
+                    error("external binding must be public");
+                fn.access = access;
+                m.functions.push_back(std::move(fn));
+                continue;
+            }
+            m.objects.back().access = access;
         }
         return m;
     }

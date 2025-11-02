@@ -1,0 +1,162 @@
+#include "compiler.hpp"
+#include <algorithm>
+#include <set>
+
+namespace rook {
+namespace {
+using namespace ast;
+using Names = std::map<std::string, std::string>;
+using Scope = std::set<std::string>;
+struct Symbols {
+    Names local, exported;
+};
+
+// Canonical names contain a separator that cannot be spelled by a source
+// identifier. This keeps the bytecode and linker independent of import aliases.
+std::string prefix(std::string ns) {
+    std::string out;
+    for (char ch : ns) {
+        if (ch == '.')
+            out += "::";
+        else
+            out += ch;
+    }
+    return out.empty() ? "" : out + "::";
+}
+std::string qualified(const Expr& e, const Scope& scope) {
+    if (e.kind == E::Name && !scope.contains(e.token.text)) return e.token.text;
+    if (e.kind != E::Member) return {};
+    auto name = qualified(e.children.front(), scope);
+    return name.empty() ? "" : name + "." + e.token.text;
+}
+struct Resolver {
+    const Names& names;
+
+    void type(std::string& t) const {
+        if (t.empty()) return;
+        if (arrayType(t)) {
+            auto inner = element(t);
+            type(inner);
+            t = "[" + inner + "]";
+        } else if (auto it = names.find(t); it != names.end())
+            t = it->second;
+    }
+    void expression(Expr& e, const Scope& locals) const {
+        if (e.kind == E::Name || e.kind == E::Member) {
+            auto key = qualified(e, locals);
+            if (auto it = names.find(key); it != names.end()) {
+                e.kind = E::Name;
+                e.token.text = it->second;
+                e.children.clear();
+                return;
+            }
+        }
+        if (e.kind == E::Arm) {
+            auto scope = locals;
+            pattern(e.children[0], scope);
+            for (size_t j = 1; j < e.children.size(); ++j)
+                expression(e.children[j], scope);
+            return;
+        }
+        for (auto& sub : e.children)
+            expression(sub, locals);
+        if (!e.body.empty()) statements(e.body, locals);
+    }
+    void pattern(Expr& e, Scope& scope) const {
+        if (e.kind == E::Name) {
+            scope.insert(e.token.text);
+            return;
+        }
+        if (e.kind == E::Call) {
+            expression(e.children[0], scope);
+            for (size_t j = 1; j < e.children.size(); ++j)
+                pattern(e.children[j], scope);
+        } else
+            expression(e, scope);
+    }
+    void statements(std::vector<Stmt>& body, Scope scope) const {
+        for (auto& s : body) {
+            type(s.type);
+            for (auto& e : s.exprs)
+                expression(e, scope);
+            if (s.kind == S::Decl) scope.insert(s.name);
+            if (!s.body.empty()) {
+                auto child = scope;
+                if (s.kind == S::For) child.insert(s.name);
+                statements(s.body, std::move(child));
+            }
+            if (!s.other.empty()) statements(s.other, scope);
+        }
+    }
+    void function(Fn& fn) const {
+        Scope scope;
+        for (auto& p : fn.params) {
+            type(p.type);
+            scope.insert(p.name);
+        }
+        type(fn.result);
+        statements(fn.body, std::move(scope));
+    }
+    void module(Module& m) const {
+        for (auto& f : m.functions)
+            function(f);
+        for (auto& o : m.objects) {
+            type(o.base);
+            for (auto& contract : o.implements)
+                type(contract);
+            for (auto& f : o.fields) {
+                type(f.type);
+                if (f.init) expression(*f.init, {});
+            }
+            for (auto& fn : o.methods)
+                function(fn);
+            if (o.constructor) function(*o.constructor);
+            for (auto& v : o.variants)
+                for (auto& p : v.params)
+                    type(p.type);
+        }
+    }
+};
+} // namespace
+void Compilation::resolveModules() {
+    std::vector<Symbols> symbols(modules.size());
+    for (size_t i = 0; i < modules.size(); ++i) {
+        auto& m = modules[i];
+        auto ns = prefix(m.space);
+        auto bind = [&](Token& token, Access access, bool entry = false) {
+            auto original = token.text;
+            auto resolved = access == Access::Private
+                                ? "$file" + std::to_string(i) + "::" + original
+                                : ns + original;
+            if (entry) resolved = "main";
+            symbols[i].local.emplace(original, resolved);
+            if (access == Access::Public) symbols[i].exported.emplace(original, resolved);
+            token.text = resolved;
+        };
+        for (auto& obj : m.objects)
+            bind(obj.name, obj.access);
+        for (auto& fn : m.functions)
+            if (!fn.external) bind(fn.name, fn.access, i == 0 && fn.name.text == "main");
+    }
+    for (size_t i = 0; i < modules.size(); ++i) {
+        auto& m = modules[i];
+        auto& names = symbols[i].local;
+        std::map<std::string, int> aliases;
+        for (auto& imported : m.imports) {
+            int id = imported.module;
+            auto qualifier = imported.alias.empty() ? modules[id].space : imported.alias;
+            if (qualifier.empty()) continue;
+            if (!imported.alias.empty() && !aliases.emplace(qualifier, id).second)
+                fail(imported.path.loc, "duplicate import alias '" + qualifier + "'");
+            for (auto& [name, resolved] : symbols[id].exported) {
+                auto visible = qualifier + "." + name;
+                auto [it, inserted] = names.emplace(visible, resolved);
+                if (!inserted && it->second != resolved)
+                    fail(imported.path.loc, "ambiguous import '" + visible + "'");
+                if (m.space == qualifier) names.emplace(name, resolved);
+            }
+        }
+        Resolver{names}.module(m);
+    }
+}
+} // namespace rook

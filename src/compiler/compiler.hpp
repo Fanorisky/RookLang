@@ -35,6 +35,7 @@ struct Compilation {
     int declare(const ast::Fn& f, int owner = -1);
     void contracts(int id, int depth);
     void layout(int i, int depth = 0);
+    void resolveModules();
     void link(bool requireMain);
     void lower(int index);
 };

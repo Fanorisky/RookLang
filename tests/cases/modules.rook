@@ -1,0 +1,12 @@
+import world.north as n
+import world.south
+fn score(player: n.Player) -> Int { return player.score }
+fn main() {
+    let p = n.create()
+    let others: [world.south.Player] = [world.south.create()]
+    assert(score(p) == 12 && others[0].score == 22, "namespaces")
+    assert(n.Player(3).score == 5, "qualified class")
+    let side = world.south.Side.South
+    assert(side.tag == 0, "qualified variant")
+    print("ok")
+}
