@@ -180,6 +180,16 @@ def lsp():
     doc = {"uri": uri, "version": 1, "languageId": "rook"}
     position = {"textDocument": doc, "position": {"line": 1, "character": 19}}
     content = "fn answer() -> Int { return 42 }\nfn main() { print(answer()) }"
+    Path("types.rook").write_text("namespace types\nstruct Rank { var amount: Int }\nprivate class Secret {}")
+    advanced = """import types as t
+enum Action { Wait, Hit(amount: Int) }
+trait Rated { fn rating() -> Int }
+const Base: Int = 2
+macro fn twice(x) => x + x
+fn transform<T>(x: T, f: fn(T) -> T) -> T { return f(x) }
+coroutine fn hits() -> Int { yield twice(Base) }
+fn main() { let x = t.Rank(4); print(x.amount) }
+"""
     messages = [
         {"id": 1, "method": "initialize", "params": {}},
         {"method": "textDocument/didOpen", "params": {"textDocument": {**doc, "text": content}}},
@@ -187,6 +197,10 @@ def lsp():
         {"id": 3, "method": "textDocument/completion", "params": position},
         {"id": 4, "method": "textDocument/definition", "params": position},
         {"method": "textDocument/didChange", "params": {"textDocument": doc, "contentChanges": [{"text": 'fn main() { print("🌙"); print(none) }'}]}},
+        {"method": "textDocument/didChange", "params": {"textDocument": doc, "contentChanges": [{"text": advanced}]}},
+        {"id": 6, "method": "textDocument/completion", "params": position},
+        {"id": 7, "method": "textDocument/documentSymbol", "params": {"textDocument": doc}},
+        {"id": 8, "method": "textDocument/definition", "params": {"textDocument": doc, "position": {"line": 7, "character": 24}}},
         {"id": 5, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -208,7 +222,17 @@ def lsp():
     assert results[4]["result"]["uri"] == uri
     diag = results[5]["params"]["diagnostics"][0]
     assert "unknown variable" in diag["message"] and diag["range"]["start"]["character"] == 31, diag
-    assert results[6]["result"] is None
+    assert results[6]["params"]["diagnostics"] == [], results[6]
+    items = {item["label"]: item.get("detail") for item in results[7]["result"]}
+    assert {"namespace", "coroutine", "comptime", "match", "trait", "yield", "Action.Hit", "Base", "t.Rank"} <= items.keys()
+    assert items["transform"] == "fn transform<T>(x: T, f: fn(T) -> T) -> T", items["transform"]
+    assert items["hits"] == "coroutine fn hits() -> Int"
+    assert not any("$" in name or "Secret" in name for name in items)
+    outline = {s["name"] for s in results[8]["result"]}
+    assert {"Wait", "Hit", "Action", "twice", "Rated", "transform"} <= outline
+    assert "Rank" not in outline
+    assert results[9]["result"]["uri"] == (Path.cwd() / "types.rook").as_uri(), results[9]
+    assert results[10]["result"] is None
 
 
 def native():
