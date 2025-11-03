@@ -1,0 +1,24 @@
+import fixtures.logging as log
+
+macro fn twice(x) => x + x
+macro fn bonus(x) => twice(x) + BASE
+macro fn later(x) => fn() -> Int { return x }
+macro fn tapped(button) => button()
+macro fn empty() => []
+const BASE = twice(2)
+
+fn main() {
+    var calls = 0
+    let next = fn() -> Int { calls += 1; return calls }
+    assert(twice(next()) == 2 && calls == 1, "once")
+    let BASE = 100
+    assert(bonus(3) == 10 && BASE == 100, "hygiene")
+    assert(twice(twice("x")) == "xxxx", "nested")
+    let callback = later(next())
+    assert(calls == 2 && tapped(callback) == 2, "closure")
+    let items: [Int] = empty()
+    assert(items.length == 0, "expected type")
+    let msg = log.location("ok"); let line = __LINE__
+    assert(msg == "macros.rook#${line} ok", msg)
+    print("ok")
+}

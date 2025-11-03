@@ -1,0 +1,3 @@
+// expects 1 argument
+macro fn id(x) => x
+fn main() { print(id(1, 2)) }

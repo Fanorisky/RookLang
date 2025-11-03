@@ -34,6 +34,8 @@ struct Compilation {
     void structHelpers(int id, int depth = 0);
     std::map<std::string, int> globals, externals;
     std::map<std::string, ast::Expr> constants;
+    std::map<std::string, const ast::Macro*> macros;
+    size_t expansions = 0;
     std::map<std::string, const ast::Constant*> constDecls;
     std::map<std::string, int> getters;
     std::set<std::string> compileOnly;

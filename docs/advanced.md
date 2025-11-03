@@ -113,3 +113,13 @@ fn main() {
 `const` mendefinisikan nilai tingkat modul. Anotasi tipe opsional. `comptime(expr)` menghitung ekspresi yang hanya bergantung pada konstanta dan fungsi saat build. `comptime if` menyertakan satu cabang terpilih. Kedua cabang harus valid secara sintaks. Fungsi `comptime fn` dapat memakai loop dan memanggil fungsi compile-time lain. Hasil terbatas pada Int, Float hingga nilai berhingga, Bool, dan String. Compiler menghapus fungsi dan perhitungan ini dari program akhir.
 
 Evaluasi berlangsung di CastleVM terpisah. Operasi skalar, konversi, matematika, `substring`, dan `assert` tersedia. Input, output, angka acak, akses platform, serta binding host tidak tersedia. Batas per kompilasi adalah satu juta instruksi dan 16 MiB alokasi teks kumulatif. Lihat [contoh dan penggunaan modul](../tests/cases/constants.rook).
+
+## Macro ekspresi
+
+```rook
+macro fn twice(x) => x + x
+macro fn trace(value) => print("${__FILE__}#${__LINE__} ${value}")
+fn main() { trace(twice(21)) }
+```
+
+Compiler menyisipkan badan macro di tempat pemanggilan. Setiap argumen dievaluasi tepat sekali dari kiri ke kanan, lalu disimpan sebagai parameter lokal yang tidak bisa diubah. Nama bebas mengacu pada lingkup modul tempat definisi macro. Tipe parameter mengikuti argumen dan operasi di dalam macro diperiksa pada setiap pemakaian. `__FILE__` memberikan nama file dan `__LINE__` memberikan nomor baris pemanggil terluar. Macro dapat menyusun ekspresi lain, termasuk lambda. Ekspansi rekursif langsung atau tidak langsung di dalam ekspresi ditolak. Lihat [contoh](../tests/cases/macros.rook).

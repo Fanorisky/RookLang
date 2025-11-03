@@ -1,0 +1,4 @@
+// recursive macro
+macro fn a(x) => b(x)
+macro fn b(x) => a(x)
+fn main() { print(a(1)) }

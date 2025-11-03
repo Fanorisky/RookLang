@@ -93,6 +93,12 @@ struct Import {
     std::string alias;
     int module = -1;
 };
+struct Macro {
+    Token name;
+    Access access;
+    std::vector<std::string> params;
+    Expr body;
+};
 struct Constant {
     Token name;
     Access access;
@@ -103,6 +109,7 @@ struct Module {
     std::string space;
     std::vector<Import> imports;
     std::vector<Constant> constants;
+    std::vector<Macro> macros;
     std::vector<Fn> functions;
     std::vector<Object> objects;
 };

@@ -346,6 +346,23 @@ class Parser {
             f.body = block();
         return f;
     }
+    Macro macro(Access access) {
+        want("fn");
+        auto name = id();
+        want("(");
+        std::vector<std::string> params;
+        if (!is(")")) do {
+                auto param = id();
+                if (std::ranges::find(params, param.text) != params.end())
+                    error("duplicate macro parameter");
+                params.push_back(param.text);
+            } while (eat(",") && !is(")"));
+        want(")");
+        want("=>");
+        auto body = expression();
+        end();
+        return {name, access, std::move(params), std::move(body)};
+    }
     Fn operatorMethod(bool over) {
         Fn f{};
         f.name = cur();
@@ -480,6 +497,10 @@ class Parser {
             }
             auto access = visibility();
             if (access == Access::Protected) error("protected requires a class member");
+            if (eat("macro")) {
+                m.macros.push_back(macro(access));
+                continue;
+            }
             if (eat("const")) {
                 auto name = id();
                 auto annotation = eat(":") ? type() : "";
