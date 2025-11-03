@@ -1,0 +1,8 @@
+// string allocation budget exceeded
+comptime fn large() -> String {
+    var s = "abcdefgh"
+    for i in 0..22 { s = s + s }
+    return s
+}
+const payload = large()
+fn main() {}

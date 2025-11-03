@@ -28,7 +28,7 @@ add_library(castle STATIC src/vm/embed.cpp src/vm/program.cpp src/vm/bytecode.cp
 target_link_libraries(castle PUBLIC castle_runtime)
 add_library(rook_compiler STATIC src/compiler/lexer.cpp src/compiler/parser.cpp
     src/compiler/compiler.cpp src/compiler/modules.cpp src/compiler/generics.cpp
-    src/compiler/captures.cpp src/compiler/coroutines.cpp src/compiler/lower.cpp src/compiler/emit_c.cpp)
+    src/compiler/captures.cpp src/compiler/constants.cpp src/compiler/coroutines.cpp src/compiler/lower.cpp src/compiler/emit_c.cpp)
 target_link_libraries(rook_compiler PUBLIC castle)
 add_executable(rook src/cli/native.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp)
 target_link_libraries(rook PRIVATE rook_compiler nlohmann_json::nlohmann_json)

@@ -1,0 +1,4 @@
+// instruction limit
+comptime fn endless() -> Bool { while true {} return false }
+const bad = endless()
+fn main() {}

@@ -140,6 +140,10 @@ struct Resolver {
                 type(p.type);
     }
     void module(Module& m) const {
+        for (auto& k : m.constants) {
+            type(k.type);
+            expression(k.init, {});
+        }
         for (auto& f : m.functions)
             function(f);
         for (auto& o : m.objects)
@@ -168,6 +172,8 @@ void Compilation::resolveModules() {
             if (access == Access::Public) symbols[i].exported.emplace(original, resolved);
             token.text = resolved;
         };
+        for (auto& k : m.constants)
+            bind(k.name, k.access);
         for (auto& obj : m.objects)
             bind(obj.name, obj.access);
         for (auto& fn : m.functions)

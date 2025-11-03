@@ -1,0 +1,7 @@
+// builtin 'print' unavailable
+comptime fn test() -> Int {
+    if false { print("never") }
+    return 1
+}
+const score = test()
+fn main() {}

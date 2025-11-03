@@ -33,6 +33,13 @@ struct Compilation {
     std::vector<int> state, constructors, copies, equals;
     void structHelpers(int id, int depth = 0);
     std::map<std::string, int> globals, externals;
+    std::map<std::string, ast::Expr> constants;
+    std::map<std::string, const ast::Constant*> constDecls;
+    std::map<std::string, int> getters;
+    std::set<std::string> compileOnly;
+    int constDepth = 0;
+    void evaluateConstants();
+    int constantGetter(const std::string& name, Loc loc);
     std::unordered_map<std::string, int> strings;
     // Ordinary functions reference the parsed tree. Defaults run in isolation.
     struct Body {

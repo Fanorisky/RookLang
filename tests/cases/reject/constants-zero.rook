@@ -1,0 +1,3 @@
+// division by zero
+const bad = 1 / 0
+fn main() {}

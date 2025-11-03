@@ -1,0 +1,3 @@
+// unavailable at compile time
+const roll = random()
+fn main() { print(roll) }

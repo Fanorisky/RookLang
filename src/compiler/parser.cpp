@@ -8,6 +8,7 @@ using namespace std::string_literals;
 class Parser {
     const std::string& path;
     std::vector<Token> ts;
+    std::vector<Constant> constants;
     size_t at = 0;
     int depth = 0;
     struct Nest {
@@ -159,9 +160,21 @@ class Parser {
         }
         return result;
     }
+    Expr compileTime(Token token, std::string expected = {}) {
+        auto init = expression();
+        token.text = "$eval" + std::to_string(constants.size());
+        constants.push_back({token, Access::Private, std::move(expected), std::move(init)});
+        return {E::Name, token, {}};
+    }
     Expr primary() {
         Token t = cur();
         if (eat("match")) return match(t);
+        if (eat("comptime")) {
+            want("(");
+            auto result = compileTime(t);
+            want(")");
+            return result;
+        }
         if (eat("fn")) {
             Expr lambda{E::Lambda, t, {}};
             Fn fn{};
@@ -260,11 +273,17 @@ class Parser {
             s.kind = s.token.text == "yield" ? S::Yield : S::Return;
             if (!is(";") && !is("}") && cur().loc.line == s.token.loc.line)
                 s.exprs.push_back(expression());
-        } else if (eat("if") || eat("while")) {
-            s.kind = s.token.text == "if" ? S::If : S::While;
-            s.exprs.push_back(expression());
+        } else if (eat("if") || eat("while") || eat("comptime")) {
+            if (s.token.text == "comptime") {
+                want("if");
+                s.kind = S::StaticIf;
+                s.exprs.push_back(compileTime(s.token, "Bool"));
+            } else {
+                s.kind = s.token.text == "if" ? S::If : S::While;
+                s.exprs.push_back(expression());
+            }
             s.body = block();
-            if (s.kind == S::If && eat("else")) {
+            if (s.kind != S::While && eat("else")) {
                 if (is("if"))
                     s.other.push_back(statement());
                 else
@@ -461,6 +480,15 @@ class Parser {
             }
             auto access = visibility();
             if (access == Access::Protected) error("protected requires a class member");
+            if (eat("const")) {
+                auto name = id();
+                auto annotation = eat(":") ? type() : "";
+                want("=");
+                auto init = expression();
+                constants.push_back({name, access, annotation, std::move(init)});
+                end();
+                continue;
+            }
             if (eat("interface"))
                 m.objects.push_back(contract(false));
             else if (eat("trait"))
@@ -470,7 +498,11 @@ class Parser {
             else if (eat("class") || eat("struct"))
                 m.objects.push_back(object());
             else {
+                bool calc = eat("comptime");
                 auto fn = function(false, eat("extern"), true);
+                if (calc && (fn.external || fn.coroutine))
+                    error("comptime requires a regular function body");
+                fn.compileOnly = calc;
                 if (fn.external && access != Access::Public)
                     error("external binding must be public");
                 fn.access = access;
@@ -479,6 +511,7 @@ class Parser {
             }
             m.objects.back().access = access;
         }
+        m.constants = std::move(constants);
         return m;
     }
 };
