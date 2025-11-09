@@ -1,0 +1,66 @@
+namespace game.tasks
+
+private coroutine fn timer(ticks: Int, repeat: Bool, callback: fn()) {
+    while true {
+        for i in 1..ticks { yield }
+        callback()
+        if !repeat { return }
+        yield
+    }
+}
+
+// Clearing the slot releases captured objects even when the caller keeps
+// a reference to a finished task.
+class Task {
+    private var job: [Coroutine<Void>]
+
+    constructor(job: Coroutine<Void>) { this.job = [job] }
+    fn active() -> Bool { return this.job.length > 0 && !this.job[0].done() }
+    fn cancel() { this.job.clear() }
+    fn advance() {
+        if !this.active() || !this.job[0].resume() { this.cancel() }
+    }
+}
+
+class Scheduler {
+    private var jobs: [Task] = []
+    private var updating: Bool = false
+
+    fn start(job: Coroutine<Void>) -> Task {
+        let task = Task(job)
+        this.jobs.push(task)
+        return task
+    }
+
+    fn after(ticks: Int, callback: fn()) -> Task {
+        assert(ticks >= 1, "after needs at least one tick")
+        return this.start(timer(ticks, false, callback))
+    }
+
+    fn every(ticks: Int, callback: fn()) -> Task {
+        assert(ticks >= 1, "every needs at least one tick")
+        return this.start(timer(ticks, true, callback))
+    }
+
+    fn clear() {
+        for i in 0..this.jobs.length { this.jobs[i].cancel() }
+        if !this.updating { this.jobs.clear() }
+    }
+
+    fn update() {
+        assert(!this.updating, "scheduler is already updating")
+        this.updating = true
+        // Range bounds are evaluated once. Jobs added by callbacks start
+        // on the next update, and cancellations are visible immediately.
+        for i in 0..this.jobs.length { this.jobs[i].advance() }
+        var keep = 0
+        for i in 0..this.jobs.length {
+            if this.jobs[i].active() {
+                if keep != i { this.jobs[keep] = this.jobs[i] }
+                keep += 1
+            }
+        }
+        while this.jobs.length > keep { this.jobs.pop() }
+        this.updating = false
+    }
+}
