@@ -20,6 +20,7 @@ struct Coin implements Scored {
 }
 fn points(x: Scored) -> Int { return x.bonus() }
 fn main() {
+    verifyBoxing()
     let hero = Hero(5)
     let actor: Actor = hero
     assert(actor == hero && actor.id() == 1, "identity")
@@ -29,4 +30,13 @@ fn main() {
     assert(points(actors[1]) == 12, "override")
     assert(points(actors[2]) == 1, "own implementation")
     print("ok")
+}
+
+fn verifyBoxing() {
+    let item = Coin(7)
+    let selected: Scored = match true { true => item, false => Coin(0) }
+    item.amount = 99
+    assert(selected.score() == 7, "match copies before converting to an interface")
+    let other: Scored = item
+    assert(other != item && item != other && other == other, "interface identity")
 }

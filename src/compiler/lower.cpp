@@ -167,7 +167,7 @@ class Lower {
         if ((op == "==" || op == "!=") && (p.assignable(lt, rt) || p.assignable(rt, lt))) {
             int cls = p.classId(lt);
             int dst;
-            if (cls >= 0 && c.equals[cls] >= 0) {
+            if (lt == rt && cls >= 0 && c.equals[cls] >= 0) {
                 dst = reg("Bool");
                 emit(Op::Call, dst, -1, -1, c.equals[cls], {lhs, rhs});
             } else
@@ -212,12 +212,23 @@ class Lower {
         int i = p.classId(qualifier);
         return i >= 0 && c.objects[i]->flavor == Flavor::Enum && !local(qualifier) ? i : -1;
     }
-    int variant(const Expr& target, const Expr* invocation = nullptr) {
+    int variant(const Expr& target, const Expr* invocation = nullptr,
+                const std::string& expected = {}) {
         auto& name = target.token.text;
         int qualifier = enumClass(target);
+        // A contextual enum type distinguishes shared names such as
+        // Option<Int>.None and Option<String>.None without relying on link order.
+        int preferred = p.classId(expected);
+        if (qualifier < 0 && preferred >= 0 && c.objects[preferred]->flavor == Flavor::Enum &&
+            std::ranges::any_of(
+                c.objects[preferred]->variants, [&](auto& v) { return v.name.text == name; }))
+            qualifier = preferred;
         int cls = -1, tag = -1;
         for (size_t i = 0; i < c.objects.size(); ++i) {
             if (qualifier >= 0 && int(i) != qualifier) continue;
+            if (c.objects[i]->access == Access::Private &&
+                c.objects[i]->name.loc.file != target.token.loc.file)
+                continue;
             auto& variants = c.objects[i]->variants;
             for (size_t j = 0; j < variants.size(); ++j)
                 if (variants[j].name.text == name) {
@@ -506,7 +517,7 @@ class Lower {
             auto& b = builtins()[i];
             if (name == b.name) return invoke(Op::Builtin, int(i), b.result, b.params);
         }
-        if (int dst = variant(target, &e); dst >= 0) return dst;
+        if (int dst = variant(target, &e, expected); dst >= 0) return dst;
         error("unknown function '" + name + "'");
     }
     // Emit a tag test before reading the variant payload. Failed tests all jump
@@ -624,7 +635,9 @@ class Lower {
                 int r = value(branch, resultType);
                 if (resultType.empty()) resultType = type(r);
                 if (result < 0) result = reg(resultType);
-                emit(Op::Move, result, r);
+                // Preserve struct value semantics before the result register
+                // erases the concrete type through an interface conversion.
+                emit(Op::Move, result, copy(r));
             }
             scopes.pop_back();
             if (!terminal) {
@@ -703,7 +716,7 @@ class Lower {
                 }
                 for (auto& builtin : builtins())
                     if (builtin.name == s) return reference(e, builtin.params, builtin.result);
-                if (int dst = variant(e); dst >= 0) return dst;
+                if (int dst = variant(e, nullptr, expected); dst >= 0) return dst;
             }
             return readLocal(lookup(s));
         case E::Call:

@@ -28,6 +28,9 @@ fn main() {
     assert(first([word]).get() == "hello", "array inference")
     assert(identity<Float>(3) == 3.0 && score(Rank(5)) == 5, "constraints")
     let option: Maybe<Int> = Maybe<Int>.Some(42)
+    let wordOption: Maybe<String> = Nothing
+    let also: Maybe<String> = Some("hello")
+    assert(wordOption.tag == 0 && also.tag == 1, "contextual generic enum")
     let n = match option { Some(x) => x, Nothing => 0 }
     assert(n == 42, "enum")
     print("ok")
