@@ -1,0 +1,3 @@
+// shadows class parameter
+class C<T> { fn bad<T>() {} }
+fn main() {}

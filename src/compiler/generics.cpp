@@ -64,13 +64,26 @@ std::string displayType(const std::string& type) {
 bool Compilation::generic(const std::string& name) const {
     return genericFns.contains(name) || genericTypes.contains(name);
 }
+int Compilation::genericOwner(int id, const std::string& key) const {
+    auto name = baseName(key);
+    for (; id >= 0; id = p.classes[id].base)
+        if (genericMethods.contains({id, name})) return id;
+    return -1;
+}
+int Compilation::specializeMethod(int owner, const std::string& key, Loc loc) {
+    if (key == baseName(key))
+        fail(loc, "specify type arguments for method reference '" + key + "'");
+    specialize(key, loc, owner);
+    return specializations.at({owner, key});
+}
 std::string Compilation::infer(const std::string& name, const std::vector<std::string>& args,
-                               Loc loc) {
+                               Loc loc, int owner) {
     const std::vector<Slot>* params;
     std::vector<Slot> formals;
-    if (auto it = genericFns.find(name); it != genericFns.end()) {
-        params = &it->second->generics;
-        formals = it->second->params;
+    if (owner >= 0 || genericFns.contains(name)) {
+        auto fn = owner >= 0 ? genericMethods.at({owner, name}) : genericFns.at(name);
+        params = &fn->generics;
+        formals = fn->params;
     } else {
         auto& obj = *genericTypes.at(name);
         params = &obj.generics;
@@ -96,17 +109,21 @@ std::string Compilation::infer(const std::string& name, const std::vector<std::s
     }
     return key + ">";
 }
-void Compilation::specialize(const std::string& key, Loc loc) {
+void Compilation::specialize(const std::string& key, Loc loc, int owner) {
     auto name = baseName(key);
-    if (key == name || globals.contains(key) || p.classId(key) >= 0) return;
-    if (name != "$Fn" && name != "Coroutine" && !generic(name))
-        fail(loc, "unknown generic '" + name + "'");
+    if (owner >= 0) {
+        if (specializations.contains({owner, key})) return;
+    } else {
+        if (key == name || globals.contains(key) || p.classId(key) >= 0) return;
+        if (name != "$Fn" && name != "Coroutine" && !generic(name))
+            fail(loc, "unknown generic '" + name + "'");
+    }
     if (key.size() > 4096 || factoryDepth >= 64 ||
         generatedTypes.size() + generatedFns.size() >= 2048)
         fail(loc, "generic specialization limit exceeded");
     ++factoryDepth;
     auto args = arguments(key);
-    if (name == "Coroutine") {
+    if (owner < 0 && name == "Coroutine") {
         if (args.size() != 1) fail(loc, "Coroutine expects one yield type");
         auto& handle = generatedTypes.emplace_back();
         handle.flavor = Flavor::Interface;
@@ -134,8 +151,12 @@ void Compilation::specialize(const std::string& key, Loc loc) {
         --factoryDepth;
         return;
     }
-    bool isFn = genericFns.contains(name);
-    auto& params = isFn ? genericFns.at(name)->generics : genericTypes.at(name)->generics;
+    const Fn* source = nullptr;
+    if (owner >= 0)
+        source = genericMethods.at({owner, name});
+    else if (genericFns.contains(name))
+        source = genericFns.at(name);
+    auto& params = source ? source->generics : genericTypes.at(name)->generics;
     if (args.size() != params.size())
         fail(loc, "wrong number of type arguments for '" + name + "'");
     std::map<std::string, std::string> mapping;
@@ -150,12 +171,13 @@ void Compilation::specialize(const std::string& key, Loc loc) {
         checkType(required, loc);
         bounds.push_back({args[i], required, loc});
     }
-    if (isFn) {
-        auto& fn = generatedFns.emplace_back(*genericFns.at(name));
+    if (source) {
+        auto& fn = generatedFns.emplace_back(*source);
         fn.name.text = key;
         fn.generics.clear();
         substitute(fn, mapping);
-        declare(fn);
+        int id = declare(fn, owner);
+        if (owner >= 0) specializations.emplace(MethodKey{owner, key}, id);
     } else {
         auto& obj = generatedTypes.emplace_back(*genericTypes.at(name));
         obj.name.text = key;

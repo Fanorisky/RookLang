@@ -64,6 +64,14 @@ struct Resolver {
             }
         }
         if (e.kind == E::Name && e.token.text.find('<') != std::string::npos) type(e.token.text);
+        if (e.kind == E::Member) {
+            auto angle = e.token.text.find('<');
+            if (angle != std::string::npos) {
+                auto args = e.token.text.substr(angle);
+                type(args);
+                e.token.text.replace(angle, std::string::npos, args);
+            }
+        }
         if (e.kind == E::Lambda) {
             auto scope = locals;
             for (auto& p : e.params) {

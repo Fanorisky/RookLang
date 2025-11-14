@@ -1,0 +1,4 @@
+// cannot override generic method
+class A { fn f<T>(v: T) {} }
+class B extends A { override fn f(v: Int) {} }
+fn main() {}

@@ -51,7 +51,9 @@ Awali file dengan `namespace world.north`. File pemanggil bisa menggunakan `impo
 
 ## Generics
 
-Tulis `class Box<T> { var item: T }` dan `fn first<T>(items: [T]) -> T { return items[0] }`. Compiler membuat spesialisasi saat tipe dipakai. Argumen tipe bisa ditulis eksplisit seperti `Box<Float>(1)` atau disimpulkan dari argumen seperti `Box(42)`. Gunakan bentuk eksplisit bila tidak ada data untuk inferensi, misalnya `Stack<String>()`. Batasan `T: Rated` meminta tipe yang memenuhi `Rated`. Mendukung fungsi tingkat modul, kelas, struct, enum, interface, dan trait. Tipe generik anggota mengikuti parameter pemiliknya. Lihat [contoh](../tests/cases/generics.rook).
+Tulis `class Box<T> { var item: T }` dan `fn first<T>(items: [T]) -> T { return items[0] }`. Compiler membuat spesialisasi saat tipe dipakai. Argumen tipe bisa ditulis eksplisit seperti `Box<Float>(1)` atau disimpulkan dari argumen seperti `Box(42)`. Gunakan bentuk eksplisit bila tidak ada data untuk inferensi, misalnya `Stack<String>()`. Batasan `T: Rated` meminta tipe yang memenuhi `Rated`. Mendukung fungsi tingkat modul, kelas, struct, enum, interface, dan trait. Batasan dapat merujuk ke parameter tipe lain, misalnya `U: Source<T>`. Lihat [contoh](../tests/cases/generics.rook).
+
+Method kelas dan struct dapat menambahkan parameter tipe. Pada `Inventory<T>`, deklarasi `fn map<U>(f: fn(T) -> U) -> Inventory<U>` memungkinkan pengubahan tipe setiap elemen lewat callback. Panggil dengan `bag.map(label)` atau simpan reference bertipe eksplisit seperti `bag.map<String>`. Method generik memakai spesialisasi statis yang diwarisi kelas turunan dan tidak bisa di-override. Pemanggilan method virtual biasa di dalamnya tetap mengikuti kelas penerima. Lihat [contoh](../tests/cases/methods.rook).
 
 ## Fungsi sebagai nilai
 

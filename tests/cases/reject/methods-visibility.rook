@@ -1,0 +1,3 @@
+// cannot access private
+class C { private fn get<T>(x: T) -> T { return x } }
+fn main() { print(C().get(2)) }
