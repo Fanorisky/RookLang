@@ -6,6 +6,7 @@
 
 namespace rook {
 std::string displayType(const std::string&);
+void substitute(std::string&, const std::map<std::string, std::string>&);
 void substitute(ast::Fn&, const std::map<std::string, std::string>&);
 void substitute(ast::Object&, const std::map<std::string, std::string>&);
 std::vector<ast::Fn> coroutineMethods(const std::string& item, Loc loc, bool required);
