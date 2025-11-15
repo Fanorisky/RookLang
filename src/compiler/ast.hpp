@@ -66,6 +66,7 @@ struct Fn {
     std::string result = "Void";
     std::vector<Stmt> body;
     Access access = Access::Public;
+    std::string testName;
     bool coroutine = false, compileOnly = false;
     bool overrideMethod = false, external = false, required = false;
 };
@@ -118,5 +119,5 @@ struct Module {
     std::vector<Fn> functions;
     std::vector<Object> objects;
 };
-Module parse(const std::string& path, int file, const std::string& source);
+Module parse(const std::string& path, int file, const std::string& source, bool includeTests);
 } // namespace rook::ast

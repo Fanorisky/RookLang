@@ -11,6 +11,7 @@ void usage() {
   rook new DIR [--game | --lib]        Create a project
   rook add DIR | remove NAME | list    Manage local packages
   rook check [FILE | DIR]              Type-check source
+  rook test [FILE | DIR] [--filter TEXT] [--limit N] [--frames N]
   rook run [FILE | DIR] [options]      Compile and run (also accepts .rbc)
   rook debug [FILE | DIR] [options]    Open the line debugger
   rook build [FILE | DIR] [-o FILE] [--native] [--link OBJ]
@@ -32,6 +33,41 @@ void api() {
             std::cout << (i ? ", " : "") << b.params[i];
         std::cout << ") -> " << b.result << "\n";
     }
+}
+int runTests(Project proj, const std::string& filter, const std::vector<std::string>& flags) {
+    if (proj.entry.extension() == ".rbc") throw std::runtime_error("test requires Rook source");
+    Options options;
+    options.assets = proj.assets();
+    options.headless = true;
+    options.limit = 10000000;
+    parseOptions(options, flags);
+
+    std::vector<TestCase> tests;
+    proj.opts.requireMain = false;
+    proj.opts.test = [&](const TestCase& t) {
+        if (t.name.find(filter) != std::string::npos) tests.push_back(t);
+    };
+    auto program = compile(proj.entry, proj.opts);
+    auto root = fs::weakly_canonical(proj.root);
+    int passed = 0, failed = 0;
+    for (auto& test : tests) {
+        auto path = fs::path(program.files.at(test.loc.file)).lexically_relative(root);
+        if (test.loc.file != 0 && (path.empty() || *path.begin() == "..")) continue;
+        auto label = path.string() + ":" + std::to_string(test.loc.line) + " " + test.name;
+        program.entry = test.function;
+        try {
+            VM vm(program, options);
+            vm.run();
+            ++passed;
+            std::cout << "PASS " << label << "\n";
+        } catch (const std::exception& e) {
+            ++failed;
+            std::cerr << "FAIL " << label << "\n" << e.what() << "\n";
+        }
+    }
+    if (!passed && !failed) throw std::runtime_error("no matching tests in " + proj.entry.string());
+    std::cout << passed << " passed, " << failed << " failed\n";
+    return failed ? 1 : 0;
 }
 int execute(int argc, char** argv) {
     std::vector<std::string> args(argv + 1, argv + argc);
@@ -63,7 +99,10 @@ int execute(int argc, char** argv) {
         return 0;
     }
     bool run = cmd == "run" || cmd == "debug", bundle = cmd == "bundle", build = cmd == "build";
-    if (!run && !build && !bundle && cmd != "check" && cmd != "disasm" && cmd != "emit-c")
+    bool testing = cmd == "test";
+    std::string filter;
+    if (!testing && !run && !build && !bundle && cmd != "check" && cmd != "disasm" &&
+        cmd != "emit-c")
         throw std::runtime_error("unknown command '" + cmd + "', see rook --help");
     fs::path input, output;
     std::vector<fs::path> objects;
@@ -75,7 +114,13 @@ int execute(int argc, char** argv) {
             if (++i >= args.size()) throw std::runtime_error("missing value for " + s);
             return args[i];
         };
-        if (run && s == "--watch")
+        if (testing && s == "--filter")
+            filter = next();
+        else if (testing &&
+                 (s == "--limit" || s == "--frames" || s == "--input" || s == "--assets")) {
+            runtime.push_back(s);
+            runtime.push_back(next());
+        } else if (run && s == "--watch")
             watch = true;
         else if (build && s == "--native")
             native = true;
@@ -97,6 +142,7 @@ int execute(int argc, char** argv) {
     if (!objects.empty() && !native) throw std::runtime_error("--link requires --native");
     if (input.empty()) input = ".";
     Project proj = project(input);
+    if (testing) return runTests(std::move(proj), filter, runtime);
     proj.opts.requireMain = cmd != "check";
     Program p;
     bool bytecode = proj.entry.extension() == ".rbc";
