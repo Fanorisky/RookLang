@@ -1,0 +1,35 @@
+struct Point { var x: Int }
+coroutine fn numbers(n: Int) -> Int {
+    for i in 0..n { yield i }
+}
+coroutine fn pairs() -> String {
+    for label in ["A", "B"] {
+        for i in numbers(3) {
+            if i == 1 { continue }
+            yield "${label}${i}"
+        }
+    }
+}
+fn main() {
+    var values = [1, 2, 3]
+    let initial = values
+    let callbacks: [fn() -> Int] = []
+    for v in values {
+        initial.push(4)
+        values = [10]
+        callbacks.push(fn() -> Int { return v })
+    }
+    collect()
+    assert(callbacks.length == 3 && callbacks[2]() == 3, "iteration snapshot")
+    for n in initial { initial.clear() }
+    let points = [Point(1), Point(2)]
+    for p in points { p.x += 1 }
+    assert(points[0].x == 1, "copy struct elements")
+    var text = ""
+    for s in pairs() { collect(); text += s }
+    assert(text == "A0A2B0B2", "nested suspension")
+    let stream = numbers(4)
+    for n in stream { if n == 1 { break } }
+    assert(stream.value() == 1 && stream.resume() && stream.value() == 2, "break")
+    print("ok")
+}

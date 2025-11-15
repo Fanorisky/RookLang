@@ -49,6 +49,10 @@ fn main() {
 
 Rentang `a..b` mencakup a dan mengecualikan b. Batas dievaluasi sekali ketika masuk loop. Rentang kosong bila a ≥ b. Gunakan `while` untuk iterasi menurun. Blok `if`, `else if`, `else`, `for`, dan `while` memakai kurung kurawal. Tulis nilai kembalian di baris yang sama dengan `return`. Fungsi bernilai harus mengembalikan nilai di semua jalur, termasuk jalur ketika loop tidak dijalankan.
 
+`for actor in actors { actor.update(dt) }` mengunjungi elemen array sesuai urutan. Array dievaluasi sekali. Batas awal disimpan, penambahan di belakang tidak memperpanjang loop, dan loop berhenti bila indeks berikutnya sudah melewati panjang terkini. Penghapusan dapat menggeser elemen yang belum dikunjungi. Elemen struct disalin. Pakai loop indeks untuk mengubah struct yang tersimpan dalam array.
+
+`for event in stream { print(event) }` menerima `Coroutine<T>` yang menghasilkan nilai. Setiap iterasi melanjutkan coroutine hingga `yield` berikutnya. `break` meninggalkan coroutine dalam keadaan tertunda. Lihat [contoh iterasi](../tests/cases/iteration.rook).
+
 Urutan operator dari prioritas tinggi ke rendah adalah akses anggota, indeks dan pemanggilan, lalu unary `!` dan `-`, lalu `* / %`, `+ -`, perbandingan `< <= > >=`, kesetaraan `== !=`, `&&`, dan `||`. Operator logika berhenti segera setelah hasil diketahui. `%` hanya untuk integer. Assignment `=`, `+=`, `-=`, `*=`, `/=`, dan `%=` adalah pernyataan. Ekspresi penerima dan indeks dievaluasi sekali sebelum sisi kanan.
 
 ## Array
