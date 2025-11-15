@@ -1,0 +1,38 @@
+import core
+import collections as c
+
+struct Tile { var x: Int; var y: Int }
+fn even(n: Int) -> Bool { return n % 2 == 0 }
+fn main() {
+    let input = [1, 2, 3, 4, 5]
+    let selected = c.filter(input, even)
+    let words = c.map(selected, fn(x: Int) -> String { return "-${x}" })
+    let combined = c.fold(words, "", fn(a: String, b: String) -> String { return a + b })
+    assert(combined == "-2-4" && input.length == 5, "map, filter and fold")
+    let first = c.find(input, even)
+    let hit = core.mapOption(first, float)
+    assert(core.valueOr(hit, 0.0) == 2.0, "option")
+    var called = false
+    assert(core.orElse(first, fn() -> Int { called = true; return 42 }) == 2 && !called, "lazy")
+    let result: core.Result<Int, String> = core.Result<Int, String>.Err("missing")
+    let converted = core.mapResult(result, float)
+    assert(match converted { Ok(_) => false, Err(e) => e == "missing" }, "result")
+    let queue = c.Queue<Int>()
+    for n in input { queue.push(n) }
+    assert(queue.peek() == queue.pop(), "peek")
+    queue.push(6)
+    for n in 2..7 { assert(core.valueOr(queue.pop(), 0) == n, "fifo") }
+    assert(queue.size() == 0 && queue.pop() == core.Option<Int>.None, "empty")
+    let cells = c.Map<Tile, String>()
+    cells.set(Tile(2, 0), "rock")
+    cells.set(Tile(1, 0), "stone")
+    cells.set(Tile(2, 0), "block")
+    let keys = cells.keys()
+    assert(cells.size() == 2 && keys[0].x == 2 && keys[1].x == 1, "order")
+    keys[0].x = 0
+    assert(core.valueOr(cells.get(Tile(2, 0)), "missing") == "block", "copy key")
+    assert(cells.remove(Tile(2, 0)) && !cells.contains(Tile(2, 0)), "remove")
+    cells.clear()
+    assert(cells.get(Tile(1, 0)) == core.Option<String>.None, "clear")
+    print("ok")
+}

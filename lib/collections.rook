@@ -1,0 +1,101 @@
+namespace collections
+
+import core
+
+fn map<T, U>(items: [T], transform: fn(T) -> U) -> [U] {
+    let output: [U] = []
+    for item in items { output.push(transform(item)) }
+    return output
+}
+
+fn filter<T>(items: [T], keep: fn(T) -> Bool) -> [T] {
+    let output: [T] = []
+    for item in items { if keep(item) { output.push(item) } }
+    return output
+}
+
+fn fold<T, U>(items: [T], initial: U, step: fn(U, T) -> U) -> U {
+    var result = initial
+    for item in items { result = step(result, item) }
+    return result
+}
+
+fn find<T>(items: [T], predicate: fn(T) -> Bool) -> core.Option<T> {
+    for item in items { if predicate(item) { return core.Option<T>.Some(item) } }
+    return core.Option<T>.None
+}
+
+// Two stacks give amortized constant-time FIFO operations.
+class Queue<T> {
+    private var incoming: [T] = []
+    private var outgoing: [T] = []
+
+    fn size() -> Int { return this.incoming.length + this.outgoing.length }
+    fn push(value: T) { this.incoming.push(value) }
+    fn clear() { this.incoming.clear(); this.outgoing.clear() }
+
+    private fn refill() {
+        if this.outgoing.length == 0 {
+            while this.incoming.length > 0 { this.outgoing.push(this.incoming.pop()) }
+        }
+    }
+
+    fn peek() -> core.Option<T> {
+        this.refill()
+        if this.outgoing.length == 0 { return core.Option<T>.None }
+        return core.Option<T>.Some(this.outgoing[this.outgoing.length - 1])
+    }
+
+    fn pop() -> core.Option<T> {
+        this.refill()
+        if this.outgoing.length == 0 { return core.Option<T>.None }
+        return core.Option<T>.Some(this.outgoing.pop())
+    }
+}
+
+private class Entry<K, V> {
+    var key: K
+    var value: V
+}
+
+// Insertion-ordered, linear lookup. Suitable for small sets of gameplay keys.
+class Map<K, V> {
+    private var entries: [Entry<K, V>] = []
+
+    fn size() -> Int { return this.entries.length }
+    fn clear() { this.entries.clear() }
+
+    private fn index(key: K) -> Int {
+        for i in 0..this.entries.length {
+            if this.entries[i].key == key { return i }
+        }
+        return -1
+    }
+
+    fn contains(key: K) -> Bool { return this.index(key) >= 0 }
+
+    fn set(key: K, value: V) {
+        let i = this.index(key)
+        if i >= 0 { this.entries[i].value = value }
+        else { this.entries.push(Entry<K, V>(key, value)) }
+    }
+
+    fn get(key: K) -> core.Option<V> {
+        let i = this.index(key)
+        if i < 0 { return core.Option<V>.None }
+        return core.Option<V>.Some(this.entries[i].value)
+    }
+
+    fn remove(key: K) -> Bool {
+        let i = this.index(key)
+        if i < 0 { return false }
+        this.entries.remove(i)
+        return true
+    }
+
+    fn keys() -> [K] {
+        let output: [K] = []
+        for entry in this.entries { output.push(entry.key) }
+        return output
+    }
+}
