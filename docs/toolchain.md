@@ -10,6 +10,7 @@ Gunakan `rook --help` untuk ringkasan perintah dan `rook api` untuk signature fu
 | `rook new demo --game` | Template game, folder aset, dan `import game` |
 | `rook new util --lib` | Library dengan `src/lib.rook` |
 | `rook check [path]` | Parse, resolusi simbol dan pemeriksaan tipe |
+| `rook test [path]` | Menjalankan blok tes dalam VM terpisah |
 | `rook run [path]` | Menjalankan source atau bytecode |
 | `rook debug [path]` | Mode debugger CastleVM |
 | `rook disasm [path]` | Menampilkan instruksi beserta nomor baris |
@@ -20,6 +21,8 @@ Gunakan `rook --help` untuk ringkasan perintah dan `rook api` untuk signature fu
 | `rook lsp` | Menjalankan language server lewat stdio |
 
 `path` dapat berupa file, direktori proyek, atau `rook.json`. Jika dilewatkan, perintah menggunakan direktori aktif. Tanpa manifest, Rook mencari `main.rook` di direktori tersebut. Hasil build masuk ke `out/`. Gunakan `-o FILE` untuk lokasi khusus. Perintah `castlevm file.rbc` bisa dipakai langsung tanpa source.
+
+Semua template dari `rook new` menyertakan satu tes yang bisa langsung dijalankan dan file `.gitignore` untuk mengecualikan direktori `out/`.
 
 Contoh manifest game dengan satu dependensi lokal.
 

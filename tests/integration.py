@@ -95,10 +95,13 @@ def cli():
     assert "window" in run(rook, "api").stdout
     run(rook, "new", "demo")
     run(rook, "new", "demo", code=1)
+    assert "/out/" in Path("demo/.gitignore").read_text()
+    assert "1 passed, 0 failed" in run(rook, "test", "demo").stdout
     assert run(rook, "run", "demo").stdout == "Hello, Rook!\n"
     run(rook, "build", "demo")
     assert run(vm, "demo/out/demo.rbc").stdout == "Hello, Rook!\n"
     run(rook, "new", "sample", "--game")
+    assert "1 passed, 0 failed" in run(rook, "test", "sample").stdout
     run(rook, "run", "sample", "--frames", "4", "--screenshot", "window.png")
     run(rook, "run", "sample", "--headless", "--screenshot", "offline.png")
     assert Path("window.png").read_bytes() == Path("offline.png").read_bytes()
@@ -223,6 +226,7 @@ def graphics():
 
 def packages():
     run(rook, "new", "hello", "--lib")
+    assert "1 passed, 0 failed" in run(rook, "test", "hello").stdout
     run(rook, "new", "wrapper", "--lib")
     run(rook, "new", "app")
     os.chdir("wrapper")

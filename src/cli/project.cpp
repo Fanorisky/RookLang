@@ -110,6 +110,7 @@ void init(const fs::path& dir, const std::string& kind) {
     std::string entry = kind == "--lib" ? "src/lib.rook" : "src/main.rook";
     Json data = {{"name", name}, {"entry", entry}, {"dependencies", Json::object()}};
     fs::create_directories(dir / "src");
+    write(dir / ".gitignore", "/out/\n");
     write(dir / "rook.json", data.dump(2) + "\n");
     if (kind == "--game") {
         fs::create_directories(dir / "assets");
@@ -135,11 +136,28 @@ class Game extends App {
 fn main() {
     run(Game(), 320, 180, "Rook", 3)
 }
+
+test "movement stays inside the screen" {
+    window(320, 180, "test", 1)
+    let app = Game()
+    app.x = -100
+    app.update(delta())
+    assert(app.x == 0, "left edge")
+    app.x = 500
+    app.update(delta())
+    assert(app.x == 304, "right edge")
+}
 )");
-    } else if (kind == "--lib")
-        write(dir / entry, "fn greeting() -> String { return \"Hello from " + name + "!\" }\n");
-    else
-        write(dir / entry, "fn main() {\n    print(\"Hello, Rook!\")\n}\n");
+    } else {
+        bool library = kind == "--lib";
+        auto message = library ? "Hello from " + name + "!" : "Hello, Rook!";
+        std::string code = library ? "" : "private ";
+        code += "fn greeting() -> String { return \"" + message + "\" }\n";
+        if (!library) code += "\nfn main() { print(greeting()) }\n";
+        code += "\ntest \"greeting\" { assert(greeting() == \"" + message +
+                "\", \"unexpected message\") }\n";
+        write(dir / entry, code);
+    }
     std::cout << "Created " << name << " in " << dir.string() << "\n";
 }
 void packages(const std::string& cmd, const std::string& arg) {
