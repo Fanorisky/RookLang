@@ -1,0 +1,10 @@
+namespace world.shadow
+
+class T { var field: Int }
+class Wrap<T> { var value: T }
+fn keep<T>(x: T) -> T { return x }
+fn sample() -> Int {
+    let actual: T = T(4)
+    let boxed: Wrap<Int> = Wrap(6)
+    return keep(boxed.value) + actual.field
+}

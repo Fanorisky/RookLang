@@ -32,6 +32,13 @@ std::string qualified(const Expr& e, const Scope& scope) {
 }
 struct Resolver {
     const Names& names;
+    Scope typeParams{};
+    Resolver nested(const std::vector<Slot>& params) const {
+        Resolver child = *this;
+        for (auto& p : params)
+            child.typeParams.insert(p.name);
+        return child;
+    }
 
     void type(std::string& t) const {
         std::string resolved;
@@ -46,7 +53,7 @@ struct Resolver {
                 ++i;
             auto name = t.substr(start, i - start);
             auto it = names.find(name);
-            resolved += it == names.end() ? name : it->second;
+            resolved += it == names.end() || typeParams.contains(name) ? name : it->second;
         }
         t = std::move(resolved);
     }
@@ -120,32 +127,34 @@ struct Resolver {
         }
     }
     void function(Fn& fn) const {
+        auto child = nested(fn.generics);
         Scope scope;
         for (auto& param : fn.generics)
-            type(param.type);
+            child.type(param.type);
         for (auto& p : fn.params) {
-            type(p.type);
+            child.type(p.type);
             scope.insert(p.name);
         }
-        type(fn.result);
-        statements(fn.body, std::move(scope));
+        child.type(fn.result);
+        child.statements(fn.body, std::move(scope));
     }
     void object(Object& o) const {
+        auto child = nested(o.generics);
         for (auto& param : o.generics)
-            type(param.type);
-        type(o.base);
+            child.type(param.type);
+        child.type(o.base);
         for (auto& contract : o.implements)
-            type(contract);
+            child.type(contract);
         for (auto& f : o.fields) {
-            type(f.type);
-            if (f.init) expression(*f.init, {});
+            child.type(f.type);
+            if (f.init) child.expression(*f.init, {});
         }
         for (auto& fn : o.methods)
-            function(fn);
-        if (o.constructor) function(*o.constructor);
+            child.function(fn);
+        if (o.constructor) child.function(*o.constructor);
         for (auto& v : o.variants)
             for (auto& p : v.params)
-                type(p.type);
+                child.type(p.type);
     }
     void module(Module& m) const {
         for (auto& macro : m.macros) {
@@ -177,13 +186,17 @@ void Compilation::resolveModules() {
     for (size_t i = 0; i < modules.size(); ++i) {
         auto& m = modules[i];
         auto ns = prefix(m.space);
-        auto bind = [&](Token& token, Access access, bool entry = false) {
+        auto bind = [&](Token& token, Access access, bool entry = false, bool external = false) {
             auto original = token.text;
             auto resolved = access == Access::Private
                                 ? "$file" + std::to_string(i) + "::" + original
                                 : ns + original;
-            if (entry) resolved = "main";
-            symbols[i].local.emplace(original, resolved);
+            if (external)
+                resolved = original;
+            else if (entry)
+                resolved = "main";
+            if (!symbols[i].local.emplace(original, resolved).second)
+                fail(token.loc, "duplicate global '" + original + "'");
             if (access == Access::Public) symbols[i].exported.emplace(original, resolved);
             token.text = resolved;
         };
@@ -199,7 +212,7 @@ void Compilation::resolveModules() {
         for (auto& obj : m.objects)
             bind(obj.name, obj.access);
         for (auto& fn : m.functions)
-            if (!fn.external) bind(fn.name, fn.access, i == 0 && fn.name.text == "main");
+            bind(fn.name, fn.access, i == 0 && fn.name.text == "main", fn.external);
     }
     for (size_t i = 0; i < modules.size(); ++i) {
         auto& m = modules[i];

@@ -1,7 +1,9 @@
 import world.north as n
 import world.south
+import world.shadow as names
 fn score(player: n.Player) -> Int { return player.score }
 fn main() {
+    assert(names.sample() == 10, "type parameter scope")
     let p = n.create()
     let others: [world.south.Player] = [world.south.create()]
     assert(score(p) == 12 && others[0].score == 22, "namespaces")

@@ -1,0 +1,4 @@
+// duplicate global
+private fn price() -> Int { return 7 }
+public fn price() -> Int { return 5 }
+fn main() { print(price()) }

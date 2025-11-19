@@ -230,6 +230,11 @@ class Lower {
                 c.objects[i]->name.loc.file != target.token.loc.file)
                 continue;
             auto& variants = c.objects[i]->variants;
+            if (variants.empty()) continue;
+            if (qualifier < 0) {
+                auto& space = c.modules.at(c.objects[i]->name.loc.file).space;
+                if (!space.empty() && space != c.modules.at(target.token.loc.file).space) continue;
+            }
             for (size_t j = 0; j < variants.size(); ++j)
                 if (variants[j].name.text == name) {
                     if (cls >= 0)
