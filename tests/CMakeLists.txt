@@ -23,3 +23,7 @@ foreach(path IN LISTS language_cases)
         $<TARGET_FILE:rook> $<TARGET_FILE:castlevm> ${name})
     set_tests_properties(syntax_${name} PROPERTIES TIMEOUT 180)
 endforeach()
+
+add_test(NAME documentation COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/documentation.py $<TARGET_FILE:rook>)
+set_tests_properties(documentation PROPERTIES TIMEOUT 120)
