@@ -162,6 +162,10 @@ void emit(const Program& p, const Ins& ins, std::ostream& out) {
             << ", " << args << ", " << ins.args.size() << ")";
         break;
     }
+    case Op::Extend:
+        out << dst << "cv_extend(" << b << ", " << p.classes[k].base << ", " << k << ", "
+            << ins.args.size() << ", " << args << ")";
+        break;
     case Op::New:
         out << dst << "cv_new(ctx, " << k << ", " << ins.args.size() << ", " << args << ")";
         break;

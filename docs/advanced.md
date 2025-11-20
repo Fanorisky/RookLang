@@ -12,6 +12,8 @@ Field dan method tanpa modifier bersifat `public`. Gunakan `private` untuk memba
 
 Satu kelas dapat mendefinisikan `constructor(name: String) { this.name = name }`. Panggil dengan `Player("Rani")`. Tanpa constructor eksplisit, inisialisasi posisi masih berlaku. Field dengan default diisi lebih dahulu. Isi semua field wajib di tingkat terluar constructor sebelum memanggil method atau meneruskan `this`. Constructor turunan menggunakan `super(args)` sebagai pernyataan pertama untuk menginisialisasi field induk. Bila induk memiliki constructor kustom, constructor turunan dan pemanggilan super wajib ditulis. Lihat [contoh](../tests/cases/constructor.rook).
 
+Jika constructor induk menyimpan `this` atau callback seperti `this.label`, referensinya tetap menunjuk objek yang sama. Selama field wajib turunan belum lengkap, method virtual memakai implementasi induk. Begitu semua field turunan terisi, referensi tadi mengikuti override turunan. Lihat [contoh registry aktor](../tests/cases/identity.rook).
+
 ## Operator
 
 Deklarasikan `operator +(other: Point) -> Point { ... }` sebagai method. Penerima adalah operand kiri. Operator biner yang dapat diubah ialah `+ - * / % == < <= > >=`, serta unary `-` dan `!`. Perbandingan dan `!` harus menghasilkan Bool. Operator `!=` membalik hasil `==`. Tiap simbol dan jumlah operand memiliki satu implementasi per kelas. Library game menyediakan operasi vektor seperti `pos += velocity * dt`.

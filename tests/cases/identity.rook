@@ -1,0 +1,40 @@
+class Registry {
+    var items: [Actor] = []
+    var labels: [fn() -> String] = []
+}
+class Actor {
+    var id: Int
+    constructor(r: Registry) {
+        this.id = 0
+        r.items.push(this)
+        r.labels.push(this.label)
+    }
+    fn label() -> String { return "actor" }
+}
+class Player extends Actor {
+    var score: Int
+    constructor(r: Registry) {
+        super(r)
+        r.items[0].id = 3
+        this.id += 2
+        collect()
+        assert(r.items[0].id == 5 && r.labels[0]() == "actor", "base during initialization")
+        this.score = this.id * 2
+        this.id += 1
+    }
+    override fn label() -> String { return "player ${this.score}" }
+}
+class Captain extends Player {
+    constructor(r: Registry) { super(r) }
+    override fn label() -> String { return "captain ${this.score}" }
+}
+fn main() {
+    let r = Registry()
+    let hero = Captain(r)
+    collect()
+    assert(r.items[0] == hero && r.items[0].id == 6, "constructor identity")
+    assert(r.items[0].label() == "captain 10", "virtual dispatch")
+    hero.score += 7
+    assert(r.labels[0]() == "captain 17", "bound method tracks the derived class")
+    print("ok")
+}

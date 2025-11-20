@@ -31,10 +31,15 @@ class Lower {
     CoroutineFrame* frame = nullptr;
     bool inConstructor = false;
     std::vector<int> initial;
+    int parentReg = -1;
     bool initializing() const { return inConstructor && !scopes.front().contains("this"); }
     static bool onThis(const Expr& e) {
         return e.kind == E::Member && e.children[0].kind == E::Name &&
                e.children[0].token.text == "this";
+    }
+    bool inherited(int field) const {
+        return parentReg >= 0 && field >= 0 &&
+               size_t(field) < p.classes[p.classes[owner].base].fields.size();
     }
     void access(Compilation::Member member, const std::string& name) {
         if (member.access == Access::Public || member.owner == lexicalOwner) return;
@@ -786,6 +791,7 @@ class Lower {
             if (enumClass(e) >= 0) return variant(e);
             if (initializing() && onThis(e)) {
                 int field = c.field(owner, s);
+                if (inherited(field)) return readField(parentReg, p.classes[owner].base, field);
                 if (field < 0 || initial[field] < 0) error("field '" + s + "' not initialized");
                 access(c.fieldAccess[owner][field], s);
                 return initial[field];
@@ -829,8 +835,9 @@ class Lower {
     void assign(const Stmt& s) {
         auto& lhs = s.exprs[0];
         bool compound = s.token.text != "=";
-        if (initializing() && onThis(lhs)) {
-            int field = c.field(owner, lhs.token.text);
+        bool direct = initializing() && onThis(lhs);
+        int field = direct ? c.field(owner, lhs.token.text) : -1;
+        if (direct && !inherited(field)) {
             if (field < 0) error("unknown field '" + lhs.token.text + "'");
             access(c.fieldAccess[owner][field], lhs.token.text);
             if (scopes.size() != 1) error("initialize required fields at constructor top level");
@@ -861,7 +868,7 @@ class Lower {
                 t = type(old);
             }
         } else if (lhs.kind == E::Member) {
-            obj = value(lhs.children[0]);
+            obj = direct ? parentReg : value(lhs.children[0]);
             int cls = p.classId(type(obj));
             index = c.field(cls, lhs.token.text);
             if (index < 0) error("unknown or read-only field '" + lhs.token.text + "'");
@@ -1153,8 +1160,9 @@ class Lower {
         return false;
     }
 
-    // Keep required fields in typed registers until the object is fully initialized.
-    // This prevents a partially constructed reference from escaping into user code.
+    // Keep new fields in registers until this class is fully initialized. The base
+    // constructor may have published its receiver, so retain the same object and
+    // use its live fields until it can safely dispatch to the derived methods.
     void constructor(const Fn& fn) {
         inConstructor = true;
         auto& cls = p.classes[owner];
@@ -1177,12 +1185,8 @@ class Lower {
             // The synthetic call holds copies of the original arguments.
             auto copied = analyzeCaptures(nullptr, &super);
             captures.names.merge(copied.names);
-            int parentReg = call(super);
+            parentReg = call(super);
             firstField = parent.fields.size();
-            for (size_t j = 0; j < firstField; ++j) {
-                initial[j] = reg(cls.fields[j].type);
-                emit(Op::Get, initial[j], parentReg, -1, j);
-            }
         }
         for (size_t j = firstField; j < initial.size(); ++j) {
             int init = c.defaults[owner][j];
@@ -1192,9 +1196,14 @@ class Lower {
             }
         }
         auto finish = [&] {
-            if (!initializing() || std::ranges::find(initial, -1) != initial.end()) return;
+            auto first = initial.begin() + firstField;
+            if (!initializing() || std::find(first, initial.end(), -1) != initial.end()) return;
             int self = reg(cls.name, "this");
-            emit(Op::New, self, -1, -1, owner, initial);
+            if (parentReg >= 0)
+                emit(Op::Extend, self, parentReg, -1, owner,
+                     std::vector<int>(first, initial.end()));
+            else
+                emit(Op::New, self, -1, -1, owner, initial);
             scopes.front()["this"] = {self, false};
         };
         finish();
@@ -1203,7 +1212,7 @@ class Lower {
             statement(fn.body[j]);
             finish();
         }
-        for (size_t j = 0; j < initial.size(); ++j)
+        for (size_t j = firstField; j < initial.size(); ++j)
             if (initial[j] < 0)
                 error("constructor does not initialize '" + cls.fields[j].name + "'");
         emit(Op::Return, lookup("this").reg);
