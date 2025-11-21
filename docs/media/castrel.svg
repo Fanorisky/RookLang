@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Castrel Engine logo">
+  <path fill="#F1F0F7" d="M72 108 156 69V127L205 105V48L270 19V147L72 229Z"/>
+  <path fill="#8054E8" d="M270 19 330 53V108L375 130V75L442 112 440 229 270 147Z"/>
+  <path fill="#A5A2BA" d="M72 229 94 219 140 255 127 270Z"/>
+  <path fill="#F1F0F7" d="M140 255 270 196 272 386 100 478 127 270Z"/>
+  <path fill="#6232D9" d="M440 229 417 217 360 255V396L399 408 385 271Z"/>
+  <path fill="#7040F2" d="M125 497 295 406 380 417Z"/>
+</svg>

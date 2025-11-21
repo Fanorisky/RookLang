@@ -8,7 +8,7 @@ namespace rook::cli {
 namespace {
 void usage() {
     std::cout << R"(Rook )" << ROOK_VERSION << R"( / CastleVM
-  rook new DIR [--game | --lib]        Create a project
+  rook new DIR [--game | --lib]        Create a CLI app, Castrel game or library
   rook add DIR | remove NAME | list    Manage local packages
   rook check [FILE | DIR]              Type-check source
   rook test [FILE | DIR] [--filter TEXT] [--limit N] [--frames N]

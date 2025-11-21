@@ -126,15 +126,15 @@ class Game extends App {
     }
 
     override fn draw() {
-        clear(0x131b31)
-        text("ROOK", 137, 54, 0xffcd62, 2)
-        rect(this.x, 90, 16, 16, 0x5ce1cd)
-        text("LEFT / RIGHT TO MOVE", 101, 134, 0xdbe9ff, 1)
+        clear(0x161328)
+        text("CASTREL ENGINE", 77, 48, 0xf1f0f7, 2)
+        rect(this.x, 90, 16, 16, 0x8054e8)
+        text("LEFT / RIGHT TO MOVE", 101, 134, 0xcac5e2, 1)
     }
 }
 
 fn main() {
-    run(Game(), 320, 180, "Rook", 3)
+    run(Game(), 320, 180, "Castrel Engine", 3)
 }
 
 test "movement stays inside the screen" {

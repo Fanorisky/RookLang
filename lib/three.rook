@@ -1,4 +1,4 @@
-// A small, flat-shaded mesh library. +Y is up. The camera looks along +Z.
+// Castrel Engine meshes use flat shading. +Y is up and the camera looks along +Z.
 class Vec3 {
     var x: Float = 0
     var y: Float = 0

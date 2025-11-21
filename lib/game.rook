@@ -1,4 +1,4 @@
-// The framework is ordinary Rook. Only platform calls live in the runtime.
+// Castrel Engine implements its scene loop in Rook and calls the native platform for I/O.
 class Vec2 {
     var x: Float = 0
     var y: Float = 0
