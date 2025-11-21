@@ -48,6 +48,9 @@ def language():
 def errors():
     for text, msg in [
         ("fn main() { print(1 }", "expected ')'"),
+        ("fn main() { let match = 3 }", "expected identifier, got 'match'"),
+        ("fn main() { var yield = 3 }", "expected identifier, got 'yield'"),
+        ("fn comptime() {}", "expected identifier, got 'comptime'"),
         ('fn main() { print("bad) }', "unterminated string"),
         ("fn main() { /*", "unterminated block comment"),
         ("fn main() { print(0x) }", "hexadecimal"),

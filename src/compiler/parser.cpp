@@ -34,9 +34,10 @@ class Parser {
     }
     Token id() {
         constexpr std::string_view keywords[] = {
-            "fn",     "class",  "extends", "override", "let",       "var",    "while", "if",
-            "else",   "return", "break",   "continue", "for",       "in",     "true",  "false",
-            "import", "extern", "this",    "public",   "protected", "private"};
+            "fn",      "class", "extends", "override", "let",      "var",    "while",
+            "if",      "else",  "return",  "break",    "continue", "for",    "in",
+            "true",    "false", "import",  "extern",   "this",     "public", "protected",
+            "private", "match", "yield",   "comptime"};
         if (cur().kind != Kind::Id || std::ranges::find(keywords, cur().text) != std::end(keywords))
             error("expected identifier, got '" + cur().text + "'");
         return ts[at++];
