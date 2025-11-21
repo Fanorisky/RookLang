@@ -128,4 +128,4 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Renderer software ditujukan untuk pixel art dan adegan 3D sederhana. Coroutine berjalan kooperatif dan GC berjalan sinkron. Package manager memakai direktori lokal. Gunakan source, bytecode, dan binding native dari sumber tepercaya. Rilis Linux ini belum menyediakan isolasi mod, JIT, editor visual, registry paket publik, atau target web dan mobile.
 
-Buat arsip source dan SDK dari build Release dengan `tools/package.sh build dist`.
+Buat arsip source dan SDK dari build Release dengan `tools/package.sh build dist`. Periksa kedua arsip dengan `(cd dist && sha256sum -c rook-0.1.0-SHA256SUMS.txt)`. Tes `sdk_distribution` memeriksa compiler dan ketiga demo setelah SDK dipindahkan ke direktori baru.
