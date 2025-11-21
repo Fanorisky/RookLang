@@ -1,0 +1,47 @@
+class Stat {
+    protected var points: Int
+    constructor(value: Int) { this.points = value }
+    fn boost(n: Int) { this.points += n }
+    fn rate() -> Int { return 1 }
+    protected fn base() -> Int { return this.points * this.rate() }
+    fn score() -> Int { return this.base() }
+    fn echo<T>(item: T) -> T { return item }
+}
+
+class Bonus extends Stat {
+    constructor(Stat: Int) { super(Stat) }
+    override fn boost(n: Int) {
+        super.boost(n)
+        super.points += 1
+    }
+    override fn rate() -> Int { return 2 }
+    override fn score() -> Int { return super.score() + 3 }
+    fn original() -> fn() -> Int { return super.score }
+    fn later() -> fn() -> Int { return fn() -> Int { return super.base() } }
+    fn generic() -> fn(String) -> String { return super.echo<String> }
+    coroutine fn history() -> Int {
+        yield super.points
+        yield super.score()
+    }
+}
+
+class Double extends Bonus {
+    constructor(value: Int) { super(value) }
+    override fn score() -> Int { return super.score() * 2 }
+    override fn rate() -> Int { return 4 }
+}
+
+fn main() {
+    let stat = Double(2)
+    let base = stat.original()
+    let cb = stat.later()
+    let changes = stat.history()
+    assert(changes.resume() && changes.value() == 2, "initial")
+    stat.boost(3)
+    collect()
+    assert(stat.score() == 54, "direct call through two levels")
+    assert(cb() == 24 && base() == 24, "lexical parent with dynamic this")
+    assert(stat.generic()("ok") == "ok", "generic bound method")
+    assert(changes.resume() && changes.value() == 24, "resumed super")
+    print("ok")
+}
