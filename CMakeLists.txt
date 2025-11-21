@@ -42,6 +42,7 @@ target_compile_definitions(rook PRIVATE
     ROOK_SANITIZE=$<BOOL:${ROOK_SANITIZE}>)
 add_executable(castlevm src/cli/castlevm.cpp)
 target_link_libraries(castlevm PRIVATE castle)
+target_compile_definitions(castlevm PRIVATE ROOK_VERSION="${PROJECT_VERSION}")
 include(CMakePackageConfigHelpers)
 set(rook_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/Rook")
 configure_package_config_file(cmake/RookConfig.cmake.in RookConfig.cmake
