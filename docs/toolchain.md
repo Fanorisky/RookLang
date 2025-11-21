@@ -22,6 +22,8 @@ Gunakan `rook --help` untuk ringkasan perintah dan `rook api` untuk signature fu
 
 `path` dapat berupa file, direktori proyek, atau `rook.json`. Jika dilewatkan, perintah menggunakan direktori aktif. Tanpa manifest, Rook mencari `main.rook` di direktori tersebut. Hasil build masuk ke `out/`. Gunakan `-o FILE` untuk lokasi khusus. Perintah `castlevm file.rbc` bisa dipakai langsung tanpa source.
 
+`rook bundle` menerima source atau bytecode. Contohnya, `rook bundle out/demo.rbc -o dist/game` menyertakan executable dan direktori `assets` seperti yang dipakai `castlevm`. Untuk file di `out/`, folder `out/assets` diutamakan jika ada, lalu `assets` di root proyek. Untuk file bytecode di lokasi lain, letakkan `assets` di samping file tersebut. Pilih nama executable selain `assets` bila game punya aset.
+
 Semua template dari `rook new` menyertakan satu tes yang bisa langsung dijalankan dan file `.gitignore` untuk mengecualikan direktori `out/`.
 
 Contoh manifest game dengan satu dependensi lokal.
