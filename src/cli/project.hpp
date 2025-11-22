@@ -1,8 +1,8 @@
 #pragma once
-#include "rook/program.hpp"
+#include "rook/compiler.hpp"
 namespace rook::cli {
 struct Paths {
-    fs::path include, runtime, lib;
+    fs::path include, runtime, lib, platform, extraModules, gameTemplate;
 };
 Paths paths();
 struct Project {

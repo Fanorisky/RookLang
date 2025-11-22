@@ -55,20 +55,24 @@ void dependencies(const fs::path& root, const Json& data, CompileOptions& opts,
 }
 } // namespace
 Paths paths() {
-    if (auto* home = std::getenv("ROOK_HOME")) {
-        fs::path dir(home);
-        return {dir / "include", dir / ROOK_LIBDIR / "libcastle_runtime.a", dir / "share/rook"};
-    }
+    auto installed = [](const fs::path& prefix) {
+        auto lib = prefix / ROOK_LIBDIR;
+        auto data = prefix / ROOK_DATADIR;
+        auto platform = fs::path(ROOK_PLATFORM).filename();
+        return Paths{prefix / "include",
+                     lib / "libcastle_runtime.a",
+                     data / "rook",
+                     platform.empty() ? fs::path{} : lib / platform,
+                     {},
+                     data / "rook-templates/game.rook"};
+    };
+    if (auto* home = std::getenv("ROOK_HOME"); home && *home) return installed(home);
     std::error_code ec;
     auto exe = fs::read_symlink("/proc/self/exe", ec);
-    if (!ec && exe.parent_path() != fs::path(ROOK_BUILD_DIR)) {
-        auto prefix = exe.parent_path().parent_path();
-        if (fs::is_directory(prefix / "share/rook"))
-            return {prefix / "include", prefix / ROOK_LIBDIR / "libcastle_runtime.a",
-                    prefix / "share/rook"};
-    }
-    return {fs::path(ROOK_SOURCE_DIR) / "include", fs::path(ROOK_BUILD_DIR) / "libcastle_runtime.a",
-            fs::path(ROOK_SOURCE_DIR) / "lib"};
+    if (!ec && exe.parent_path() != fs::path(ROOK_BUILD_DIR))
+        return installed(exe.parent_path().parent_path());
+    return {ROOK_VM_INCLUDE, ROOK_RUNTIME,       fs::path(ROOK_SOURCE_DIR) / "lib",
+            ROOK_PLATFORM,   ROOK_EXTRA_MODULES, ROOK_GAME_TEMPLATE};
 }
 Project project(fs::path input) {
     input = fs::absolute(input).lexically_normal();
@@ -96,7 +100,9 @@ Project project(fs::path input) {
         proj.entry = root / "main.rook";
         proj.name = "main";
     }
-    proj.opts.roots = {root / "src", root, paths().lib};
+    auto sdk = paths();
+    proj.opts.roots = {root / "src", root, sdk.lib};
+    if (!sdk.extraModules.empty()) proj.opts.roots.push_back(sdk.extraModules);
     return proj;
 }
 void init(const fs::path& dir, const std::string& kind) {
@@ -107,6 +113,13 @@ void init(const fs::path& dir, const std::string& kind) {
     for (auto& c : name)
         if (!std::isalnum((unsigned char)c)) c = '_';
     if (std::isdigit((unsigned char)name[0])) name = "_" + name;
+    std::string gameTemplate;
+    if (kind == "--game") {
+        std::ifstream input(paths().gameTemplate);
+        if (!input || !std::getline(input, gameTemplate, '\0'))
+            throw std::runtime_error(
+                "game template unavailable. Use the Rook CLI from the Castrel Engine SDK");
+    }
     std::string entry = kind == "--lib" ? "src/lib.rook" : "src/main.rook";
     Json data = {{"name", name}, {"entry", entry}, {"dependencies", Json::object()}};
     fs::create_directories(dir / "src");
@@ -114,40 +127,7 @@ void init(const fs::path& dir, const std::string& kind) {
     write(dir / "rook.json", data.dump(2) + "\n");
     if (kind == "--game") {
         fs::create_directories(dir / "assets");
-        write(dir / entry, R"(import game
-
-class Game extends App {
-    var x: Float = 152
-
-    override fn update(dt: Float) {
-        if down("left") { this.x -= 90 * dt }
-        if down("right") { this.x += 90 * dt }
-        this.x = clamp(this.x, 0, 304)
-    }
-
-    override fn draw() {
-        clear(0x161328)
-        text("CASTREL ENGINE", 77, 48, 0xf1f0f7, 2)
-        rect(this.x, 90, 16, 16, 0x8054e8)
-        text("LEFT / RIGHT TO MOVE", 101, 134, 0xcac5e2, 1)
-    }
-}
-
-fn main() {
-    run(Game(), 320, 180, "Castrel Engine", 3)
-}
-
-test "movement stays inside the screen" {
-    window(320, 180, "test", 1)
-    let app = Game()
-    app.x = -100
-    app.update(delta())
-    assert(app.x == 0, "left edge")
-    app.x = 500
-    app.update(delta())
-    assert(app.x == 304, "right edge")
-}
-)");
+        write(dir / entry, gameTemplate);
     } else {
         bool library = kind == "--lib";
         auto message = library ? "Hello from " + name + "!" : "Hello, Rook!";

@@ -1,5 +1,5 @@
 #pragma once
-#include "rook/program.hpp"
+#include "rook/compiler.hpp"
 #include <memory>
 #include <utility>
 

@@ -14,6 +14,6 @@ execute_process(COMMAND "${build}/test-host/host" "${stage}/level.rbc"
 if(NOT output MATCHES "Host score: 100")
     message(FATAL_ERROR "Incorrect host result: ${output}")
 endif()
-execute_process(COMMAND "${stage}/bin/rook" build "${source}/examples/towers.rook"
-    -o "${stage}/towers" --native COMMAND_ERROR_IS_FATAL ANY)
-execute_process(COMMAND "${stage}/towers" --headless COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${stage}/bin/rook" build "${source}/examples/hello.rook"
+    -o "${stage}/hello" --native COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${stage}/hello" --headless COMMAND_ERROR_IS_FATAL ANY)

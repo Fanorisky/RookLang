@@ -4,6 +4,10 @@
 #include <set>
 
 namespace rook {
+Diagnostic::Diagnostic(std::string path, Loc loc, std::string msg)
+    : std::runtime_error(path + ":" + std::to_string(loc.line) + ":" + std::to_string(loc.column) +
+                         ": error: " + msg),
+      path(std::move(path)), message(std::move(msg)), loc(loc) {}
 namespace {
 bool primitive(const std::string& s) {
     return s == "Int" || s == "Bool" || s == "Float" || s == "String";
