@@ -17,3 +17,8 @@ endif()
 execute_process(COMMAND "${stage}/bin/rook" build "${source}/examples/hello.rook"
     -o "${stage}/hello" --native COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${stage}/hello" --headless COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${build}/test-host/compile_and_run" "${source}/examples/hello.rook"
+    OUTPUT_VARIABLE compiled COMMAND_ERROR_IS_FATAL ANY)
+if(NOT compiled MATCHES "fib\\(10\\) = 55")
+    message(FATAL_ERROR "Incorrect result from embedded compiler: ${compiled}")
+endif()

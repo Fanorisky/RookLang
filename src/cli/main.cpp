@@ -8,7 +8,7 @@ namespace rook::cli {
 namespace {
 void usage() {
     std::cout << R"(Rook )" << ROOK_VERSION << R"( / CastleVM
-  rook new DIR [--game | --lib]        Create a CLI app, Castrel game or library
+  rook new DIR [--game | --lib]        Create a CLI app, game (Castrel SDK) or library
   rook add DIR | remove NAME | list    Manage local packages
   rook check [FILE | DIR]              Type-check source
   rook test [FILE | DIR] [--filter TEXT] [--limit N] [--frames N]
@@ -16,7 +16,7 @@ void usage() {
   rook debug [FILE | DIR] [options]    Open the line debugger
   rook build [FILE | DIR] [-o FILE] [--native] [--link OBJ]
   rook bundle [FILE | DIR] -o DIR [--link OBJ]   Native executable with assets
-  rook emit-c [FILE | DIR] [-o FILE]   Generate standalone C11 source
+  rook emit-c [FILE | DIR] [-o FILE]   Generate C11 source for the Castle runtime
   rook disasm [FILE | DIR]             List bytecode instructions
   rook api                             List built-in functions
   rook lsp                             Language server on stdin/stdout
