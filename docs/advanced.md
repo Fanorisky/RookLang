@@ -1,32 +1,52 @@
-# Fitur bahasa lanjutan
+# Advanced language features
 
-## Interpolasi string
+[Language basics](language.md) · [Standard library](collections.md)
 
-Gunakan `"HP ${hp} / ${maxHP}"`. Setiap ekspresi dievaluasi sekali dari kiri ke kanan lalu dikonversi dengan `str`. Tulis `\${hp}` untuk menampilkan teks literal. String bersarang dan pemanggilan fungsi dapat dipakai di dalam kurung kurawal.
+## Enums and pattern matching
 
-## Akses anggota
+An enum variant can carry typed data. A match evaluates the subject once and chooses the first matching arm. This example handles every possible action, including a run that fails the guard.
 
-Field dan method tanpa modifier bersifat `public`. Gunakan `private` untuk membatasi akses ke kelas pemilik atau `protected` untuk menyertakan turunannya. Modifier mendahului `override`. Override tidak boleh mempersempit akses. Constructor otomatis juga memeriksa akses saat pemanggil memberikan nilai field secara eksplisit.
+```rook
+enum Action { Idle, Run(speed: Float), Attack(damage: Int) }
 
-## Constructor kustom
+fn label(action: Action) -> String {
+    return match action {
+        Idle => "stay"
+        Run(speed) if speed > 5 => "sprint"
+        Run(_) => "walk"
+        Attack(n) => "hit ${n}"
+    }
+}
 
-Satu kelas dapat mendefinisikan `constructor(name: String) { this.name = name }`. Panggil dengan `Player("Rani")`. Tanpa constructor eksplisit, inisialisasi posisi masih berlaku. Field dengan default diisi lebih dahulu. Isi semua field wajib di tingkat terluar constructor sebelum memanggil method atau meneruskan `this`. Constructor turunan menggunakan `super(args)` sebagai pernyataan pertama untuk menginisialisasi field induk. Bila induk memiliki constructor kustom, constructor turunan dan pemanggilan super wajib ditulis. Lihat [contoh](../tests/cases/constructor.rook).
+fn main() {
+    print(label(Run(7)))
+    print(label(Attack(4)))
+}
+```
 
-Jika constructor induk menyimpan `this` atau callback seperti `this.label`, referensinya tetap menunjuk objek yang sama. Selama field wajib turunan belum lengkap, method virtual memakai implementasi induk. Begitu semua field turunan terisi, referensi tadi mengikuti override turunan. Lihat [contoh registry aktor](../tests/cases/identity.rook).
+Write `Action.Idle` or use the short form when the variant is unambiguous. A type annotation can disambiguate generic variants. The read-only `.tag` field starts at zero in declaration order. Equality compares the tag and payload. Recursive payloads are supported.
 
-## Memanggil implementasi induk
+A match expression requires compatible result types. A match statement may call functions or run blocks. Patterns accept nested enum variants, integer, Boolean and string literals, and the wildcard `_`. Guards and restricted payload patterns still need a fallback. Integer and string subjects require a wildcard. See the [pattern tests](../tests/cases/match.rook).
 
-`super.method(args)` memilih implementasi pada induk langsung dari kelas tempat method ditulis. Penerimanya tetap objek `this`, sehingga pemanggilan virtual lain di dalam implementasi induk mengikuti override objek tersebut. `super.method` tanpa kurung bisa disimpan sebagai callback. Aturan `private` dan `protected` tetap berlaku. Di constructor, selesaikan inisialisasi field wajib sebelum memakai `super.method`.
+## Construction and inheritance
+
+Members are public by default. `private` restricts a member to its declaring class. `protected` includes subclasses. Write the access modifier before `override`. Overrides may widen access. Positional construction also respects field visibility.
+
+A class may define one `constructor`. Defaulted fields initialize first. Assign the required fields at the outer level of the constructor before calling methods or passing `this` elsewhere. A derived constructor starts with `super(args)` to initialize inherited fields. A custom base constructor requires a derived constructor and an explicit base call.
+
+The base and derived constructors operate on the same object. A saved reference to `this` sees base behavior during base construction and the derived overrides once initialization completes. See the [constructor](../tests/cases/constructor.rook) and [identity](../tests/cases/identity.rook) tests.
 
 ```rook
 class Actor {
     var hp: Int = 10
     fn damage(n: Int) { this.hp -= n }
 }
+
 class Knight extends Actor {
     override fn damage(n: Int) { super.damage(n / 2) }
     fn directHit() -> fn(Int) { return super.damage }
 }
+
 fn main() {
     let knight = Knight()
     let poison = knight.directHit()
@@ -36,62 +56,71 @@ fn main() {
 }
 ```
 
-Lihat [kasus pewarisan bertingkat, closure dan coroutine](../tests/cases/super.rook).
+`super.damage` selects the implementation from the immediate parent of the class that contains the reference. Its receiver remains `this`. Calls to other virtual methods within the parent implementation still dispatch on that receiver. A bound [super method](../tests/cases/super.rook) retains this selection.
 
-## Operator
-
-Deklarasikan `operator +(other: Point) -> Point { ... }` sebagai method. Penerima adalah operand kiri. Operator biner yang dapat diubah ialah `+ - * / % == < <= > >=`, serta unary `-` dan `!`. Perbandingan dan `!` harus menghasilkan Bool. Operator `!=` membalik hasil `==`. Tiap simbol dan jumlah operand memiliki satu implementasi per kelas. Library game menyediakan operasi vektor seperti `pos += velocity * dt`.
-
-## Struct dan semantik nilai
-
-`struct Point { var x: Float; var y: Float }` mendukung constructor, operator, dan method. Inisialisasi variabel, assignment, pemanggilan fungsi, pengembalian nilai, dan penyimpanan elemen menyalin struct. Field struct bersarang ikut disalin. Field kelas dan array tetap menyimpan referensi. `p.x += 1` dan `p.shift()` memodifikasi penerima aslinya. Kesetaraan default membandingkan field. Struct tidak ikut pewarisan kelas dan tidak boleh bersiklus melalui field struct langsung. Representasi internal masih memakai heap dengan helper salin dari compiler. Lihat [pengujian](../tests/cases/structs.rook).
-
-## Enum dengan payload
-
-`enum Action { Idle, Run(speed: Float), Attack(damage: Int) }` mendefinisikan tiga varian. Buat nilai dengan `Action.Idle` atau `Action.Run(2.5)`. Nama varian unik bisa dipakai tanpa nama enum. Anotasi tipe dan tipe parameter juga dapat membedakan varian yang sama pada dua spesialisasi generik. Field `.tag` hanya bisa dibaca, dimulai dari nol menurut urutan deklarasi. Kesetaraan memeriksa tag dan payload. Tipe data rekursif seperti `enum Chain { Empty, Next(n: Int, tail: Chain) }` juga didukung.
-
-## Pattern matching
+## Structs and operators
 
 ```rook
-enum Action { Idle, Run(speed: Float), Attack(damage: Int) }
-fn label(a: Action) -> String {
-    return match a {
-        Idle => "stay"
-        Run(speed) if speed > 5 => "sprint"
-        Run(_) => "walk"
-        Attack(n) => "hit ${n}"
+struct Point {
+    var x: Int
+    var y: Int
+    operator +(p: Point) -> Point {
+        return Point(this.x + p.x, this.y + p.y)
     }
 }
-fn main() { print(label(Attack(4))) }
+
+fn main() {
+    let start = Point(3, 4)
+    var position = start
+    position += Point(2, 1)
+    assert(start.x == 3 && position.x == 5, "independent positions")
+}
 ```
 
-Subjek dievaluasi sekali. Cabang pertama yang cocok dipakai. `match` sebagai nilai membutuhkan ekspresi dengan tipe hasil yang cocok. Sebagai pernyataan, gunakan pemanggilan fungsi atau blok. Pola mendukung enum bersarang, literal Int, Bool, String, dan wildcard `_`. Cabang dengan guard atau pola payload yang membatasi nilai memerlukan cabang cadangan. Int dan String membutuhkan wildcard. Lihat [contoh lengkap](../tests/cases/match.rook).
+[Structs](../tests/cases/structs.rook) copy on initialization, assignment, argument passing, return, and element storage. Nested structs copy recursively. Fields containing arrays or classes keep their references. Direct field updates and method calls change the original receiver. Structs cannot inherit classes or contain a cycle of direct struct fields. Value semantics do not imply stack allocation.
 
-## Interface dan trait
+The left operand supplies a binary operator implementation. Rook supports `+`, `-`, `*`, `/`, `%`, `==`, `<`, `<=`, `>`, and `>=`, plus unary `-` and `!`. Comparisons and `!` return `Bool`. The compiler negates `==` for `!=`. Each type has one implementation per symbol and operand count.
 
-`interface Actor { fn id() -> Int }` menetapkan kontrak. `trait Scored { fn score() -> Int; fn bonus() -> Int { return this.score() * 2 } }` dapat menyumbang implementasi default. Deklarasikan `class Hero implements Actor, Scored` untuk memenuhi keduanya. Struct juga dapat mengimplementasikan kontrak. Saat disimpan dalam variabel bertipe interface, struct disalin. Nilai bertipe interface membandingkan identitas referensi. Semua method kontrak harus publik dan cocok persis. Bila dua trait menyumbang default yang sama, tulis implementasi eksplisit. Subkelas mewarisi kontrak dan dapat mengubah perilaku lewat override. Lihat [contoh](../tests/cases/contracts.rook).
+## Interfaces and traits
 
-## Namespace modul
+An interface declares required methods. A trait can also supply defaults. A class or struct uses `implements` to satisfy one or more contracts. Contract methods are public and must match the declared signatures. Resolve competing defaults with an explicit implementation.
 
-Awali file dengan `namespace world.north`. File pemanggil bisa menggunakan `import world.north as n`, lalu `let p: n.Player = n.create()`. Tanpa alias, akses melalui nama namespace lengkap. Di dalam modul sendiri gunakan nama singkat. Deklarasi tingkat file dengan `private` hanya tampak dalam file tersebut. Modul tanpa namespace mempertahankan perilaku global. Nama fungsi `extern` tetap mengikuti nama simbol host. Contoh ada di [modules.rook](../tests/cases/modules.rook).
+A subclass inherits contracts and may override implementations. Assigning a struct to an interface copies the struct. Interface equality compares reference identity. See the [contract examples](../tests/cases/contracts.rook).
 
 ## Generics
 
-Tulis `class Box<T> { var item: T }` dan `fn first<T>(items: [T]) -> T { return items[0] }`. Compiler membuat spesialisasi saat tipe dipakai. Argumen tipe bisa ditulis eksplisit seperti `Box<Float>(1)` atau disimpulkan dari argumen seperti `Box(42)`. Gunakan bentuk eksplisit bila tidak ada data untuk inferensi, misalnya `Stack<String>()`. Batasan `T: Rated` meminta tipe yang memenuhi `Rated`. Mendukung fungsi tingkat modul, kelas, struct, enum, interface, dan trait. Batasan dapat merujuk ke parameter tipe lain, misalnya `U: Source<T>`. Lihat [contoh](../tests/cases/generics.rook).
+```rook
+class Box<T> {
+    var item: T
+    fn map<U>(f: fn(T) -> U) -> Box<U> {
+        return Box<U>(f(this.item))
+    }
+}
 
-Method kelas dan struct dapat menambahkan parameter tipe. Pada `Inventory<T>`, deklarasi `fn map<U>(f: fn(T) -> U) -> Inventory<U>` memungkinkan pengubahan tipe setiap elemen lewat callback. Panggil dengan `bag.map(label)` atau simpan reference bertipe eksplisit seperti `bag.map<String>`. Method generik memakai spesialisasi statis yang diwarisi kelas turunan dan tidak bisa di-override. Pemanggilan method virtual biasa di dalamnya tetap mengikuti kelas penerima. Lihat [contoh](../tests/cases/methods.rook).
+fn main() {
+    let count = Box(12)
+    let label = count.map(fn(n: Int) -> String { return "Count ${n}" })
+    print(label.item)
+}
+```
 
-## Fungsi sebagai nilai
+The compiler specializes generic functions, classes, structs, enums, interfaces, and traits at use sites. Write explicit arguments when no input determines the type, as in `Box<Float>(1)`. A bound such as `T: Rated` requires a matching contract. Bounds can refer to other type parameters, for example `U: Source<T>`.
 
-Tipe `fn(Int) -> String` menerima satu Int dan mengembalikan String. Hasil default adalah Void. Fungsi bisa dikirim sebagai argumen, dikembalikan, dan disimpan dalam array atau field. Contohnya `let hit = enemy.damage` menyimpan penerima saat evaluasi dan tetap mengikuti override. Gunakan `id<Int>` untuk reference fungsi generik dan `let root = sqrt` untuk builtin dengan tipe tetap. Lihat [contoh callback](../tests/cases/functions.rook).
+Class and struct methods can introduce their own type parameters. A reference to a generic method can select a specialization such as `count.map<String>`. Generic methods use static specialization and cannot be overridden. Calls to virtual methods inside them still dispatch on the receiver. See [type constraints](../tests/cases/generics.rook) and [generic methods](../tests/cases/methods.rook).
 
-## Closure
+## Functions and closures
+
+A value of type `fn(Int) -> String` takes an integer and returns a string. Omit the result annotation for `Void`. Functions can be arguments, results, fields, and array elements. A reference such as `enemy.damage` saves the receiver when evaluated. Use `identity<Int>` for a generic function reference.
 
 ```rook
 fn counter() -> fn() -> Int {
-    var x = 0
-    return fn() -> Int { x += 1; return x }
+    var value = 0
+    return fn() -> Int {
+        value += 1
+        return value
+    }
 }
+
 fn main() {
     let next = counter()
     print(next())
@@ -99,9 +128,9 @@ fn main() {
 }
 ```
 
-Lambda menggunakan parameter bertipe seperti fungsi biasa. Setiap pemanggilan `counter()` membuat penyimpanan baru. Semua closure yang menangkap `var` dari deklarasi yang sama berbagi perubahan. Parameter, `let`, dan indeks loop ditangkap per nilai, dengan aturan salin struct dan referensi kelas yang sama seperti argumen fungsi. Closure di dalam method bisa mengakses `this` dan anggota privat milik kelas itu. Lihat [uji cakupan dan GC](../tests/cases/closures.rook).
+Each call to `counter` creates new storage. Closures capturing the same `var` share updates. Captured parameters, fixed bindings, and loop variables follow the ordinary struct-copy and reference rules. A closure inside a method retains access to `this` and the class's private members. See [functions](../tests/cases/functions.rook) and [closures](../tests/cases/closures.rook).
 
-## Coroutine
+## Coroutines
 
 ```rook
 coroutine fn countdown(seconds: Int) -> Int {
@@ -118,9 +147,11 @@ fn main() {
 }
 ```
 
-Memanggil fungsi ini membuat handle. Setiap `resume()` melanjutkan eksekusi sampai `yield` berikutnya dan mengembalikan true. Saat badan selesai atau menemukan `return`, `resume()` mengembalikan false dan `done()` menjadi true. Nilai terakhir dapat dibaca lewat `value()` setelah yield pertama, termasuk setelah selesai. Gunakan `coroutine fn wait() { yield }` untuk jeda tanpa nilai, dengan tipe `Coroutine<Void>`. Dalam game, panggil `resume()` sekali per frame atau sesuai jadwal sendiri. Coroutine berjalan kooperatif pada thread pemanggil. Pemanggilan ulang saat masih berjalan menghasilkan error. Hanya badan coroutine sendiri yang bisa melakukan yield. Lihat [contoh loop, method dan closure](../tests/cases/coroutines.rook).
+Calling a coroutine creates a handle. `resume()` returns true at each yield. Completion returns false and sets `done()`. The last yielded value remains available after completion. A coroutine that only suspends uses `Coroutine<Void>` and a bare `yield`.
 
-## Komputasi saat build
+Coroutines cooperate on the calling thread. A running coroutine cannot resume itself. Only its own body can yield. See [nested loops, methods, and closures](../tests/cases/coroutines.rook).
+
+## Compile-time evaluation
 
 ```rook
 comptime fn triangular(n: Int) -> Int {
@@ -138,11 +169,11 @@ fn main() {
 }
 ```
 
-`const` mendefinisikan nilai tingkat modul. Anotasi tipe opsional. `comptime(expr)` menghitung ekspresi yang hanya bergantung pada konstanta dan fungsi saat build. `comptime if` menyertakan satu cabang terpilih. Kedua cabang harus valid secara sintaks. Fungsi `comptime fn` dapat memakai loop dan memanggil fungsi compile-time lain. Hasil terbatas pada Int, Float hingga nilai berhingga, Bool, dan String. Compiler menghapus fungsi dan perhitungan ini dari program akhir.
+Module-level constants have optional type annotations. `comptime(expr)` evaluates a constant expression. Both branches of a `comptime if` must parse, and only the selected branch contributes code. Compile-time functions can loop and call one another. Results must be integers, finite floats, Booleans, or strings.
 
-Evaluasi berlangsung di CastleVM terpisah. Operasi skalar, konversi, matematika, `substring`, dan `assert` tersedia. Input, output, angka acak, akses platform, serta binding host tidak tersedia. Batas per kompilasi adalah satu juta instruksi dan 16 MiB alokasi teks kumulatif. Lihat [contoh dan penggunaan modul](../tests/cases/constants.rook).
+The compiler evaluates these expressions in a separate VM with a budget of one million instructions and 16 MiB of cumulative string allocations per compilation. Scalar operations, conversions, math, `substring`, and `assert` are available. I/O, randomness, platform functions, and host bindings are unavailable. See the [constant tests](../tests/cases/constants.rook).
 
-## Macro ekspresi
+## Expression macros
 
 ```rook
 macro fn twice(x) => x + x
@@ -150,4 +181,4 @@ macro fn trace(value) => print("${__FILE__}#${__LINE__} ${value}")
 fn main() { trace(twice(21)) }
 ```
 
-Compiler menyisipkan badan macro di tempat pemanggilan. Setiap argumen dievaluasi tepat sekali dari kiri ke kanan, lalu disimpan sebagai parameter lokal yang tidak bisa diubah. Nama bebas mengacu pada lingkup modul tempat definisi macro. Tipe parameter mengikuti argumen dan operasi di dalam macro diperiksa pada setiap pemakaian. `__FILE__` memberikan nama file dan `__LINE__` memberikan nomor baris pemanggil terluar. Macro dapat menyusun ekspresi lain, termasuk lambda. Ekspansi rekursif langsung atau tidak langsung di dalam ekspresi ditolak. Lihat [contoh](../tests/cases/macros.rook).
+A macro evaluates its arguments exactly once from left to right and binds them to fixed local parameters. Free names resolve in the defining module. Each expansion is type-checked at the call site. `__FILE__` and `__LINE__` identify the outermost caller. Recursive expansion is rejected. See the [macro tests](../tests/cases/macros.rook).

@@ -1,8 +1,10 @@
-# Nilai opsional dan koleksi
+# Standard library
 
-`core` dan `collections` adalah modul Rook dalam SDK. Penggunaan tipe di modul ini cukup dengan `import`. Compiler membuat spesialisasi yang diperlukan oleh pemanggil.
+[Language guide](language.md) · [Library tests](../tests/cases/library.rook)
 
-## Nilai opsional dan hasil operasi
+The SDK ships [`core`](../lib/core.rook) and [`collections`](../lib/collections.rook) as Rook modules. Import the modules you use. The compiler specializes their generic types and functions for each call site.
+
+## Optional values and results
 
 ```rook
 import core
@@ -12,17 +14,17 @@ fn main() {
     let scores = [20, 13, 45]
     let hit = c.find(scores, fn(n: Int) -> Bool { return n > 30 })
     match hit {
-        Some(score) => print("Skor ${score}")
-        None => print("Belum ada skor")
+        Some(score) => print("Score ${score}")
+        None => print("No matching score")
     }
 }
 ```
 
-`core.Option<T>` mempunyai varian `Some(value)` dan `None`. Gunakan `core.valueOr(option, fallback)` untuk nilai pengganti yang sudah tersedia. Gunakan `core.orElse(option, fn() -> T { ... })` jika fallback perlu dihitung hanya saat kosong. `core.mapOption(option, transform)` mengubah nilai di dalam Some.
+`core.Option<T>` has two variants, `Some(value)` and `None`. Use `core.valueOr(option, fallback)` for a ready value. Use `core.orElse(option, fallback)` with a function of type `fn() -> T` to compute the fallback only when the option is empty. `core.mapOption(option, transform)` changes the contents of `Some` and preserves `None`.
 
-`core.Result<T, E>` membedakan keberhasilan `Ok(value)` dari kegagalan `Err(error)`. Contohnya `core.Result<Int, String>.Err("Level kosong")`. Fungsi `core.mapResult(result, transform)` menerapkan transformasi pada Ok dan mempertahankan Err.
+When a caller needs a reason for failure, return `core.Result<T, E>`. Its variants are `Ok(value)` and `Err(error)`. The function `core.mapResult(result, transform)` transforms a successful value and passes an error through unchanged.
 
-## Operasi array
+## Array operations
 
 ```rook
 import collections as c
@@ -32,13 +34,13 @@ fn main() {
     let alive = c.filter(hp, fn(x: Int) -> Bool { return x > 0 })
     let healed = c.map(alive, fn(x: Int) -> Int { return x + 1 })
     let total = c.fold(healed, 0, fn(n: Int, x: Int) -> Int { return n + x })
-    print(total)
+    assert(total == 17, "two survivors gained one point each")
 }
 ```
 
-`map` dan `filter` membuat array baru dengan urutan input. `fold` memproses item dari kiri ke kanan dengan nilai awal dari argumen kedua. `find` berhenti pada elemen pertama yang cocok dan mengembalikan Option.
+`filter` and `map` return new arrays in input order. `fold` applies the callback from left to right, starting with the second argument. `find` stops at the first match and returns an option.
 
-## Antrean dan pasangan kunci-nilai
+## Queues and ordered maps
 
 ```rook
 import core
@@ -58,8 +60,8 @@ fn main() {
 }
 ```
 
-- `Queue<T>` memakai dua stack. `push` dan `pop` membutuhkan waktu konstan secara amortisasi. `peek` membaca tanpa menghapus. `pop` dan `peek` mengembalikan None pada antrean kosong.
-- `Map<K, V>` membandingkan kunci dengan `==` dan mencari secara linear. Gunakan untuk sejumlah kecil nama aksi, inventaris, atau pengaturan. `set` memperbarui nilai kunci lama tanpa mengubah urutan. `get` mengembalikan Option. `contains` dan `remove` mengembalikan Bool. `keys` membuat array baru sesuai urutan penambahan kunci.
-- Kedua koleksi memiliki `size()` dan `clear()`. Aturan penyalinan struct dan referensi kelas juga berlaku untuk koleksi.
+`Queue<T>` uses two stacks. Enqueue with `push` and dequeue with `pop` in amortized constant time. `peek` reads the next value. Both `pop` and `peek` return `None` on an empty queue.
 
-Implementasi tersedia di [core.rook](../lib/core.rook) dan [collections.rook](../lib/collections.rook). Contoh yang dipakai untuk menguji ketiga jalur eksekusi ada di [library.rook](../tests/cases/library.rook).
+`Map<K, V>` searches linearly using `==`, which suits small sets such as input bindings. `set` updates an existing value in place. `keys()` returns a new array in insertion order. `get` returns an option. `contains` and `remove` return Booleans.
+
+Both collections provide `size()` and `clear()`. The usual [copy rules](advanced.md#structs-and-operators) apply to their elements.
