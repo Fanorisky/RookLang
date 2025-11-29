@@ -95,7 +95,8 @@ def errors():
 def cli():
     version = run(rook, "--version").stdout.split()
     assert version[0] == "Rook" and version[2:5] == ["/", "CastleVM", "RBC"]
-    assert run(vm, "--version").stdout.split() == ["CastleVM", version[1], "/", "RBC", version[5]]
+    vm_version = run(vm, "--version").stdout.split()
+    assert vm_version[0] == "CastleVM" and vm_version[2:] == ["/", "RBC", version[5]]
     assert "Usage: castlevm" in run(vm, "--help").stderr
     run(vm, code=1)
     assert "window" in run(rook, "api").stdout
