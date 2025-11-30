@@ -78,6 +78,8 @@ def errors():
         ("let a: [Int] = []; a.pop()", "empty array"),
         ('assert(false, "bad")', "assertion failed"),
         ("print(3 / 0)", "division by zero"),
+        ("print(2.0 / -0.0)", "division by zero"),
+        ("print(3 % 0)", "remainder by zero"),
         ("print(int(sqrt(-1)))", "outside Int range"),
         ("main()", "stack overflow"),
         ("while true {}", "instruction limit"),
@@ -88,6 +90,9 @@ def errors():
         run(rook, "build", path, "--native", "-o", "bad")
         p = run("./bad", "--limit", "5000", code=1)
         assert msg in p.stderr and "at main" in p.stderr, p.stderr
+        if msg != "instruction limit":
+            fast = run("./bad", code=1)
+            assert fast.stderr == p.stderr, (fast.stderr, p.stderr)
     Path("bad.rbc").write_bytes(b"other")
     assert "header" in run(vm, "bad.rbc", code=1).stderr
 

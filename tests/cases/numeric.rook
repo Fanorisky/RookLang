@@ -1,0 +1,22 @@
+fn quotient(a: Int, b: Int) -> Int { return a / b }
+fn remainder(a: Int, b: Int) -> Int { return a % b }
+
+fn main() {
+    let maxInt = 9223372036854775807
+    let minInt = maxInt + 1
+    assert(minInt < 0 && -minInt == minInt, "wrap at signed minimum")
+    assert(minInt - 1 == maxInt && minInt * 2 == 0, "wrapped arithmetic")
+    assert(quotient(minInt, -1) == minInt && remainder(minInt, -1) == 0, "signed edge")
+    assert(quotient(-7, 3) == -2 && remainder(-7, 3) == -1, "truncate toward zero")
+    let nan = sqrt(-1)
+    assert(nan != nan && min(nan, 1) != 1 && max(1, nan) == 1, "NaN comparison")
+    assert(str(-0.0) == "-0" && str(min(-0.0, 0.0)) == "-0", "signed zero")
+    var first = 3
+    var second = 5
+    for i in 0..500 {
+        first += second
+        second = first - second
+    }
+    assert(first != 0 && second != 0, "loop-carried values")
+    print("ok")
+}
