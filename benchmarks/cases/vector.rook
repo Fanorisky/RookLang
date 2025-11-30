@@ -1,0 +1,16 @@
+struct Vec3 {
+    var x: Float
+    var y: Float
+    var z: Float
+    operator +(q: Vec3) -> Vec3 {
+        return Vec3(this.x + q.x, this.y + q.y, this.z + q.z)
+    }
+}
+
+fn main() {
+    let n = float(beginSample(0))
+    var pos = Vec3(n, n * 2, n * 3)
+    let delta = Vec3(0.125, n * 0.25, -0.75)
+    for i in 0..80000 { pos += delta }
+    endSample(int(pos.x + pos.y + pos.z))
+}

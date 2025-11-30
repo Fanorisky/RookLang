@@ -1,0 +1,8 @@
+fn mix(x: Int, y: Int) -> Int {
+    return (x * 31 + y) % 1000003
+}
+fn main() {
+    var n = beginSample(0)
+    for i in 0..200000 { n = mix(n, i) }
+    endSample(n)
+}
