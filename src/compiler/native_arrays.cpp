@@ -174,7 +174,8 @@ bool Body::borrowed(int r) const {
     return aggregate(r) && size_t(r) < info.borrowed.size() && info.borrowed[r];
 }
 
-bool Body::arrayOp(const Ins& i) const {
+bool Body::arrayOp(size_t pc) const {
+    const auto& i = f.code[pc];
     if (i.op == Op::Move && info.array(i.a)) return true;
     if (i.op != Op::Array && i.op != Op::Length && i.op != Op::Load && i.op != Op::Store &&
         i.op != Op::Push)
@@ -194,9 +195,11 @@ bool Body::arrayOp(const Ins& i) const {
         out << "    " << data << "[" << local(buf.counter) << "] = " << value(i.b) << ";\n";
     } else {
         auto index = local(i.op == Op::Load ? i.c : i.b);
-        out << "    if ((uint64_t)" << index << " >= " << buf.length << ") {\n";
-        location(i);
-        out << "        cv_bounds_error(" << index << ", " << buf.length << ");\n    }\n";
+        if (!info.safe(pc)) {
+            out << "    if ((uint64_t)" << index << " >= " << buf.length << ") {\n";
+            location(i);
+            out << "        cv_bounds_error(" << index << ", " << buf.length << ");\n    }\n";
+        }
         if (i.op == Op::Load)
             out << "    " << local(i.a) << " = " << (borrowed(i.a) ? "&" : "") << data << "["
                 << index << "];\n";

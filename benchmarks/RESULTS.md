@@ -46,3 +46,35 @@ Local flat records and non-recursive leaf calls use the C calling convention whe
 | vector | 0.1118 | 0.1119 | 0 | 0 |
 
 The compiler proved a fixed size and exclusive storage for the arrays in these examples. Managed arrays retain their original behavior. The allocation case now eliminates the temporary objects, while the C and C++ cases still exercise their explicit allocator.
+
+## Range analysis and vectorization
+
+| Workload | Before | After | Allocations before | Allocations after |
+| --- | ---: | ---: | ---: | ---: |
+| allocation | 0.0655 | 0.0709 | 0 | 0 |
+| arithmetic | 2.0973 | 2.1199 | 0 | 0 |
+| calls | 1.0513 | 1.0349 | 0 | 0 |
+| entity | 0.9132 | 0.9171 | 0 | 0 |
+| matrix | 0.3277 | 0.1668 | 0 | 0 |
+| particles | 0.5985 | 0.4073 | 0 | 0 |
+| replay | 0.8929 | 0.8742 | 0 | 0 |
+| vector | 0.1119 | 0.1161 | 0 | 0 |
+
+Intervals track nonnegative values through branches and loops. GCC 14.2 emitted packed double-precision multiplication and addition for the inner matrix loop. Arithmetic with a possible overflow retains explicit unsigned wrapping. The 5.4 microsecond increase in the allocation case is rechecked with interleaved builds below.
+
+### Optimization level check
+
+A second run rotated the three builds over five warmups and 70 measured samples per case. All three produced identical answers.
+
+| Workload | Before range analysis | After at `-O2` | After at `-O3` |
+| --- | ---: | ---: | ---: |
+| allocation | 0.0689 | 0.0680 | 0.0696 |
+| arithmetic | 2.0972 | 2.1295 | 2.1379 |
+| calls | 1.0538 | 1.0760 | 1.0610 |
+| entity | 0.9225 | 0.9455 | 0.9285 |
+| matrix | 0.3398 | 0.1658 | 0.1314 |
+| particles | 0.5842 | 0.3827 | 0.4484 |
+| replay | 0.8644 | 0.8407 | 0.8428 |
+| vector | 0.1145 | 0.1142 | 0.1171 |
+
+The allocation slowdown did not repeat. At `-O3`, GCC interchanged the particle and tick loops and emitted scalar updates. At `-O2` the same compiler emitted packed updates for adjacent particles. The matrix multiplication benefited from the additional loop transformations at `-O3`.

@@ -57,4 +57,5 @@ struct Uses {
 
 void planArrays(const Function&, const Uses&, FunctionPlan&, const Program&,
                 const std::unordered_map<std::string, int>& records, size_t budget);
+void proveRanges(const Function&, const Uses&, FunctionPlan&);
 } // namespace rook::native
