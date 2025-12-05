@@ -24,9 +24,12 @@ std::string quote(const std::string& s) {
 std::string reg(int i) {
     return i < 0 ? "cv_void()" : "r[" + std::to_string(i) + "]";
 }
-void emit(const native::Body& body, const Ins& ins, bool fast) {
-    auto& [p, f, out] = body;
-    if (fast && body.lower(ins)) return;
+void emit(const native::Body& body, size_t pc, bool fast) {
+    auto& p = body.p;
+    auto& f = body.f;
+    auto& out = body.out;
+    auto& ins = f.code[pc];
+    if (fast && body.lower(pc)) return;
     auto read = [&](int id) { return fast && body.scalar(id) ? body.boxed(id) : reg(id); };
     auto a = read(ins.a), b = read(ins.b), c = read(ins.c);
     auto dst = ins.a < 0 ? "" : reg(ins.a) + " = ";
@@ -155,12 +158,13 @@ void emit(const native::Body& body, const Ins& ins, bool fast) {
         out << dst << (fast ? "fast" : "fn") << k << "(ctx, " << args << ")";
         break;
     case Op::Dispatch:
-        out << dst << (fast ? "optimized" : "code") << "[cv_dispatch(ctx, args[0], " << k
-            << ")](ctx, args)";
-        break;
     case Op::Virtual:
-        out << dst << (fast ? "optimized" : "code") << "[cv_method(ctx, args[0], " << k
-            << ")](ctx, args)";
+        if (fast && body.info.targets[pc] >= 0)
+            out << dst << "fast" << body.info.targets[pc] << "(ctx, args)";
+        else
+            out << dst << (fast ? "optimized" : "code")
+                << (ins.op == Op::Dispatch ? "[cv_dispatch" : "[cv_method") << "(ctx, args[0], "
+                << k << ")](ctx, args)";
         break;
     case Op::Builtin:
         out << dst << "cv_builtin(ctx, " << k << ", " << args << ")";
@@ -190,7 +194,7 @@ void emit(const native::Body& body, const Ins& ins, bool fast) {
             << (f.regs[ins.a].type == "Float" ? ".f" : ".i") << ";\n";
 }
 
-void functions(const Program& p, std::ostream& out, bool optimize) {
+void functions(const Program& p, std::ostream& out, const native::Plan& plan, bool optimize) {
     const char* prefix = optimize ? "fast" : "fn";
     for (size_t i = 0; i < p.functions.size(); ++i)
         if (!p.functions[i].code.empty())
@@ -205,11 +209,36 @@ void functions(const Program& p, std::ostream& out, bool optimize) {
     for (size_t i = 0; i < p.functions.size(); ++i) {
         auto& f = p.functions[i];
         if (f.code.empty()) continue;
-        out << "\nstatic CvValue " << prefix << i << "(CvContext* ctx, const CvValue* params) {\n"
-            << "    CvValue* r = cv_enter(ctx, " << i << ", params);\n";
+        out << "\nstatic CvValue " << prefix << i << "(CvContext* ctx, const CvValue* params) {\n";
+        const auto& info = plan.functions[i];
+        if (optimize && info.kernel) {
+            // Calls with managed receivers must preserve aliases and object identity.
+            bool simple = f.result == "Void" || native::scalarType(f.result);
+            for (int j = 0; j < f.params; ++j)
+                if (!native::scalarType(f.regs[j].type)) simple = false;
+            if (!simple) {
+                out << "    return fn" << i << "(ctx, params);\n}\n";
+                continue;
+            }
+            out << "    ";
+            if (f.result != "Void")
+                out << "return "
+                    << (f.result == "Float"  ? "cv_float"
+                        : f.result == "Bool" ? "cv_bool"
+                                             : "cv_int")
+                    << "(";
+            out << "k" << i << "(";
+            for (int j = 0; j < f.params; ++j) {
+                if (j) out << ", ";
+                out << "params[" << j << "]" << (f.regs[j].type == "Float" ? ".f" : ".i");
+            }
+            out << (f.result == "Void" ? ");\n    return cv_void();\n" : "));\n") << "}\n";
+            continue;
+        }
+        out << "    CvValue* r = cv_enter(ctx, " << i << ", params);\n";
         // Avoid growing the native stack for unusually large bytecode frames.
         bool fast = optimize && f.regs.size() <= 512;
-        native::Body body{p, f, out};
+        native::Body body{p, f, out, plan, info};
         if (fast) body.declareLocals();
         std::set<size_t> targets;
         size_t maxArgs = 0;
@@ -224,7 +253,7 @@ void functions(const Program& p, std::ostream& out, bool optimize) {
         out << "    (void)r;\n";
         for (size_t pc = 0; pc < f.code.size(); ++pc) {
             if (targets.contains(pc)) out << "L" << pc << ":\n";
-            emit(body, f.code[pc], fast);
+            emit(body, pc, fast);
         }
         out << "}\n";
     }
@@ -266,8 +295,10 @@ static inline CvValue rook_float(uint64_t bits) {
             << "},\n";
     out << "    {NULL, NULL, NULL}\n};\n";
     // Profiling and instruction limits retain the exact original instruction stream.
-    functions(p, out, false);
-    functions(p, out, true);
+    native::Plan plan(p);
+    plan.declarations(p, out);
+    functions(p, out, plan, false);
+    functions(p, out, plan, true);
     for (auto& fn : p.externals) {
         if (!std::ranges::all_of(fn.name,
                                  [](unsigned char ch) { return std::isalnum(ch) || ch == '_'; }))

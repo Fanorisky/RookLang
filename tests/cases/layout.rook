@@ -1,0 +1,46 @@
+struct Vector {
+    var x: Float
+    var y: Float
+    var active: Bool
+    fn scale(n: Int) { this.x *= n; this.y *= n }
+    fn flipped() -> Vector { return Vector(this.y, this.x, !this.active) }
+}
+
+class Counter {
+    var n: Int
+    fn inc() { this.n += 1 }
+}
+
+fn updateBoth(a: Counter, b: Counter) -> Int {
+    a.inc()
+    b.n += a.n
+    return a.n
+}
+
+fn keep(c: Counter) -> Counter { return c }
+fn make(n: Int) -> Counter { return Counter(n + 1) }
+
+fn transform(v: Vector, n: Int) -> Vector {
+    if v.active { v.scale(n) }
+    return v.flipped()
+}
+
+fn main() {
+    let v = Vector(2, 3, true)
+    let other = transform(v, 5)
+    assert(v.x == 2 && other.x == 15 && other.y == 10 && !other.active, "value receiver")
+    let c = make(6)
+    assert(updateBoth(c, c) == 16 && c.n == 16, "aliased parameters")
+    let saved = make(0)
+    let alias = saved
+    alias.inc()
+    collect()
+    assert(saved.n == 2 && alias == saved, "observable identity")
+    let external = keep(saved)
+    external.inc()
+    assert(saved.n == 3, "returned alias")
+    let list = [saved]
+    list[0].inc()
+    assert(saved.n == 4, "reference in array")
+    print("ok")
+}

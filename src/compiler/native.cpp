@@ -1,6 +1,7 @@
 #include "native.hpp"
 #include "rook/castle.h"
 #include <ostream>
+#include <set>
 
 namespace rook::native {
 const char* scalarType(const std::string& type) {
@@ -14,8 +15,63 @@ std::string local(int r) {
     return "v" + std::to_string(r);
 }
 
+std::string record(int id) {
+    return "R" + std::to_string(id);
+}
+
+void Plan::declarations(const Program& p, std::ostream& out) const {
+    for (int id : layouts) {
+        const auto& fields = p.classes[id].fields;
+        out << "typedef struct {";
+        for (size_t i = 0; i < fields.size(); ++i)
+            out << " " << scalarType(fields[i].type) << " f" << i << ";";
+        out << " } " << record(id) << ";\n";
+    }
+    for (int id : kernels) {
+        auto& f = p.functions[id];
+        auto& info = functions[id];
+        if (info.copy) continue;
+        Body body{p, f, out, *this, info, true};
+        out << "\nstatic inline ";
+        if (f.result == "Void")
+            out << "void";
+        else if (auto t = scalarType(f.result))
+            out << t;
+        else
+            out << record(p.classId(f.result));
+        out << " k" << id << "(";
+        if (!f.params) out << "void";
+        for (int i = 0; i < f.params; ++i) {
+            if (i) out << ", ";
+            if (body.aggregate(i))
+                out << record(info.layout[i]) << " *p" << i;
+            else
+                out << scalarType(f.regs[i].type) << " " << local(i);
+        }
+        out << ") {\n";
+        body.declareLocals();
+        std::set<size_t> targets;
+        for (auto& ins : f.code)
+            if (ins.op == Op::Jump || ins.op == Op::Unless) targets.insert(ins.imm);
+        for (size_t pc = 0; pc < f.code.size(); ++pc) {
+            if (targets.contains(pc)) out << "L" << pc << ":\n";
+            if (!body.lower(pc)) throw std::logic_error("invalid native kernel in " + f.name);
+        }
+        out << "}\n";
+    }
+}
+
 bool Body::scalar(int r) const {
     return size_t(r) < f.regs.size() && scalarType(f.regs[r].type);
+}
+
+bool Body::aggregate(int r) const {
+    return size_t(r) < info.layout.size() && info.layout[r] >= 0;
+}
+
+std::string Body::value(int r) const {
+    if (kernel && r < f.params && aggregate(r)) return "(*p" + std::to_string(r) + ")";
+    return local(r);
 }
 
 std::string Body::boxed(int r) const {
@@ -27,13 +83,14 @@ std::string Body::boxed(int r) const {
 }
 
 void Body::declareLocals() const {
-    for (size_t i = 0; i < f.regs.size(); ++i) {
+    for (size_t i = kernel ? f.params : 0; i < f.regs.size(); ++i) {
         auto& t = f.regs[i].type;
         if (auto type = scalarType(t)) {
             out << "    " << type << " " << local(i);
             if (int(i) < f.params) out << " = params[" << i << "]" << (t == "Float" ? ".f" : ".i");
             out << ";\n";
-        }
+        } else if (aggregate(i))
+            out << "    " << record(info.layout[i]) << " " << local(i) << ";\n";
     }
 }
 
@@ -44,8 +101,9 @@ void Body::location(const Ins& ins) const {
 
 // Reads and writes in one instruction may name the same register. Use a single
 // assignment and unsigned arithmetic to preserve Rook's modulo-2^64 semantics.
-bool Body::lower(const Ins& i) const {
-    auto a = local(i.a), b = local(i.b), c = local(i.c);
+bool Body::lower(size_t pc) const {
+    const auto& i = f.code[pc];
+    auto a = value(i.a), b = value(i.b), c = value(i.c);
     auto assign = [&](const std::string& rhs) { out << "    " << a << " = " << rhs << ";\n"; };
     auto imm = std::to_string(uint64_t(i.imm));
     switch (i.op) {
@@ -59,9 +117,53 @@ bool Body::lower(const Ins& i) const {
         assign("rook_float(UINT64_C(" + imm + ")).f");
         break;
     case Op::Move:
-        if (!scalar(i.a)) return false;
+        if (!scalar(i.a) && !aggregate(i.a)) return false;
         assign(b);
         break;
+    case Op::New: {
+        if (!aggregate(i.a)) return false;
+        auto init = "(" + record(info.layout[i.a]) + "){";
+        for (int r : i.args)
+            init += value(r) + ", ";
+        assign(init + "}");
+        break;
+    }
+    case Op::Get:
+        if (!aggregate(i.b)) return false;
+        assign(b + ".f" + imm);
+        break;
+    case Op::Set:
+        if (!aggregate(i.a)) return false;
+        out << "    " << a << ".f" << imm << " = " << b << ";\n";
+        break;
+    case Op::Return:
+        if (!kernel) return false;
+        out << "    return" << (i.a < 0 ? "" : " " + a) << ";\n";
+        break;
+    case Op::Call:
+    case Op::Virtual:
+    case Op::Dispatch: {
+        int id = info.targets[pc];
+        if (id < 0 || !plan.functions[id].kernel) return false;
+        if (i.a >= 0 && !scalar(i.a) && !aggregate(i.a)) return false;
+        for (int r : i.args)
+            if (!scalar(r) && !aggregate(r)) return false;
+        if (plan.functions[id].copy) {
+            assign(value(i.args[0]));
+            break;
+        }
+        out << "    ";
+        if (i.a >= 0) out << a << " = ";
+        out << "k" << id << "(";
+        for (size_t j = 0; j < i.args.size(); ++j) {
+            if (j) out << ", ";
+            int r = i.args[j];
+            if (aggregate(r)) out << "&";
+            out << value(r);
+        }
+        out << ");\n";
+        break;
+    }
     case Op::Widen:
         assign("(double)" + b);
         break;
@@ -95,11 +197,13 @@ bool Body::lower(const Ins& i) const {
     case Op::DivF: {
         // Only the exceptional path needs to publish a source location.
         auto op = i.op == Op::DivI ? "cv_div" : i.op == Op::ModI ? "cv_mod" : "cv_fdiv";
-        out << "    if (!" << c << ") {\n";
-        location(i);
-        assign(std::string(op) + "(" + boxed(i.b) + ", " + boxed(i.c) + ")" +
-               (i.op == Op::DivF ? ".f" : ".i"));
-        out << "    } else ";
+        if (!kernel) {
+            out << "    if (!" << c << ") {\n";
+            location(i);
+            assign(std::string(op) + "(" + boxed(i.b) + ", " + boxed(i.c) + ")" +
+                   (i.op == Op::DivF ? ".f" : ".i"));
+            out << "    } else ";
+        }
         if (i.op == Op::ModI)
             assign(c + " == -1 ? 0 : " + b + " % " + c);
         else if (i.op == Op::DivI)
