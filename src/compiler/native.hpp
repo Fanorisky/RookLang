@@ -6,11 +6,21 @@ const char* scalarType(const std::string&);
 std::string local(int);
 std::string record(int id);
 
+struct Buffer {
+    int root = -1;
+    int recordId = -1;
+    int counter = -1;
+    size_t length = 0;
+};
+
 struct FunctionPlan {
     // A negative target requires runtime dispatch. A negative layout keeps
     // the register in the runtime frame (or in a scalar C local).
     std::vector<int> targets;
     std::vector<int> layout;
+    std::vector<Buffer> arrays;
+    std::vector<bool> borrowed;
+    bool array(int r) const { return size_t(r) < arrays.size() && arrays[r].root >= 0; }
     bool kernel = false;
     bool copy = false;
 };
@@ -35,6 +45,8 @@ struct Body {
 
     bool scalar(int r) const;
     bool aggregate(int r) const;
+    bool borrowed(int r) const;
+    bool arrayOp(const Ins&) const;
     std::string value(int r) const;
     std::string boxed(int r) const;
     void declareLocals() const;

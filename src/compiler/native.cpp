@@ -71,6 +71,7 @@ bool Body::aggregate(int r) const {
 
 std::string Body::value(int r) const {
     if (kernel && r < f.params && aggregate(r)) return "(*p" + std::to_string(r) + ")";
+    if (borrowed(r)) return "(*" + local(r) + ")";
     return local(r);
 }
 
@@ -90,7 +91,13 @@ void Body::declareLocals() const {
             if (int(i) < f.params) out << " = params[" << i << "]" << (t == "Float" ? ".f" : ".i");
             out << ";\n";
         } else if (aggregate(i))
-            out << "    " << record(info.layout[i]) << " " << local(i) << ";\n";
+            out << "    " << record(info.layout[i]) << (borrowed(i) ? " *" : " ") << local(i)
+                << ";\n";
+        else if (info.array(i) && info.arrays[i].root == int(i)) {
+            auto& buf = info.arrays[i];
+            out << "    " << (buf.recordId >= 0 ? record(buf.recordId) : scalarType(element(t)))
+                << " data" << i << "[" << buf.length << "];\n";
+        }
     }
 }
 
@@ -103,6 +110,7 @@ void Body::location(const Ins& ins) const {
 // assignment and unsigned arithmetic to preserve Rook's modulo-2^64 semantics.
 bool Body::lower(size_t pc) const {
     const auto& i = f.code[pc];
+    if (!info.arrays.empty() && arrayOp(i)) return true;
     auto a = value(i.a), b = value(i.b), c = value(i.c);
     auto assign = [&](const std::string& rhs) { out << "    " << a << " = " << rhs << ";\n"; };
     auto imm = std::to_string(uint64_t(i.imm));
@@ -118,7 +126,10 @@ bool Body::lower(size_t pc) const {
         break;
     case Op::Move:
         if (!scalar(i.a) && !aggregate(i.a)) return false;
-        assign(b);
+        if (borrowed(i.a))
+            out << "    " << local(i.a) << " = " << local(i.b) << ";\n";
+        else
+            assign(b);
         break;
     case Op::New: {
         if (!aggregate(i.a)) return false;
