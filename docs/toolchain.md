@@ -30,6 +30,29 @@ Commands accept a source file, project directory, or manifest. Omitting the path
 
 The run, build, disassembly, and bundle commands also accept bytecode. When bundling a file under `out/`, the CLI checks `out/assets` before the project's `assets` directory. Elsewhere, place the asset directory next to the bytecode. Choose a different executable name if the project contains a directory named `assets`.
 
+## Optimizing native builds
+
+Use the default native build for a portable release within the target platform. Test additional compiler options on representative scenes before shipping a tuned build.
+
+```sh
+rook build hello --native -o hello/out/portable
+rook build hello --native -O3 --lto --cpu-native -o hello/out/local
+rook bundle hello -O3 --lto -o dist/hello
+```
+
+| Option | Effect |
+| --- | --- |
+| `-O2` | Default optimization level for generated C11 code |
+| `-O3` | Enable more aggressive loop and inlining optimizations in the host compiler |
+| `--lto` | Enable link-time optimization for generated code and compatible objects built with LTO |
+| `--cpu-native` | Allow instructions specific to the build machine's processor |
+
+Choose matching C and C++ compiler drivers with `CC` and `CXX`. LTO needs a compatible linker plugin. Prebuilt libraries without LTO remain separate compilation units. Omit `--cpu-native` when distributing to machines with unknown CPU features. Native builds disable floating-point contraction at both compilation and LTO.
+
+Generated code keeps scalars in typed locals. Small records can stay local when the compiler proves that their identity cannot escape. An array literal or an unconditional fill loop can use contiguous storage when its size, element lifetimes and stack budget are known. Other arrays and objects use CastleVM's managed storage. A dynamic index still raises a bounds error with its source location when it is invalid.
+
+`--profile` and `--limit` select an instrumented path in the same executable. Use it to inspect the original instruction counts and call structure. Measure release performance without those flags. See the [benchmark protocol](../benchmarks/README.md) for timing and allocation measurements.
+
 ## Local packages
 
 Start in an empty directory. This example creates a library and imports its public function from an application.
