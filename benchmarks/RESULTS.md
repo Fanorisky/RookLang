@@ -95,3 +95,12 @@ Each row compares five native configurations on the same input sequence. The run
 | vector | 0.1167 | 0.1171 | 0.1148 | 0.1151 | 0.1157 |
 
 The portable default remains `-O2`. The best combination depends on the workload. In particular, CPU-specific tuning accelerated the matrix case but slowed the input replay on this host. The runtime library was built without LTO.
+
+## Runtime length and observable identity
+
+| Workload | Before | After | Allocations before | Allocations after |
+| --- | ---: | ---: | ---: | ---: |
+| dynamic | 28.6778 | 18.2949 | 13,423 | 13,423 |
+| retained | 16.7775 | 11.5512 | 103,323 | 103,323 |
+
+These two additional cases use the original SDK as their starting point. The first computes its capacity from the supplied seed. The second observes an object after its slot has been replaced. Both still allocate managed elements at this stage.
