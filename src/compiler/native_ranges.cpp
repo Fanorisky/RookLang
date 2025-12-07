@@ -16,7 +16,8 @@ int64_t bound(const FunctionPlan& plan, const Ins& i, const Bounds& input) {
     case Op::Move:
         return input[i.b];
     case Op::Length:
-        return plan.array(i.b) ? int64_t(plan.arrays[i.b].length) : unknown;
+        if (!plan.array(i.b)) return unknown;
+        return plan.arrays[i.b].dynamic() ? INT64_MAX : int64_t(plan.arrays[i.b].length);
     case Op::AddI:
     case Op::MulI:
     case Op::ModI:

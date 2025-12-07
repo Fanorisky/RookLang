@@ -49,7 +49,7 @@ rook bundle hello -O3 --lto -o dist/hello
 
 Choose matching C and C++ compiler drivers with `CC` and `CXX`. LTO needs a compatible linker plugin. Prebuilt libraries without LTO remain separate compilation units. Omit `--cpu-native` when distributing to machines with unknown CPU features. Native builds disable floating-point contraction at both compilation and LTO.
 
-Generated code keeps scalars in typed locals. Small records can stay local when the compiler proves that their identity cannot escape. An array literal or an unconditional fill loop can use contiguous storage when its size, element lifetimes and stack budget are known. Other arrays and objects use CastleVM's managed storage. A dynamic index still raises a bounds error with its source location when it is invalid.
+Generated code keeps scalars in typed locals. Small records can stay local when the compiler proves that their identity cannot escape. An array literal or an unconditional fill loop can use contiguous storage when its size, element lifetimes and stack budget are known. A runtime-sized fill can reserve a contiguous buffer on its first append and release it on return. The initial reservation is capped at 1 MiB. Further growth preserves existing values. Other arrays and objects use CastleVM's managed storage. A dynamic index still raises a bounds error with its source location when it is invalid.
 
 `--profile` and `--limit` select an instrumented path in the same executable. Use it to inspect the original instruction counts and call structure. Measure release performance without those flags. See the [benchmark protocol](../benchmarks/README.md) for timing and allocation measurements.
 

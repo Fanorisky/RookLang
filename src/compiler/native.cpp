@@ -95,8 +95,13 @@ void Body::declareLocals() const {
                 << ";\n";
         else if (info.array(i) && info.arrays[i].root == int(i)) {
             auto& buf = info.arrays[i];
-            out << "    " << (buf.recordId >= 0 ? record(buf.recordId) : scalarType(element(t)))
-                << " data" << i << "[" << buf.length << "];\n";
+            auto type =
+                buf.recordId >= 0 ? record(buf.recordId) : std::string(scalarType(element(t)));
+            if (buf.dynamic())
+                out << "    " << type << "* data" << i << " = NULL;\n"
+                    << "    int64_t cap" << i << " = 0;\n";
+            else
+                out << "    " << type << " data" << i << "[" << buf.length << "];\n";
         }
     }
 }

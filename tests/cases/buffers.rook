@@ -58,6 +58,20 @@ fn growing() {
     assert(previous[2] == 2, "read while filling")
 }
 
+fn batch(count: Int) -> Int {
+    let ids: [Int] = []
+    let masks: [Bool] = []
+    for i in 0..count {
+        ids.push(i)
+        masks.push(i % 2 == 0)
+    }
+    if ids.length == 0 { return masks.length }
+    collect()
+    let last = ids.length - 1
+    if masks[last] { return ids[last] + ids[0] }
+    return -1
+}
+
 fn main() {
     let flags = [true, false]
     let values = [2, 3]
@@ -70,5 +84,7 @@ fn main() {
     escape()
     filtered()
     growing()
+    assert(batch(-2) == 0 && batch(0) == 0, "empty runtime range")
+    assert(batch(2) == -1 && batch(131075) == 131074, "growth past initial reservation")
     print("ok")
 }

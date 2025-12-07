@@ -10,7 +10,9 @@ struct Buffer {
     int root = -1;
     int recordId = -1;
     int counter = -1;
+    int limit = -1;
     size_t length = 0;
+    bool dynamic() const { return !length && counter >= 0; }
 };
 
 struct FunctionPlan {

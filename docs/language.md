@@ -120,6 +120,6 @@ Classes and arrays have reference semantics. Their default equality compares ide
 
 An import such as `import world.player` resolves `world/player.rook` in the importing file's directory, then the project's `src` directory, the project root, and the standard library. A declared package name takes priority. The compiler loads each canonical path once. A module that declares `namespace world.player` supports `import world.player as p` and qualified access such as `p.Player()`.
 
-Use `rook api` to list signatures. An asterisk denotes a value of any type. Common functions include `print`, `str`, `assert`, `min`, `max`, `clamp`, `sqrt`, `seed`, and `random`. The trigonometric functions use radians. Use `heapSize()` to count managed heap objects and `collect()` to request a collection.
+Use `rook api` to list signatures. An asterisk denotes a value of any type. Common functions include `print`, `str`, `assert`, `min`, `max`, `clamp`, `sqrt`, `seed`, and `random`. The trigonometric functions use radians. Use `heapSize()` to count managed heap objects and `collect()` to request a collection. The count is diagnostic. Optimized native code may keep records or arrays outside the managed heap, so programs should not depend on identical counts across targets.
 
 Continue with [the standard library](collections.md) or explore the [executable language examples](../tests/cases).
