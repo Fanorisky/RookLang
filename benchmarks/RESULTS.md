@@ -113,3 +113,90 @@ These two additional cases use the original SDK as their starting point. The fir
 | retained | 11.5512 | 11.4716 | 103,323 | 103,323 |
 
 A single reservation now holds all records in the dynamic case. An input-dependent loop uses ordinary bounds checks and caller-owned references still prevent the optimization in the retained case.
+
+## CastleVM frame reuse
+
+| Workload | Before | After | Allocations before | Allocations after |
+| --- | ---: | ---: | ---: | ---: |
+| calls | 73.1517 | 65.6872 | 200,002 | 2 |
+| entity | 102.5066 | 92.9485 | 200,005 | 5 |
+| particles | 154.3601 | 142.5718 | 28,784 | 12,399 |
+| vector | 206.3519 | 140.6794 | 1,925,189 | 645,181 |
+
+This stage caches one register block per small frame size and uses stack storage for calls with up to eight arguments. The measured cases exercise calls, methods and value copies.
+
+## Bounded recycling in CastleVM
+
+| Workload | Before | After | Allocations before | Allocations after |
+| --- | ---: | ---: | ---: | ---: |
+| allocation | 29.1683 | 22.1672 | 103,347 | 545 |
+| retained | 29.2155 | 24.1661 | 103,323 | 549 |
+| dynamic | 62.1712 | 61.5572 | 20,079 | 7,184 |
+| particles | 154.3601 | 144.3491 | 28,784 | 9,488 |
+| vector | 206.3519 | 104.9504 | 1,925,189 | 529 |
+
+These measurements include register reuse. The collector preserves the managed object count and clears recycled contents. In the retained case, the native target also went from 103,323 to 549 allocations and from 16.78 to 6.48 milliseconds.
+
+## Instruction dispatch and accounting
+
+| Workload | Before | After | Allocations before | Allocations after |
+| --- | ---: | ---: | ---: | ---: |
+| allocation | 29.1683 | 15.5779 | 103,347 | 545 |
+| arithmetic | 84.2449 | 54.6423 | 0 | 0 |
+| calls | 73.1517 | 48.2390 | 200,002 | 2 |
+| dynamic | 62.1712 | 42.6508 | 20,079 | 7,184 |
+| entity | 102.5066 | 69.2039 | 200,005 | 5 |
+| matrix | 96.1137 | 47.8686 | 39 | 39 |
+| particles | 154.3601 | 104.6878 | 28,784 | 9,488 |
+| replay | 122.2592 | 78.3177 | 7 | 4 |
+| retained | 29.2155 | 17.1131 | 103,323 | 549 |
+| vector | 206.3519 | 86.8251 | 1,925,189 | 529 |
+
+The interpreter caches the active instruction buffer, refreshes it after calls and frame-boundary reloads, and inlines accounting. The comparison starts from the original SDK and includes frame reuse and collection changes.
+
+## Verified copy calls
+
+| Workload | Before | After | Allocations before | Allocations after |
+| --- | ---: | ---: | ---: | ---: |
+| particles | 104.6878 | 97.9534 | 9,488 | 9,486 |
+| dynamic | 42.6508 | 39.8395 | 7,184 | 7,182 |
+| vector | 86.8251 | 53.1753 | 529 | 527 |
+| calls | 48.2390 | 45.4809 | 2 | 2 |
+
+The interpreter can copy a verified sequence of field loads and one constructor into a distinct managed object without entering a callee frame. Debugging, profiling, explicit instruction limits and stack limits use the ordinary path.
+
+## Interpreter tracing overhead
+
+Alternating between two interpreter builds with identical bytecode isolates the change to instruction accounting. Each build ran three warmups and 30 measured samples per case. The fast path still counts every instruction and records source locations for operations that can fail. Debugger, profiler and execution limits use full tracing.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| allocation | 15.9642 | 13.1978 |
+| arithmetic | 54.1704 | 48.7293 |
+| calls | 44.3275 | 41.4735 |
+| dynamic | 41.0161 | 34.5639 |
+| entity | 60.9338 | 59.0952 |
+| matrix | 55.4408 | 42.6012 |
+| particles | 98.4517 | 85.3227 |
+| replay | 73.2667 | 60.5452 |
+| retained | 16.8812 | 14.8009 |
+| vector | 55.0748 | 48.2451 |
+
+## Checked VM operations
+
+The VM and C ABI now share the same checked implementations of field access, array access, length, division and remainder. The runner rotated two builds over 30 samples on identical bytecode.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| allocation | 15.1095 | 13.1658 |
+| arithmetic | 51.4884 | 48.6265 |
+| calls | 38.9595 | 37.2470 |
+| dynamic | 28.4713 | 26.1225 |
+| entity | 53.2669 | 49.9935 |
+| matrix | 40.7836 | 38.3138 |
+| particles | 79.5616 | 58.5078 |
+| replay | 61.7544 | 62.4846 |
+| retained | 14.4359 | 15.6508 |
+| vector | 47.2297 | 41.4439 |
+
+The retained-reference case initially regressed by 8.4%. A second run reversed the starting order and used 100 samples. The median fell from 14.79 to 13.64 ms in that run. The replay median fell from 61.45 to 59.57 ms and the allocation median from 13.84 to 12.37 ms.

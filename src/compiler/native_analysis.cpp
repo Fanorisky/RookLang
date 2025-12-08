@@ -37,23 +37,6 @@ struct Dispatch {
     }
 };
 
-bool trivialCopy(const Function& f, const Class& cls) {
-    auto n = cls.fields.size();
-    if (f.params != 1 || f.regs[0].type != cls.name || f.code.size() != n + 2) return false;
-    const auto& make = f.code[n];
-    if (make.op != Op::New || make.args.size() != n || f.code.back().op != Op::Return ||
-        f.code.back().a != make.a)
-        return false;
-    for (size_t j = 0; j < n; ++j) {
-        const auto& load = f.code[j];
-        if (load.op != Op::Get || load.b != 0 || load.imm != int64_t(j) || load.a != make.args[j])
-            return false;
-        for (size_t k = 0; k < j; ++k)
-            if (make.args[k] == load.a) return false;
-    }
-    return true;
-}
-
 // Registers joined by a move or a common typed call must agree on their
 // representation. A single escape (capture, identity test, external call,
 // reference field, etc.) forces the entire connected set back onto the heap.
@@ -303,8 +286,7 @@ Plan::Plan(const Program& p) : functions(p.functions.size()) {
             auto& info = functions[id];
             auto& f = p.functions[id];
             info.kernel = true;
-            if (auto it = analysis.records.find(f.result); it != analysis.records.end())
-                info.copy = trivialCopy(f, p.classes[it->second]);
+            info.copy = p.recordCopy(f) >= 0;
             kernels.push_back(id);
         }
     }
