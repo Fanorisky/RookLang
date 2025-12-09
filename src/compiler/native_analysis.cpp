@@ -269,6 +269,16 @@ Plan::Plan(const Program& p) : functions(p.functions.size()) {
     }
     // Bounded bottom-up discovery. Cycles and deep chains stay on the normal
     // calling convention, with stack and trace bookkeeping intact.
+    auto headroom = [&](size_t id) {
+        auto& info = functions[id];
+        size_t nested = 0;
+        for (int target : info.targets) {
+            if (target < 0 || !functions[target].kernel) continue;
+            info.frames = std::max(info.frames, 1 + functions[target].frames);
+            nested = std::max(nested, functions[target].slots);
+        }
+        info.slots = p.functions[id].regs.size() + nested;
+    };
     for (int pass = 0; pass < 8; ++pass) {
         std::vector<int> ready;
         for (size_t id = 0; id < functions.size(); ++id) {
@@ -287,14 +297,17 @@ Plan::Plan(const Program& p) : functions(p.functions.size()) {
             auto& f = p.functions[id];
             info.kernel = true;
             info.copy = p.recordCopy(f) >= 0;
+            headroom(id);
             kernels.push_back(id);
         }
     }
     for (size_t id = 0; id < functions.size(); ++id) {
         auto& f = p.functions[id];
         auto& info = functions[id];
-        if (f.regs.size() <= 512 && !f.code.empty() && !info.kernel)
+        if (f.regs.size() <= 512 && !f.code.empty() && !info.kernel) {
             analysis.analyze(f, info, false, int(id) == p.entry && !callsEntry ? 128 * 1024 : 4096);
+            headroom(id);
+        }
     }
 }
 } // namespace rook::native

@@ -98,12 +98,35 @@ def errors():
         path = source("fn main() { " + text + " }")
         p = run(rook, "run", path, "--limit", "5000", code=1)
         assert msg in p.stderr and "at main" in p.stderr, p.stderr
+        if msg != "instruction limit":
+            assert run(rook, "run", path, code=1).stderr == p.stderr
         run(rook, "build", path, "--native", "-o", "bad")
         p = run("./bad", "--limit", "5000", code=1)
         assert msg in p.stderr and "at main" in p.stderr, p.stderr
         if msg != "instruction limit":
             fast = run("./bad", code=1)
             assert fast.stderr == p.stderr, (fast.stderr, p.stderr)
+    path = source("""
+fn leaf(n: Int) -> Int { return n + 1 }
+fn visit(n: Int, extra: Bool) -> Int {
+    if n == 0 {
+        if extra { return leaf(n) }
+        return n
+    }
+    return visit(n - 1, extra)
+}
+fn main() {
+    print(visit(253, true))
+    print(visit(254, false))
+    print(visit(254, true))
+}
+""")
+    run(rook, "build", path, "--native", "-o", "deep")
+    reference = run(rook, "run", path, code=1)
+    assert reference.stdout == "1\n0\n" and "stack overflow" in reference.stderr
+    for flags in [(), ("--limit", "1000000")]:
+        result = run("./deep", *flags, code=1)
+        assert result.stdout == reference.stdout and result.stderr == reference.stderr
     Path("bad.rbc").write_bytes(b"other")
     assert "header" in run(vm, "bad.rbc", code=1).stderr
 

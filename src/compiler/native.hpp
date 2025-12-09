@@ -23,6 +23,7 @@ struct FunctionPlan {
     std::vector<Buffer> arrays;
     std::vector<bool> borrowed;
     std::vector<bool> proven;
+    size_t frames = 1, slots = 0;
     bool safe(size_t pc) const { return pc < proven.size() && proven[pc]; }
     bool array(int r) const { return size_t(r) < arrays.size() && arrays[r].root >= 0; }
     bool kernel = false;
