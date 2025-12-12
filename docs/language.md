@@ -31,7 +31,8 @@ The compiler infers a local binding's type from its initializer. Parameters and 
 | Type | Behavior |
 | --- | --- |
 | `Int` | Signed 64-bit integer. Decimal and hexadecimal literals include `42` and `0x2a`. Addition, subtraction, and multiplication wrap modulo 2⁶⁴. |
-| `Float` | Double-precision number. Examples include `1.25` and `1e-3`. An `Int` converts to `Float` when required. |
+| `Float` | Double-precision number. Examples include `1.25` and `1e-3`. An `Int` or `Float32` converts to `Float` when required. |
+| `Float32` | Single-precision number. Use `float32(x)` to narrow a `Float`. An `Int` converts through `Float` when a `Float32` is required. |
 | `Bool` | Conditions require `true` or `false`. Numbers have no implicit truth value. |
 | `String` | UTF-8 text in double quotes. Concatenation uses `+`. Interpolation evaluates expressions from left to right and converts each result with `str`. |
 | `Void` | A function result with no value. A variable cannot store `Void`. |
@@ -39,6 +40,28 @@ The compiler infers a local binding's type from its initializer. Parameters and 
 Integer division truncates toward zero. The remainder has the sign of the dividend. Dividing the minimum integer by `-1` returns the minimum integer. Division by zero and out-of-range conversions to `Int` raise runtime errors. Use `int(x)` to truncate a float.
 
 Use `\n`, `\r`, `\t`, `\"`, and `\\` for escapes. Write `\${x}` for literal interpolation syntax. Both `.length` and `substring(text, start, count)` count bytes. Choose UTF-8 character boundaries when slicing. Rook has no null literal. Use [`Option<T>`](collections.md) to represent a missing value.
+
+### Choosing a floating-point type
+
+Use `Float` for clocks, accumulators, and calculations that need more than about seven significant decimal digits. Use `Float32` for compact native buffers when the precision is sufficient. Decimal literals are always `Float`. Arithmetic with a `Float` operand produces a `Float`. Mixing `Int` with `Float32` produces a `Float32`. Each single-precision arithmetic operation rounds its result before the next operation.
+
+```rook
+const STEP = float32(0.125)
+
+fn main() {
+    let positions: [Float32] = [0, 1, 2]
+    var total = 0.0
+    for i in 0..positions.length {
+        positions[i] += STEP
+        total += positions[i]
+    }
+    assert(total == 3.375, "sum")
+    let x = float32(16777216)
+    assert(x + 1 == x && x + 1.0 > x, "precision")
+}
+```
+
+The math functions that take `Float` widen single-precision arguments. Arrays keep their declared element type. To widen a `[Float32]`, copy its elements into a `[Float]`. Runtime overflow can produce infinity. Compile-time constants must be finite.
 
 ## Control flow
 

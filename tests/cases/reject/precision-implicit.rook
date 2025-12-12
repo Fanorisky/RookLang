@@ -1,0 +1,2 @@
+// expected Float32, got Float
+fn main() { let x: Float32 = 1.25 }

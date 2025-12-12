@@ -90,6 +90,8 @@ def errors():
         ('assert(false, "bad")', "assertion failed"),
         ("print(3 / 0)", "division by zero"),
         ("print(2.0 / -0.0)", "division by zero"),
+        ("print(float32(1) / float32(-0.0))", "division by zero"),
+        ("print(int(float32(1e39)))", "outside Int range"),
         ("print(3 % 0)", "remainder by zero"),
         ("print(int(sqrt(-1)))", "outside Int range"),
         ("main()", "stack overflow"),
@@ -271,6 +273,7 @@ fn main() { let x = t.Rank(4); print(x.amount) }
     assert "unknown variable" in diag["message"] and diag["range"]["start"]["character"] == 31, diag
     assert results[6]["params"]["diagnostics"] == [], results[6]
     items = {item["label"]: item.get("detail") for item in results[7]["result"]}
+    assert {"Float32", "float32"} <= items.keys()
     assert {"namespace", "coroutine", "comptime", "match", "trait", "yield", "Action.Hit", "Base", "t.Rank"} <= items.keys()
     assert items["transform"] == "fn transform<T>(x: T, f: fn(T) -> T) -> T", items["transform"]
     assert items["hits"] == "coroutine fn hits() -> Int"
@@ -289,6 +292,10 @@ CvValue rook_twice(CvContext* ctx, const CvValue* args, int count, void* data) {
     (void)ctx; (void)data;
     return count == 1 ? cv_add(args[0], args[0]) : cv_void();
 }
+CvValue rook_half(CvContext* ctx, const CvValue* args, int count, void* data) {
+    (void)ctx; (void)data;
+    return count == 1 && args[0].tag == CV_FLOAT32 ? cv_float32(args[0].f32 * 0.5f) : cv_void();
+}
 """)
     run(cc, "-std=c11", "-I", vm_include, "-c", "host.c", "-o", "host.o")
     path = source("extern fn twice(n: Int) -> Int\nfn main() { print(twice(21)) }")
@@ -301,6 +308,10 @@ CvValue rook_twice(CvContext* ctx, const CvValue* args, int count, void* data) {
     assert run("./tuned/test").stdout == "42\n"
     checked = run("./tuned/test", "--profile")
     assert checked.stdout == "42\n" and "Castle profile" in checked.stderr
+    path = source("extern fn half(n: Float32) -> Float32\nfn main() { print(half(float32(3.5))) }")
+    run(rook, "build", path, "--native", "--link", "host.o", "-o", "single")
+    for flags in [(), ("--limit", "100")]:
+        assert run("./single", *flags).stdout == "1.75\n"
     Path("bindings.rook").write_text("namespace host\nextern fn twice(n: Int) -> Int")
     path = source("import bindings as host\nfn main() { let f = host.twice; print(f(21)) }")
     run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")

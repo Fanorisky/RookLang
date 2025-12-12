@@ -67,6 +67,8 @@ int run_source() {
 
 ## Link a native callback
 
+The C ABI passes a Rook `Float32` as a `CvValue` with tag `CV_FLOAT32`. Read `value.f32` and return `cv_float32(result)`. A Rook `Float` uses `CV_FLOAT`, `value.f`, and `cv_float(result)`. Check the argument count and tags before accessing a union member.
+
 An external declaration such as `extern fn twice(n: Int) -> Int` maps to the C symbol `rook_twice`. Save the following implementation as `twice.c`.
 
 ```c

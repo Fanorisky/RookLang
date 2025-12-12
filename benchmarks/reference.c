@@ -12,11 +12,17 @@ void* benchAlloc(size_t);
 }
 #endif
 
+#if defined(MATRIX32) || defined(PARTICLES32) || defined(DYNAMIC32)
+typedef float Real;
+#else
+typedef double Real;
+#endif
+
 typedef struct {
     double x, y, z;
 } Vec3;
 typedef struct {
-    double x, y, vx, vy;
+    Real x, y, vx, vy;
 } Particle;
 typedef struct {
     int64_t value;
@@ -59,37 +65,37 @@ int main(void) {
         pos.z += delta.z;
     }
     endSample((int64_t)(pos.x + pos.y + pos.z));
-#elif defined(PARTICLES)
+#elif defined(PARTICLES) || defined(PARTICLES32)
     Particle p[2048];
     for (int i = 0; i < 2048; ++i) {
-        Particle item = {(double)i, (double)n, (i % 11) * 0.25, n * 0.125};
+        Particle item = {(Real)i, (Real)n, (i % 11) * (Real)0.25, n * (Real)0.125};
         p[i] = item;
     }
     for (int tick = 0; tick < 128; ++tick) {
         for (int i = 0; i < 2048; ++i) {
             p[i].x += p[i].vx;
             p[i].y += p[i].vy;
-            p[i].vy -= 0.0625;
+            p[i].vy -= (Real)0.0625;
         }
     }
     double total = 0;
     for (int i = 0; i < 2048; ++i)
         total += p[i].x + p[i].y;
     endSample((int64_t)total);
-#elif defined(DYNAMIC)
+#elif defined(DYNAMIC) || defined(DYNAMIC32)
     typedef struct {
-        double x, velocity;
+        Real x, velocity;
     } Motion;
     int64_t count = 1024 + n * 32;
     Motion* bodies = (Motion*)benchAlloc(sizeof(Motion) * count);
     for (int64_t i = 0; i < count; ++i) {
-        bodies[i].x = (double)i;
-        bodies[i].velocity = (i % 11) * 0.25;
+        bodies[i].x = (Real)i;
+        bodies[i].velocity = (i % 11) * (Real)0.25;
     }
     for (int tick = 0; tick < 96; ++tick)
         for (int64_t i = 0; i < count; ++i) {
             bodies[i].x += bodies[i].velocity;
-            bodies[i].velocity -= 0.0625;
+            bodies[i].velocity -= (Real)0.0625;
         }
     double sum = 0;
     for (int64_t i = 0; i < count; ++i)
@@ -107,17 +113,17 @@ int main(void) {
         update(&actor, i);
 #endif
     endSample(actor.x);
-#elif defined(MATRIX)
-    double a[1024], b[1024], c[1024];
+#elif defined(MATRIX) || defined(MATRIX32)
+    Real a[1024], b[1024], c[1024];
     for (int i = 0; i < 1024; ++i) {
-        a[i] = (double)((i + n) % 29);
-        b[i] = (double)((i * n) % 17);
+        a[i] = (Real)((i + n) % 29);
+        b[i] = (Real)((i * n) % 17);
         c[i] = 0;
     }
     for (int step = 0; step < 8; ++step)
         for (int i = 0; i < 32; ++i)
             for (int k = 0; k < 32; ++k) {
-                double x = a[i * 32 + k];
+                Real x = a[i * 32 + k];
                 for (int j = 0; j < 32; ++j)
                     c[i * 32 + j] += x * b[k * 32 + j];
             }

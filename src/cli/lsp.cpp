@@ -240,7 +240,7 @@ struct Server {
                       "private", "constructor", "super",  "coroutine", "yield",   "macro",
                       "const",   "comptime",    "test"})
                     items.push_back({{"label", keyword}, {"kind", 14}});
-                for (auto type : {"Int", "Float", "Bool", "String", "Void", "Coroutine"})
+                for (auto type : {"Int", "Float", "Float32", "Bool", "String", "Void", "Coroutine"})
                     items.push_back({{"label", type}, {"kind", 7}});
                 return reply(items);
             }
