@@ -53,6 +53,8 @@ Generated code keeps scalars in typed locals. Small records can stay local when 
 
 `--profile` and `--limit` select an instrumented path in the same executable. Use it to inspect the original instruction counts and call structure. Measure release performance without those flags. See the [benchmark protocol](../benchmarks/README.md) for timing and allocation measurements.
 
+The game SDK accepts `--renderer NAME` and `--render-stats` at runtime. The linked platform handles renderer selection and reports draw statistics. These flags work with `rook run`, `rook test`, `castlevm`, and the native executable.
+
 ## Local packages
 
 Start in an empty directory. This example creates a library and imports its public function from an application.

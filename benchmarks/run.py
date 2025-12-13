@@ -42,7 +42,7 @@ def build_probe(sdk, work, want_vm):
     if want_vm:
         libs = [sdk / 'lib/libcastle.a', sdk / 'lib/libcastle_runtime.a']
         if (sdk / 'lib/libcastrel.a').exists():
-            libs.extend([sdk / 'lib/libcastrel.a', '-lSDL2', '-lpng'])
+            libs.extend([sdk / 'lib/libcastrel.a', '-lSDL2', '-lpng', '-lGL'])
         execute([*flags, '-DBENCH_VM', *libs, '-pthread', '-o', work / 'vm'])
 
 

@@ -23,7 +23,7 @@ void usage() {
 
 Native build and bundle options: --link OBJ -O2 (default) -O3 --lto --cpu-native
 Run options: --watch --profile --limit N --headless --frames N --assets DIR
-             --input REPLAY --screenshot FILE.png
+             --input REPLAY --screenshot FILE.png --renderer NAME --render-stats
 Without a file, Rook looks for rook.json or main.rook in the current directory.
 )";
 }
@@ -118,8 +118,8 @@ int execute(int argc, char** argv) {
         };
         if (testing && s == "--filter")
             filter = next();
-        else if (testing &&
-                 (s == "--limit" || s == "--frames" || s == "--input" || s == "--assets")) {
+        else if ((testing || run) && (s == "--limit" || s == "--frames" || s == "--input" ||
+                                      s == "--assets" || s == "--renderer")) {
             runtime.push_back(s);
             runtime.push_back(next());
         } else if (run && s == "--watch")
@@ -139,10 +139,10 @@ int execute(int argc, char** argv) {
                 nativeOptions.optimizeMore = s == "-O3";
         } else if ((build || bundle || cmd == "emit-c") && s == "-o")
             output = next();
-        else if (run && (s == "--profile" || s == "--headless"))
+        else if ((run && (s == "--profile" || s == "--headless")) ||
+                 ((run || testing) && s == "--render-stats"))
             runtime.push_back(s);
-        else if (run && (s == "--limit" || s == "--frames" || s == "--assets" || s == "--input" ||
-                         s == "--screenshot")) {
+        else if (run && s == "--screenshot") {
             runtime.push_back(s);
             runtime.push_back(next());
         } else if (!s.starts_with("-") && input.empty())
