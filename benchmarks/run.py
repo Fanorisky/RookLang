@@ -40,10 +40,26 @@ def build_probe(sdk, work, want_vm):
     flags = [CXX, '-O2', '-std=c++20', '-I', sdk / 'include', ROOT / 'probe.cpp']
     execute([*flags, '-c', '-o', work / 'probe.o'])
     if want_vm:
-        libs = [sdk / 'lib/libcastle.a', sdk / 'lib/libcastle_runtime.a']
+        # The Castrel SDK exports its transitive platform dependencies. Ask
+        # CMake for the link line so this probe also works with older SDKs.
         if (sdk / 'lib/libcastrel.a').exists():
-            libs.extend([sdk / 'lib/libcastrel.a', '-lSDL2', '-lpng', '-lGL'])
-        execute([*flags, '-DBENCH_VM', *libs, '-pthread', '-o', work / 'vm'])
+            build = work / 'host'
+            build.mkdir()
+            shutil.copyfile(ROOT / 'probe.cpp', build / 'probe.cpp')
+            (build / 'CMakeLists.txt').write_text("""cmake_minimum_required(VERSION 3.20)
+project(RookBenchmark LANGUAGES CXX)
+find_package(CastleVM CONFIG REQUIRED)
+add_executable(vm probe.cpp)
+target_compile_options(vm PRIVATE -O2)
+target_compile_definitions(vm PRIVATE BENCH_VM)
+target_link_libraries(vm PRIVATE CastleVM::castle)
+""")
+            execute(['cmake', '-S', build, '-B', build / 'build', f'-DCMAKE_PREFIX_PATH={sdk}'])
+            execute(['cmake', '--build', build / 'build'])
+            shutil.copy2(build / 'build/vm', work / 'vm')
+        else:
+            libs = [sdk / 'lib/libcastle.a', sdk / 'lib/libcastle_runtime.a']
+            execute([*flags, '-DBENCH_VM', *libs, '-pthread', '-o', work / 'vm'])
 
 
 def prepare_game(name, engine, folder):
@@ -136,6 +152,7 @@ def measure(name, commands, opts):
         medians['binary_bytes'] = commands[label][int(label == 'vm')].stat().st_size
         frames = sorted(t for s in group for t in s['frames_ns'])
         if frames:
+            medians['median_frame_ns'] = statistics.median(frames)
             medians['mean_frame_ns'] = statistics.mean(frames)
             medians['p99_frame_ns'] = frames[math.ceil(len(frames) * .99) - 1]
         output['targets'][label] = dict(metrics=medians, samples=group)
