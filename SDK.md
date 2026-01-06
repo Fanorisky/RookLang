@@ -34,3 +34,7 @@ Use [Castrel Engine](https://github.com/Fanorisky/CastrelEngine) for games. Inst
 - [Release notes](CHANGELOG.md)
 
 The binary SDK requires a compatible CPU architecture, C library, and C++ runtime. If the executables fail to load, use the source archive for the same version and follow the build instructions in its README.
+
+## License and security
+
+Rook and CastleVM are licensed under the [MIT license](LICENSE). Linux binaries also compile against header-only `nlohmann/json` (MIT license). See [SECURITY.md](SECURITY.md) for vulnerability reporting guidance.

@@ -9,7 +9,13 @@ python3 benchmarks/run.py --sdk build/sdk --vm --out build/baseline.json
 
 Repeat after rebuilding and reinstalling, changing the output to `build/candidate.json`. Run `python3 benchmarks/compare.py build/baseline.json build/candidate.json`. A changed checksum or screenshot fails the comparison. A median slowdown above 5% is reported and fails with `--strict`. Recheck small changes on an idle machine. CI should test correctness without gating on noisy wall-clock measurements.
 
+For a multi-configuration CMake generator, pass the configuration installed into each SDK, for example `--sdk-config Release --games-sdk-config Release`. The runner requires this value when the matching build cache lists multiple configurations and records the active flags for that configuration.
+
 Use `--check-allocations` to check every sample of the local native kernels, including warmups. The dynamic and dynamic32 cases each permit one allocation. The other local cases permit zero. The retained-reference and game cases report counts without enforcing an allocation limit. Pass native options separately, for example `--native-flag=-O3 --native-flag=--lto`. See [measured results](RESULTS.md) for the tradeoffs on one host.
+
+Each report uses additive schema version 2 provenance. It records the Rook runner revision and local-change digests, declared CastleVM and CastrelEngine dependency pins and archive hashes, SDK tree and binary hashes, available CMake configuration flags, compiler versions, CPU and OS details, exact workload input hashes, seeds, sample counts, and per-target binary hashes. Paths to local repositories and SDK prefixes are omitted. CMake details are accepted only from the SDK's direct build directory with the expected project and dependency pin. For Castrel, the selected Rook source and its CastleVM pin are recorded only when that build source is known; otherwise the source chain is marked unavailable.
+
+For every measured Castrel target sample, the runner records backend and available driver information after the timed interval. Select a renderer explicitly when needed, for example `--renderer gl`. When both reports use schema v2, `compare.py` checks host CPU and OS, compiler versions, native and CMake flags, sample counts and seeds, workload hashes, and renderer/driver identity. Source revisions and SDK binary hashes can differ between candidates. Per-frame samples include median, mean, nearest-rank p95, and nearest-rank p99. The JSON schema is additive, so `compare.py` continues to accept older reports that lack provenance and p95 fields; legacy comparisons do not enforce metadata matching.
 
 ## Workloads
 
@@ -30,7 +36,7 @@ For game workloads, add `--engine ../CastrelEngine --games-sdk ../CastrelEngine/
 
 ## Metrics
 
-- The timer starts inside the program and stops before reporting. It excludes process startup, compiler time, bytecode loading, and screenshot encoding. The game timer starts after scene initialization. Frame samples include update, draw, presentation, and probe overhead. The report pools all measured frames for the median, mean, and nearest-rank p99.
+- The timer starts inside the program and stops before reporting. It excludes process startup, compiler time, bytecode loading, and screenshot encoding. The game timer starts after scene initialization. Frame samples include update, draw, presentation, and probe overhead. The report pools all measured frames for the median, mean, and nearest-rank p95 and p99.
 - Counts cover calls to ordinary C++ `new` and `new[]` and the C reference allocator during the timed interval. Allocated bytes are cumulative. Direct system allocation, third-party C libraries, and stack space are outside these counts.
 - `rss_kib` is the process high-water mark from Linux `/proc/self/status`. `binary_bytes` includes the probe and runtime for a native executable. For the VM it measures the bytecode file alone.
-- Each JSON report contains per-run samples, median metrics, tool versions, and validated answers. Use `--cases vector calls` for a subset. Use `--samples 1 --warmup 0` only for a smoke test.
+- Each JSON report contains per-run samples, median metrics, tool versions, source and dependency provenance, workload hashes, binary hashes, and validated answers. Use `--cases vector calls` for a subset. Use `--samples 1 --warmup 0` only for a smoke test.

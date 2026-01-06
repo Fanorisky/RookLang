@@ -126,7 +126,7 @@ The debugger pauses before the first source line and displays the `(castle)` pro
 
 Stops are line-based. Statements on one line may share a stop. A local register can keep its value after leaving a block until the function returns.
 
-`--profile` writes function counts, instruction counts, and inclusive timings to standard error. Time includes nested calls and frame waits, so adding the time column overcounts total duration. `--limit` counts Rook instructions, including native builds before C optimization. It does not limit allocations or the cost of a single host call.
+`--profile` writes function counts, instruction counts, and inclusive timings to standard error. During VM runs it also emits `Castle GC event` lines with live heap counts before and after collection, reclaimed objects, and pause time. Time includes nested calls and frame waits, so adding the function time column overcounts total duration. `--limit` counts Rook instructions, including native builds before C optimization. It does not limit allocations or the cost of a single host call.
 
 ## Editor integration
 
