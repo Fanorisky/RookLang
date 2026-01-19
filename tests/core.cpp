@@ -1,9 +1,13 @@
 #include "rook/compiler.hpp"
 #include "rook/embed.h"
 #include "rook/vm.hpp"
+#include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#include <sys/wait.h>
+#include <unistd.h>
 
 using namespace rook;
 namespace {
@@ -303,6 +307,251 @@ fn playFrames() -> Int {
     });
     check(vm.run() == 19 && tick == 4, "invalid hot reload or state loss");
 }
+struct TempDir {
+    fs::path dir;
+    TempDir() {
+        std::string pattern = (fs::temp_directory_path() / "rook-core-pkg-XXXXXX").string();
+        if (!mkdtemp(pattern.data())) throw std::runtime_error("mkdtemp failed");
+        dir = pattern;
+    }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+};
+void writeText(const fs::path& path, const std::string& content) {
+    fs::create_directories(path.parent_path());
+    std::ofstream out(path, std::ios::binary);
+    if (!(out << content)) throw std::runtime_error("failed to write " + path.string());
+}
+void scopedPackages() {
+    TempDir tmp;
+    auto base = tmp.dir;
+
+    // 1. SDK root module accessible to both app and packages
+    auto sdkDir = base / "sdk";
+    writeText(sdkDir / "std_math.rook", "namespace std_math\nfn clamp10(x: Int) -> Int {\n"
+                                        "    if x > 10 { return 10 }\n    return x\n}\n");
+
+    // 2. Diamond graph:
+    //    app -> { physics ("phys"), math ("math_root"), hello ("hello"), sfx ("sfx"), raw ("raw_alias") }
+    //    physics -> { math ("m"), collision ("col") }
+    //    collision -> { math ("math_dep"), geometry ("geo") }
+    //    Also test internal module resolution (`pkg/src/helper.rook`) and top-level name isolation!
+    auto mathDir = base / "pkgs/math";
+    writeText(mathDir / "src/internal.rook",
+              "namespace internal\nfn bias() -> Int { return 5 }\n");
+    writeText(mathDir / "src/lib.rook",
+              "namespace math\nimport internal\nimport std_math\n"
+              "struct Vec { var x: Int; var y: Int }\n"
+              "fn add(a: Int, b: Int) -> Int { return a + b + std_math.clamp10(internal.bias()) }\n");
+
+    auto geoDir = base / "pkgs/geometry";
+    // Both geometry and app can have an internal/non-namespaced helper or same-named symbols without colliding!
+    writeText(geoDir / "src/lib.rook",
+              "namespace geometry\n"
+              "fn helper() -> Int { return 3 }\n"
+              "fn area(w: Int, h: Int) -> Int { return w * h * helper() }\n");
+
+    auto colDir = base / "pkgs/collision";
+    writeText(colDir / "src/lib.rook",
+              "namespace collision\nimport geo\nimport math_dep\n"
+              "fn score(v: math_dep.Vec) -> Int { return geo.area(v.x, v.y) + math_dep.add(1, 2) }\n");
+
+    auto physDir = base / "pkgs/physics";
+    writeText(physDir / "src/step_helper.rook",
+              "fn factor() -> Int { return 2 }\n");
+    writeText(physDir / "src/lib.rook",
+              "namespace physics\nimport m\nimport col\nimport step_helper\n"
+              "fn simulate(x: Int, y: Int) -> Int {\n"
+              "    let v = m.Vec(x, y)\n"
+              "    return (col.score(v) + m.add(x, y)) * factor()\n"
+              "}\n");
+
+    // Non-namespaced library (like `rook new hello --lib`):
+    // - Imported under its declaredName (`import hello`) -> both `greeting()` and `hello.greeting()` work!
+    // - Imported under a custom alias (`import raw_alias`) -> `raw_alias.rawVal()` works, unqualified `rawVal()` is NOT leaked!
+    auto helloDir = base / "pkgs/hello";
+    writeText(helloDir / "src/lib.rook",
+              "fn greeting() -> Int { return 100 }\n"
+              "fn helper() -> Int { return 7 }\n");
+
+    auto rawDir = base / "pkgs/rawlib";
+    writeText(rawDir / "src/lib.rook",
+              "fn rawVal() -> Int { return 11 }\n");
+
+    // Namespaced library imported under a different manifest alias (`sfx` -> `namespace noise`)
+    auto noiseDir = base / "pkgs/noise";
+    writeText(noiseDir / "src/lib.rook",
+              "namespace noise\nfn sample(n: Int) -> Int { return n + 9 }\n");
+
+    auto appDir = base / "app";
+    writeText(appDir / "src/app_only.rook",
+              "fn secretAppValue() -> Int { return 999 }\n");
+    writeText(
+        appDir / "src/main.rook",
+        "import phys\n"
+        "import math_root\n"
+        "import hello\n"
+        "import raw_alias\n"
+        "import sfx\n"
+        "import sfx as custom_sfx\n"
+        "import app_only\n"
+        "fn main() -> Int {\n"
+        "    // math.add(a,b) = a + b + 5\n"
+        "    // geo.area(2,3) = 2 * 3 * 3 = 18\n"
+        "    // col.score(Vec(2,3)) = 18 + (1+2+5) = 26\n"
+        "    // phys.simulate(2,3) = (26 + (2+3+5)) * 2 = 72\n"
+        "    let p = phys.simulate(2, 3)\n"
+        "    let m = math_root.add(4, 1) // 10\n"
+        "    let h1 = greeting() // 100 (unqualified when alias == declaredName)\n"
+        "    let h2 = hello.helper() // 7 (qualified on non-namespaced package)\n"
+        "    let r = raw_alias.rawVal() // 11 (qualified alias on non-namespaced package)\n"
+        "    let n1 = sfx.sample(1) // 10 (manifest alias overrides internal `namespace noise`)\n"
+        "    let n2 = custom_sfx.sample(2) // 11 (`import X as Y` overrides manifest alias)\n"
+        "    let a = secretAppValue() - 999 // 0\n"
+        "    return p + m + h1 + h2 + r + n1 + n2 + a - 180 // 221 - 180 = 41\n"
+        "}\n");
+
+    CompileOptions opts;
+    opts.roots = {appDir / "src", appDir};
+    opts.sdkRoots = {sdkDir};
+    opts.packageGraph = {
+        {"github:dev/math", {mathDir, mathDir / "src/lib.rook", "math", {}}},
+        {"github:dev/geometry", {geoDir, geoDir / "src/lib.rook", "geometry", {}}},
+        {"github:dev/collision",
+         {colDir,
+          colDir / "src/lib.rook",
+          "collision",
+          {{"geo", "github:dev/geometry"}, {"math_dep", "github:dev/math"}}}},
+        {"github:dev/physics",
+         {physDir,
+          physDir / "src/lib.rook",
+          "physics",
+          {{"m", "github:dev/math"}, {"col", "github:dev/collision"}}}},
+        {"github:dev/hello", {helloDir, helloDir / "src/lib.rook", "hello", {}}},
+        {"github:dev/rawlib", {rawDir, rawDir / "src/lib.rook", "rawlib", {}}},
+        {"github:fanorisky/rook-noise", {noiseDir, noiseDir / "src/lib.rook", "noise", {}}},
+    };
+    opts.rootPackages = {
+        {"phys", "github:dev/physics"},
+        {"math_root", "github:dev/math"},
+        {"hello", "github:dev/hello"},
+        {"raw_alias", "github:dev/rawlib"},
+        {"sfx", "github:fanorisky/rook-noise"},
+    };
+
+    auto prog = compile(appDir / "src/main.rook", opts);
+    // Verify canonical `github:dev/math` was compiled only ONCE despite 3 distinct aliases (`math_root`, `m`, `math_dep`)!
+    int mathCount = 0;
+    auto mathCanon = fs::canonical(mathDir / "src/lib.rook").string();
+    for (auto& f : prog.files)
+        if (f == mathCanon) ++mathCount;
+    check(mathCount == 1, "shared canonical package must be compiled once");
+
+    // Verify CastleVM execution
+    check(VM(prog).run() == 41, "scoped diamond package graph VM execution");
+
+    // Verify emitC + bytecode round-trip + optional native AOT execution parity!
+    std::ostringstream savedBytes;
+    save(prog, savedBytes);
+    std::istringstream loadedBytes(savedBytes.str());
+    check(VM(load(loadedBytes)).run() == 41, "multi-package bytecode round trip");
+    auto cFile = base / "program.c";
+    {
+        std::ofstream cOut(cFile, std::ios::binary);
+        emitC(prog, cOut);
+        cOut.close();
+        check(bool(cOut), "emitC write failed");
+    }
+    {
+        std::ifstream cIn(cFile);
+        std::string cText((std::istreambuf_iterator<char>(cIn)), {});
+        check(cText.find("cv_start") != std::string::npos, "emitC output missing entry");
+    }
+#ifdef ROOK_TEST_VM_INCLUDE
+    {
+        auto nativeBin = base / "program_native";
+        std::string cmd = std::string(ROOK_TEST_CC) + " -std=c11 -O2 -fexceptions -ffp-contract=off -I" +
+                          ROOK_TEST_VM_INCLUDE + " " + cFile.string() + " -c -o " +
+                          (base / "program.o").string() + " && " + ROOK_TEST_CXX + " " +
+                          (base / "program.o").string() + " " + ROOK_TEST_RUNTIME +
+                          " -pthread -o " + nativeBin.string();
+        check(std::system(cmd.c_str()) == 0, "native C compilation of emitC multi-package output failed");
+        int rc = std::system(nativeBin.string().c_str());
+        check(WIFEXITED(rc) && WEXITSTATUS(rc) == 41, "native AOT execution parity failed");
+    }
+#endif
+
+    // Verify aliased non-namespaced package (`raw_alias` != `rawlib`) does NOT leak unqualified `rawVal()`
+    writeText(appDir / "src/leak_check.rook",
+              "import raw_alias\nfn main() -> Int { return rawVal() }\n");
+    reject([&] { compile(appDir / "src/leak_check.rook", opts); }, "unknown function 'rawVal'");
+
+    // 3. Strict Dependency Encapsulation:
+    // (a) Root app cannot import transitive dependency `geometry` not in `rootPackages`
+    writeText(appDir / "src/undeclared_root.rook",
+              "import geometry\nfn main() -> Int { return geometry.area(1, 1) }\n");
+    reject([&] { compile(appDir / "src/undeclared_root.rook", opts); },
+           "module 'geometry' not found");
+
+    // (b) Package cannot import consuming application's `src/app_only.rook`!
+    auto sneakyAppSteal = base / "pkgs/sneaky_app";
+    writeText(sneakyAppSteal / "src/lib.rook",
+              "namespace sneaky\nimport app_only\nfn steal() -> Int { return secretAppValue() }\n");
+    auto badOpts1 = opts;
+    badOpts1.packageGraph["github:bad/sneaky"] = {
+        sneakyAppSteal, sneakyAppSteal / "src/lib.rook", "sneaky", {}};
+    badOpts1.rootPackages["sneaky"] = "github:bad/sneaky";
+    writeText(appDir / "src/use_sneaky.rook",
+              "import sneaky\nfn main() -> Int { return sneaky.steal() }\n");
+    reject([&] { compile(appDir / "src/use_sneaky.rook", badOpts1); },
+           "module 'app_only' not found");
+
+    // (c) Package cannot import an undeclared sibling package (`hello` or `geometry`) even if root imports it!
+    auto sneakySibling = base / "pkgs/sneaky_sib";
+    writeText(sneakySibling / "src/lib.rook",
+              "namespace sneaky_sib\nimport hello\nfn steal() -> Int { return greeting() }\n");
+    auto badOpts2 = opts;
+    badOpts2.packageGraph["github:bad/sib"] = {
+        sneakySibling, sneakySibling / "src/lib.rook", "sneaky_sib", {}};
+    badOpts2.rootPackages["sneaky_sib"] = "github:bad/sib";
+    writeText(appDir / "src/use_sib.rook",
+              "import sneaky_sib\nfn main() -> Int { return sneaky_sib.steal() }\n");
+    reject([&] { compile(appDir / "src/use_sib.rook", badOpts2); }, "module 'hello' not found");
+
+    // (d) Path & symlink containment inside `pkg.root`:
+    // Create a file outside `pkg.root` and a symlink inside `pkg.root/src/escaped.rook` pointing outside
+    writeText(base / "outside_secret.rook", "fn leaked() -> Int { return 777 }\n");
+    auto symlinkPkg = base / "pkgs/symlink_pkg";
+    writeText(symlinkPkg / "src/lib.rook",
+              "namespace sym\nimport escaped\nfn go() -> Int { return leaked() }\n");
+    fs::create_symlink(base / "outside_secret.rook", symlinkPkg / "src/escaped.rook");
+    auto badOpts3 = opts;
+    badOpts3.packageGraph["github:bad/sym"] = {
+        symlinkPkg, symlinkPkg / "src/lib.rook", "sym", {}};
+    badOpts3.rootPackages["sym"] = "github:bad/sym";
+    writeText(appDir / "src/use_sym.rook",
+              "import sym\nfn main() -> Int { return sym.go() }\n");
+    reject([&] { compile(appDir / "src/use_sym.rook", badOpts3); }, "escapes package root");
+
+    // Also verify standalone package admission (`compile(pkg.entry, opts)` with `requireMain = false`)
+    // enforces the package's own `ownerPkgId` encapsulation and containment!
+    CompileOptions admitOpts = badOpts2;
+    admitOpts.requireMain = false;
+    reject([&] { compile(sneakySibling / "src/lib.rook", admitOpts); }, "module 'hello' not found");
+    CompileOptions admitSymOpts = badOpts3;
+    admitSymOpts.requireMain = false;
+    reject([&] { compile(symlinkPkg / "src/lib.rook", admitSymOpts); }, "escapes package root");
+
+    // 4. Platform SDK compatibility diagnostic (`import game` and `import game.ui`)
+    writeText(appDir / "src/need_game.rook", "import game\nfn main() {}\n");
+    reject([&] { compile(appDir / "src/need_game.rook", opts); },
+           "module 'game' not found (requires a platform SDK such as Castrel Engine)");
+    writeText(appDir / "src/need_game_sub.rook", "import game.ui as ui\nfn main() {}\n");
+    reject([&] { compile(appDir / "src/need_game_sub.rook", opts); },
+           "module 'game/ui' not found (requires a platform SDK such as Castrel Engine)");
+}
 } // namespace
 int main() {
     try {
@@ -314,6 +563,7 @@ int main() {
         coroutines();
         suspendedReload();
         reload();
+        scopedPackages();
         std::cout << "Core tests passed\n";
         return 0;
     } catch (const std::exception& e) {

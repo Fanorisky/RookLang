@@ -2,6 +2,7 @@
 #include "rook/vm.hpp"
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <set>
 
 namespace rook::cli {
@@ -9,21 +10,28 @@ namespace {
 void usage() {
     std::cout << R"(Rook )" << ROOK_VERSION << R"( / CastleVM
   rook new DIR [--game | --lib]        Create a CLI app, game (Castrel SDK) or library
-  rook add DIR | remove NAME | list    Manage local packages
-  rook check [FILE | DIR]              Type-check source
-  rook test [FILE | DIR] [--filter TEXT] [--limit N] [--frames N]
+  rook add SPEC [--as ALIAS] [--offline]   Add a GitHub or local library dependency
+  rook remove ALIAS                    Remove a dependency from rook.json
+  rook list                            List direct dependencies
+  rook install [--frozen] [--offline]  Fetch and verify locked dependencies
+  rook update [ALIAS] [--offline]      Update dependencies within constraints
+  rook tree [--offline]                Display resolved transitive dependency graph
+  rook package verify [DIR] [--offline]    Verify a publishable Rook library
+  rook check [FILE | DIR] [--frozen] [--offline]   Type-check source
+  rook test [FILE | DIR] [--filter TEXT] [--limit N] [--frames N] [--frozen] [--offline]
   rook run [FILE | DIR] [options]      Compile and run (also accepts .rbc)
   rook debug [FILE | DIR] [options]    Open the line debugger
-  rook build [FILE | DIR] [-o FILE] [--native]   Compile bytecode or a native executable
-  rook bundle [FILE | DIR] -o DIR       Native executable with assets
-  rook emit-c [FILE | DIR] [-o FILE]   Generate C11 source for the Castle runtime
-  rook disasm [FILE | DIR]             List bytecode instructions
+  rook build [FILE | DIR] [-o FILE] [--native] [--frozen] [--offline]
+  rook bundle [FILE | DIR] -o DIR [--frozen] [--offline]
+  rook emit-c [FILE | DIR] [-o FILE] [--frozen] [--offline]
+  rook disasm [FILE | DIR] [--frozen] [--offline]
   rook api                             List built-in functions
   rook lsp                             Language server on stdin/stdout
 
 Native build and bundle options: --link OBJ -O2 (default) -O3 --lto --cpu-native
 Run options: --watch --profile --limit N --headless --frames N --assets DIR
              --input REPLAY --screenshot FILE.png --renderer NAME --render-stats
+             --frozen --offline
 Without a file, Rook looks for rook.json or main.rook in the current directory.
 )";
 }
@@ -93,12 +101,96 @@ int execute(int argc, char** argv) {
         init(args[1], args.size() == 3 ? args[2] : "");
         return 0;
     }
-    if (cmd == "add" || cmd == "remove" || cmd == "list") {
-        if (args.size() != (cmd == "list" ? 1u : 2u))
-            throw std::runtime_error("usage: rook add DIR | remove NAME | list");
-        packages(cmd, args.size() > 1 ? args[1] : "");
+    if (cmd == "add") {
+        std::string spec;
+        std::optional<std::string> alias;
+        bool offline = false;
+        for (size_t i = 1; i < args.size(); ++i) {
+            const auto& s = args[i];
+            if (s == "--offline") {
+                offline = true;
+            } else if (s == "--as") {
+                if (++i >= args.size()) throw std::runtime_error("missing value for --as");
+                alias = args[i];
+            } else if (!s.starts_with("-") && spec.empty()) {
+                spec = s;
+            } else {
+                throw std::runtime_error("usage: rook add SPEC [--as ALIAS] [--offline]");
+            }
+        }
+        if (spec.empty()) throw std::runtime_error("usage: rook add SPEC [--as ALIAS] [--offline]");
+        pkgAdd(spec, alias, offline);
         return 0;
     }
+    if (cmd == "remove") {
+        if (args.size() != 2 || args[1].starts_with("-"))
+            throw std::runtime_error("usage: rook remove ALIAS");
+        pkgRemove(args[1]);
+        return 0;
+    }
+    if (cmd == "list") {
+        if (args.size() != 1) throw std::runtime_error("usage: rook list");
+        pkgList();
+        return 0;
+    }
+    if (cmd == "install") {
+        bool frozen = false, offline = false;
+        for (size_t i = 1; i < args.size(); ++i) {
+            if (args[i] == "--frozen")
+                frozen = true;
+            else if (args[i] == "--offline")
+                offline = true;
+            else
+                throw std::runtime_error("usage: rook install [--frozen] [--offline]");
+        }
+        pkgInstall(frozen, offline);
+        return 0;
+    }
+    if (cmd == "update") {
+        std::optional<std::string> targetAlias;
+        bool offline = false;
+        for (size_t i = 1; i < args.size(); ++i) {
+            if (args[i] == "--offline") {
+                offline = true;
+            } else if (!args[i].starts_with("-") && !targetAlias.has_value()) {
+                targetAlias = args[i];
+            } else {
+                throw std::runtime_error("usage: rook update [ALIAS] [--offline]");
+            }
+        }
+        pkgUpdate(targetAlias, offline);
+        return 0;
+    }
+    if (cmd == "tree") {
+        bool offline = false;
+        for (size_t i = 1; i < args.size(); ++i) {
+            if (args[i] == "--offline")
+                offline = true;
+            else
+                throw std::runtime_error("usage: rook tree [--offline]");
+        }
+        pkgTree(offline);
+        return 0;
+    }
+    if (cmd == "package") {
+        if (args.size() < 2 || args[1] != "verify")
+            throw std::runtime_error("usage: rook package verify [DIR] [--offline]");
+        fs::path dir;
+        bool offline = false;
+        for (size_t i = 2; i < args.size(); ++i) {
+            if (args[i] == "--offline") {
+                offline = true;
+            } else if (!args[i].starts_with("-") && dir.empty()) {
+                dir = args[i];
+            } else {
+                throw std::runtime_error("usage: rook package verify [DIR] [--offline]");
+            }
+        }
+        if (dir.empty()) dir = ".";
+        pkgVerify(dir, offline);
+        return 0;
+    }
+
     bool run = cmd == "run" || cmd == "debug", bundle = cmd == "bundle", build = cmd == "build";
     bool testing = cmd == "test";
     std::string filter;
@@ -107,6 +199,7 @@ int execute(int argc, char** argv) {
         throw std::runtime_error("unknown command '" + cmd + "', see rook --help");
     fs::path input, output;
     NativeOptions nativeOptions;
+    ProjectOptions projOpts;
     std::string nativeFlag;
     bool native = bundle, watch = false;
     std::vector<std::string> runtime;
@@ -116,7 +209,11 @@ int execute(int argc, char** argv) {
             if (++i >= args.size()) throw std::runtime_error("missing value for " + s);
             return args[i];
         };
-        if (testing && s == "--filter")
+        if (s == "--offline")
+            projOpts.offline = true;
+        else if (s == "--frozen")
+            projOpts.frozen = true;
+        else if (testing && s == "--filter")
             filter = next();
         else if ((testing || run) && (s == "--limit" || s == "--frames" || s == "--input" ||
                                       s == "--assets" || s == "--renderer")) {
@@ -152,7 +249,7 @@ int execute(int argc, char** argv) {
     }
     if (!nativeFlag.empty() && !native) throw std::runtime_error(nativeFlag + " requires --native");
     if (input.empty()) input = ".";
-    Project proj = project(input);
+    Project proj = project(input, projOpts);
     if (testing) return runTests(std::move(proj), filter, runtime);
     proj.opts.requireMain = cmd != "check";
     Program p;

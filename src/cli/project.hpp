@@ -1,10 +1,21 @@
 #pragma once
 #include "rook/compiler.hpp"
+#include <optional>
+#include <vector>
+
 namespace rook::cli {
 struct Paths {
     fs::path include, runtime, lib, platform, extraModules, gameTemplate;
 };
 Paths paths();
+std::vector<fs::path> sdkRoots();
+
+struct ProjectOptions {
+    bool offline = false;
+    bool frozen = false;
+    bool cacheOnlyNoFetch = false;
+};
+
 struct Project {
     fs::path root, entry;
     std::string name;
@@ -12,8 +23,19 @@ struct Project {
     fs::path assets() const { return root / "assets"; }
 };
 Project project(fs::path input);
+Project project(fs::path input, const ProjectOptions& pkgOpts);
+
 void init(const fs::path& dir, const std::string& kind);
 void packages(const std::string& cmd, const std::string& arg);
+
+void pkgAdd(const std::string& spec, const std::optional<std::string>& alias, bool offline);
+void pkgRemove(const std::string& aliasOrName);
+void pkgList();
+void pkgInstall(bool frozen, bool offline);
+void pkgUpdate(const std::optional<std::string>& alias, bool offline);
+void pkgTree(bool offline);
+void pkgVerify(const fs::path& dir, bool offline);
+
 int lsp();
 struct NativeOptions {
     std::vector<fs::path> objects;

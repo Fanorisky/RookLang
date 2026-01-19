@@ -37,8 +37,22 @@ target_include_directories(rook_compiler PUBLIC
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(rook_compiler PUBLIC CastleVM::castle)
 
+add_library(rook_pkg STATIC
+    src/pkg/Semver.cpp
+    src/pkg/Locator.cpp
+    src/pkg/Hash.cpp
+    src/pkg/Cache.cpp
+    src/pkg/Manifest.cpp
+    src/pkg/Lockfile.cpp
+    src/pkg/Manager.cpp)
+target_include_directories(rook_pkg PUBLIC
+    "${PROJECT_SOURCE_DIR}/src"
+    "${PROJECT_SOURCE_DIR}/src/pkg")
+target_link_libraries(rook_pkg PUBLIC rook_compiler nlohmann_json::nlohmann_json)
+target_compile_definitions(rook_pkg PUBLIC ROOK_VERSION="${PROJECT_VERSION}")
+
 add_executable(rook src/cli/native.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp)
-target_link_libraries(rook PRIVATE rook_compiler nlohmann_json::nlohmann_json)
+target_link_libraries(rook PRIVATE rook_compiler rook_pkg nlohmann_json::nlohmann_json)
 set_target_properties(rook castlevm PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 if(CASTLEVM_PLATFORM_TARGET)
     set(platform_library "$<TARGET_FILE:${CASTLEVM_PLATFORM_TARGET}>")

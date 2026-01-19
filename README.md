@@ -51,7 +51,7 @@ rook build hello --native
 hello/out/hello
 ```
 
-A new project contains a manifest, an entry file, and a test. Use `rook check hello` for diagnostics or `rook debug hello` to step through the program. See the [toolchain guide](docs/toolchain.md) for local packages, profiling, and editor integration.
+A new project contains a manifest, an entry file, and a test. Add GitHub or local libraries with `rook add Owner/Repo` or `rook add ../util`, pin exact commits and tree hashes in `rook.lock`, and reproduce builds offline or in CI with `rook install --frozen`. Use `rook check hello` for diagnostics or `rook debug hello` to step through the program. See the [toolchain guide](docs/toolchain.md) for package management, publishing, profiling, and editor integration.
 
 ## Choose an SDK
 

@@ -1,59 +1,41 @@
 #include "project.hpp"
+#include "pkg/Diagnostics.hpp"
+#include "pkg/Locator.hpp"
+#include "pkg/Manager.hpp"
+#include "pkg/Manifest.hpp"
 #include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
-#include <set>
 
 namespace rook::cli {
-using Json = nlohmann::json;
+using Json = nlohmann::ordered_json;
 namespace {
-Json read(const fs::path& root) {
-    auto file = root / "rook.json";
-    std::ifstream in(file);
-    if (!in) throw std::runtime_error("cannot read " + file.string());
-    Json data;
-    try {
-        data = Json::parse(in);
-        if (!data.at("name").is_string() || !data.at("entry").is_string() ||
-            (data.contains("dependencies") && !data.at("dependencies").is_object()))
-            throw std::runtime_error("expected name, entry and optional dependencies");
-        auto name = data.at("name").get<std::string>();
-        if (name.empty() || std::isdigit((unsigned char)name[0]) ||
-            !std::ranges::all_of(name, [](unsigned char c) { return std::isalnum(c) || c == '_'; }))
-            throw std::runtime_error("name must be an identifier");
-    } catch (const std::exception& e) {
-        throw std::runtime_error(file.string() + ": " + e.what());
-    }
-    return data;
-}
 void write(const fs::path& path, const std::string& text) {
     std::ofstream out(path);
     if (!(out << text).flush()) throw std::runtime_error("cannot write " + path.string());
 }
-void dependencies(const fs::path& root, const Json& data, CompileOptions& opts,
-                  std::set<std::string> visiting = {}) {
-    if (!data.contains("dependencies")) return;
-    if (visiting.size() >= 64) throw std::runtime_error("dependency graph too deep");
-    visiting.insert(data.at("name").get<std::string>());
-    for (auto& [name, dir] : data.at("dependencies").items()) {
-        if (visiting.contains(name)) throw std::runtime_error("cyclic local dependency: " + name);
-        auto path = fs::weakly_canonical(root / dir.get<std::string>());
-        auto dep = read(path);
-        auto entry = fs::weakly_canonical(path / dep.at("entry").get<std::string>());
-        if (dep.at("name") != name || !fs::is_regular_file(entry))
-            throw std::runtime_error("invalid local package " + name + " at " + path.string());
-        auto [it, added] = opts.packages.emplace(name, entry);
-        if (!added) {
-            if (it->second != entry)
-                throw std::runtime_error("conflicting local packages named " + name);
-            continue;
-        }
-        dependencies(path, dep, opts, visiting);
+
+pkg::ManagerOptions makeManagerOptions(bool offline, bool frozen, bool cacheOnlyNoFetch = false) {
+    pkg::ManagerOptions opts;
+    opts.offline = offline;
+    opts.frozen = frozen;
+    opts.cacheOnlyNoFetch = cacheOnlyNoFetch;
+    opts.sdkRoots = sdkRoots();
+    return opts;
+}
+
+fs::path findProjectRootForCommand() {
+    auto cwd = fs::current_path();
+    for (auto path = cwd;; path = path.parent_path()) {
+        if (fs::is_regular_file(path / "rook.json")) return path;
+        if (path == path.root_path()) break;
     }
+    return cwd;
 }
 } // namespace
+
 Paths paths() {
     auto installed = [](const fs::path& prefix) {
         auto lib = prefix / ROOK_LIBDIR;
@@ -74,7 +56,26 @@ Paths paths() {
     return {ROOK_VM_INCLUDE, ROOK_RUNTIME,       fs::path(ROOK_SOURCE_DIR) / "lib",
             ROOK_PLATFORM,   ROOK_EXTRA_MODULES, ROOK_GAME_TEMPLATE};
 }
+
+std::vector<fs::path> sdkRoots() {
+    auto sdk = paths();
+    std::vector<fs::path> roots;
+    if (!sdk.lib.empty()) roots.push_back(sdk.lib);
+    if (!sdk.extraModules.empty()) roots.push_back(sdk.extraModules);
+    return roots;
+}
+
 Project project(fs::path input) {
+    // Detect if called without flags (default CLI or LSP).
+    // Note: normal CLI commands call project(input, pkgOpts) directly;
+    // lsp.cpp calls project(file) with 1 arg, so cacheOnlyNoFetch = true prevents LSP
+    // from ever blocking on remote Git network calls!
+    ProjectOptions opts;
+    opts.cacheOnlyNoFetch = true;
+    return project(std::move(input), opts);
+}
+
+Project project(fs::path input, const ProjectOptions& pkgOpts) {
     input = fs::absolute(input).lexically_normal();
     bool dir = fs::is_directory(input);
     auto root = dir ? input : input.parent_path();
@@ -88,31 +89,47 @@ Project project(fs::path input) {
             if (path == path.root_path()) break;
         }
     }
+
+    auto sdk = sdkRoots();
     Project proj{root, input, input.stem().string(), {}};
     if (fs::is_regular_file(root / "rook.json")) {
-        auto data = read(root);
+        pkg::PackageManager mgr(
+            makeManagerOptions(pkgOpts.offline, pkgOpts.frozen, pkgOpts.cacheOnlyNoFetch));
+        auto graph = mgr.resolveProject(root, false);
         if (dir || input.filename() == "rook.json") {
-            proj.name = data.at("name");
-            proj.entry = root / data.at("entry").get<std::string>();
+            proj.name = graph.rootManifest.name;
+            proj.entry = graph.rootManifest.validateEntryOnDisk(root);
         }
-        dependencies(root, data, proj.opts);
-    } else if (dir) {
-        proj.entry = root / "main.rook";
-        proj.name = "main";
+        graph.populateCompileOptions(proj.opts, sdk);
+    } else {
+        if (dir) {
+            proj.entry = root / "main.rook";
+            proj.name = "main";
+        }
+        proj.opts.sdkRoots = sdk;
     }
-    auto sdk = paths();
-    proj.opts.roots = {root / "src", root, sdk.lib};
-    if (!sdk.extraModules.empty()) proj.opts.roots.push_back(sdk.extraModules);
+
+    proj.opts.roots = {root / "src", root};
+    proj.opts.roots.insert(proj.opts.roots.end(), sdk.begin(), sdk.end());
     return proj;
 }
+
 void init(const fs::path& dir, const std::string& kind) {
     if (fs::exists(dir) && !fs::is_empty(dir))
         throw std::runtime_error("project directory must be empty");
-    auto name = fs::weakly_canonical(fs::absolute(dir)).filename().string();
-    if (name.empty()) name = "game";
-    for (auto& c : name)
-        if (!std::isalnum((unsigned char)c)) c = '_';
-    if (std::isdigit((unsigned char)name[0])) name = "_" + name;
+    auto rawBase = fs::weakly_canonical(fs::absolute(dir)).filename().string();
+    const bool library = (kind == "--lib");
+    std::string name;
+    if (library) {
+        name = rawBase.empty() ? "lib" : pkg::deriveLibraryName(rawBase);
+    } else {
+        name = rawBase.empty() ? "game" : rawBase;
+        for (auto& c : name)
+            if (!std::isalnum(static_cast<unsigned char>(c))) c = '_';
+        if (std::isdigit(static_cast<unsigned char>(name[0]))) name = "_" + name;
+        if (pkg::isReservedRookKeyword(name)) name += "_app";
+    }
+
     std::string gameTemplate;
     if (kind == "--game") {
         std::ifstream input(paths().gameTemplate);
@@ -120,8 +137,17 @@ void init(const fs::path& dir, const std::string& kind) {
             throw std::runtime_error(
                 "game template unavailable. Use the Rook CLI from the Castrel Engine SDK");
     }
-    std::string entry = kind == "--lib" ? "src/lib.rook" : "src/main.rook";
-    Json data = {{"name", name}, {"entry", entry}, {"dependencies", Json::object()}};
+
+    std::string entry = library ? "src/lib.rook" : "src/main.rook";
+    Json data = Json::object();
+    data["name"] = name;
+    if (library) {
+        data["version"] = "1.0.0";
+        data["type"] = "library";
+    }
+    data["entry"] = entry;
+    data["dependencies"] = Json::object();
+
     fs::create_directories(dir / "src");
     write(dir / ".gitignore", "/out/\n");
     write(dir / "rook.json", data.dump(2) + "\n");
@@ -129,7 +155,6 @@ void init(const fs::path& dir, const std::string& kind) {
         fs::create_directories(dir / "assets");
         write(dir / entry, gameTemplate);
     } else {
-        bool library = kind == "--lib";
         auto message = library ? "Hello from " + name + "!" : "Hello, Rook!";
         std::string code = library ? "" : "private ";
         code += "fn greeting() -> String { return \"" + message + "\" }\n";
@@ -140,31 +165,73 @@ void init(const fs::path& dir, const std::string& kind) {
     }
     std::cout << "Created " << name << " in " << dir.string() << "\n";
 }
-void packages(const std::string& cmd, const std::string& arg) {
-    auto root = fs::current_path();
-    auto data = read(root);
-    if (!data.contains("dependencies")) data["dependencies"] = Json::object();
-    auto& deps = data["dependencies"];
-    if (cmd == "list") {
-        for (auto& [name, path] : deps.items())
-            std::cout << name << " " << path.get<std::string>() << "\n";
-        return;
+
+void pkgAdd(const std::string& spec, const std::optional<std::string>& alias, bool offline) {
+    auto root = findProjectRootForCommand();
+    pkg::PackageManager mgr(makeManagerOptions(offline, false));
+    try {
+        mgr.addDependency(root, spec, alias);
+    } catch (const pkg::PkgError& e) {
+        throw std::runtime_error(e.format() + "\n\nInstallation aborted.");
     }
-    if (cmd == "add") {
-        auto path = fs::canonical(arg);
-        auto pkg = read(path);
-        std::string name = pkg.at("name");
-        if (path == root || name == data.at("name").get<std::string>())
-            throw std::runtime_error("cannot depend on self");
-        if (deps.contains(name)) throw std::runtime_error("package already exists: " + name);
-        deps[name] = fs::relative(path, root).generic_string();
-    } else if (!deps.erase(arg))
-        throw std::runtime_error("unknown dependency: " + arg);
-    CompileOptions opts;
-    dependencies(root, data, opts);
-    auto tmp = root / "rook.json.tmp";
-    if (fs::exists(tmp)) throw std::runtime_error("file exists: " + tmp.string());
-    write(tmp, data.dump(2) + "\n");
-    fs::rename(tmp, root / "rook.json");
+}
+
+void pkgRemove(const std::string& aliasOrName) {
+    auto root = findProjectRootForCommand();
+    pkg::PackageManager mgr(makeManagerOptions(false, false));
+    mgr.removeDependency(root, aliasOrName);
+}
+
+void pkgList() {
+    auto root = findProjectRootForCommand();
+    pkg::PackageManager mgr(makeManagerOptions(true, false));
+    mgr.listDependencies(root, std::cout);
+}
+
+void pkgInstall(bool frozen, bool offline) {
+    auto root = findProjectRootForCommand();
+    pkg::PackageManager mgr(makeManagerOptions(offline, frozen));
+    try {
+        auto graph = mgr.install(root);
+        std::cout << "Installed " << graph.nodes.size() << " package(s) for "
+                  << graph.rootManifest.name << "\n";
+    } catch (const pkg::PkgError& e) {
+        throw std::runtime_error(e.format() + "\n\nInstallation aborted.");
+    }
+}
+
+void pkgUpdate(const std::optional<std::string>& alias, bool offline) {
+    auto root = findProjectRootForCommand();
+    pkg::PackageManager mgr(makeManagerOptions(offline, false));
+    try {
+        auto graph = mgr.update(root, alias);
+        std::cout << "Updated " << graph.nodes.size() << " package(s) for "
+                  << graph.rootManifest.name << "\n";
+    } catch (const pkg::PkgError& e) {
+        throw std::runtime_error(e.format() + "\n\nUpdate aborted.");
+    }
+}
+
+void pkgTree(bool offline) {
+    auto root = findProjectRootForCommand();
+    pkg::PackageManager mgr(makeManagerOptions(offline, false));
+    mgr.printTree(root, std::cout);
+}
+
+void pkgVerify(const fs::path& dir, bool offline) {
+    pkg::PackageManager mgr(makeManagerOptions(offline, false));
+    mgr.verifyPackage(dir, std::cout);
+}
+
+void packages(const std::string& cmd, const std::string& arg) {
+    if (cmd == "list") {
+        pkgList();
+    } else if (cmd == "add") {
+        pkgAdd(arg, std::nullopt, false);
+    } else if (cmd == "remove") {
+        pkgRemove(arg);
+    } else {
+        throw std::runtime_error("unknown package command: " + cmd);
+    }
 }
 } // namespace rook::cli

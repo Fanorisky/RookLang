@@ -2,6 +2,13 @@ find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 add_executable(rook_tests core.cpp)
 target_link_libraries(rook_tests PRIVATE rook_compiler)
 add_test(NAME core COMMAND rook_tests)
+add_executable(rook_pkg_unit pkg_unit.cpp)
+target_link_libraries(rook_pkg_unit PRIVATE rook_pkg rook_compiler)
+add_test(NAME pkg_unit COMMAND rook_pkg_unit)
+set_tests_properties(pkg_unit PROPERTIES TIMEOUT 120)
+add_test(NAME pkg_e2e COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pkg_e2e.py
+    $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
+set_tests_properties(pkg_e2e PROPERTIES TIMEOUT 240)
 add_test(NAME arithmetic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/differential.py
     $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
 set_tests_properties(arithmetic_parity PROPERTIES TIMEOUT 180)
