@@ -31,12 +31,13 @@ void usage() {
 Native build and bundle options: --link OBJ -O2 (default) -O3 --lto --cpu-native
 Run options: --watch --profile --limit N --headless --frames N --assets DIR
              --input REPLAY --screenshot FILE.png --renderer NAME --render-stats
-             --frozen --offline
+             --frozen --offline [-- ARG...]
 Without a file, Rook looks for rook.json or main.rook in the current directory.
 )";
 }
 void api() {
     for (auto& b : builtins()) {
+        if (b.internal()) continue;
         std::cout << "fn " << b.name << "(";
         for (size_t i = 0; i < b.params.size(); ++i)
             std::cout << (i ? ", " : "") << b.params[i];
@@ -209,6 +210,10 @@ int execute(int argc, char** argv) {
             if (++i >= args.size()) throw std::runtime_error("missing value for " + s);
             return args[i];
         };
+        if ((run || testing) && s == "--") {
+            runtime.insert(runtime.end(), args.begin() + i, args.end());
+            break;
+        }
         if (s == "--offline")
             projOpts.offline = true;
         else if (s == "--frozen")

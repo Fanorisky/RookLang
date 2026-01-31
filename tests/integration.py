@@ -279,7 +279,7 @@ fn main() { let x = t.Rank(4); print(x.amount) }
     assert {"namespace", "coroutine", "comptime", "match", "trait", "yield", "Action.Hit", "Base", "t.Rank"} <= items.keys()
     assert items["transform"] == "fn transform<T>(x: T, f: fn(T) -> T) -> T", items["transform"]
     assert items["hits"] == "coroutine fn hits() -> Int"
-    assert not any("$" in name or "Secret" in name for name in items)
+    assert not any("$" in name or name.startswith("__rook_") or "Secret" in name for name in items)
     outline = {s["name"] for s in results[8]["result"]}
     assert {"Wait", "Hit", "Action", "twice", "Rated", "transform"} <= outline
     assert "Rank" not in outline

@@ -30,6 +30,8 @@ Commands accept a source file, project directory, or manifest. Omitting the path
 
 The run, build, disassembly, and bundle commands also accept bytecode. When bundling a file under `out/`, the CLI checks `out/assets` before the project's `assets` directory. Elsewhere, place the asset directory next to the bytecode. Choose a different executable name if the project contains a directory named `assets`.
 
+Pass application arguments after `--`, for example `rook run hello -- input.txt --verbose`. This also works with `rook debug`, `rook test`, `castlevm hello/out/hello.rbc`, and the native executable. The program reads the arguments with [`env.args()`](application.md#environment-and-time). Put toolchain and runtime flags before the separator.
+
 ## Optimizing native builds
 
 Use the default native build for a portable release within the target platform. Test additional compiler options on representative scenes before shipping a tuned build.

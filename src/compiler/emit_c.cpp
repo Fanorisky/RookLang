@@ -347,9 +347,11 @@ static inline CvValue rook_float32(uint32_t bits) {
     out << "}\nint main(int argc, char** argv) {\n    static const CvModule m = {files, functions, "
            "classes};\n"
         << "    const CvCode *entry = optimized;\n"
-        << "    for (int i = 1; i < argc; ++i)\n"
-        << "        if (!strcmp(argv[i], \"--limit\") || !strcmp(argv[i], \"--profile\")) entry = "
-           "code;\n"
+        << "    for (int i = 1; i < argc; ++i) {\n"
+        << "        if (!strcmp(argv[i], \"--\")) break;\n"
+        << "        if (!strcmp(argv[i], \"--limit\") || !strcmp(argv[i], \"--profile\")) "
+           "entry = code;\n"
+        << "    }\n"
         << "    return cv_start(argc, argv, &m, entry[" << p.entry << "], setup);\n}\n";
     if (!out) throw std::runtime_error("writing C source failed");
 }

@@ -1,0 +1,62 @@
+import json
+
+fn decode(text: String) -> json.Value {
+    match json.parse(text) {
+        Ok(value) => { return value }
+        Err(message) => assert(false, message)
+    }
+    return json.Value.Null
+}
+
+fn encode(value: json.Value) -> String {
+    match json.stringify(value) {
+        Ok(text) => { return text }
+        Err(message) => assert(false, message)
+    }
+    return ""
+}
+
+fn main() {
+    let input = " {\"z\":false,\"a\":9.001e999,\"z\":[null,true,\"\\uD83D\\uDE80\\u0000\\n\"]} "
+    let expected = "{\"z\":[null,true,\"🚀\\u0000\\u000a\"],\"a\":9.001e999}"
+    let decoded = decode(input)
+    assert(encode(decoded) == expected, "object order, duplicate keys, Unicode and number spelling")
+    assert(encode(decode(expected)) == expected, "JSON round trip")
+    assert(encode(decode("\"\\b\\f\\r\\t\\\"\\\\\\/\"")) ==
+           "\"\\u0008\\u000c\\u000d\\u0009\\\"\\\\/\"", "string escapes")
+
+    let big = decode("9223372036854775807")
+    assert(match json.asInt(big) { Ok(n) => n == 9223372036854775807, Err(_) => false }, "max Int")
+    let small = decode("-9223372036854775808")
+    assert(match json.asInt(small) { Ok(n) => n == -9223372036854775808, Err(_) => false }, "min Int")
+    assert(encode(json.fromInt(-17)) == "-17", "format Int")
+    let floating = decode("-1.25e2")
+    assert(match json.asFloat(floating) { Ok(n) => n == -125.0, Err(_) => false }, "Float exponent")
+    assert(match json.fromFloat(1.25) { Ok(v) => encode(v) == "1.25", Err(_) => false }, "format Float")
+    assert(match json.fromFloat(pow(2.0, 1024.0)) { Ok(_) => false, Err(_) => true }, "infinity")
+    assert(match json.asFloat(decode("1e999")) { Ok(_) => false, Err(_) => true }, "Float overflow")
+    assert(match json.asInt(decode("9223372036854775808")) { Ok(_) => false, Err(_) => true }, "Int overflow")
+    assert(match json.asInt(floating) { Ok(_) => false, Err(_) => true }, "integer spelling only")
+
+    let malformed = ["", "true null", "nullx", "[1,]", "[1 2]", "{\"a\" 1}", "{\"a\":1,}",
+                     "{1:2}", "01", "+1", "1.", "1e+", "-", "\"\\uD800\"", "\"\\uDC00\"",
+                     "\"\\uD800\\u0000\"", "\"\\u00x0\"", "\"\\q\"", "\"\n\"", "\"unterminated"]
+    for input in malformed {
+        assert(match json.parse(input) { Ok(_) => false, Err(_) => true }, "malformed JSON: ${input}")
+    }
+    let invalid = substring("λ", 1, 1)
+    assert(match json.parse("\"" + invalid + "\"") { Ok(_) => false, Err(_) => true }, "invalid UTF-8")
+    assert(match json.stringify(json.Value.Text(invalid)) { Ok(_) => false, Err(_) => true }, "invalid text")
+    assert(match json.stringify(json.Value.Number("01")) { Ok(_) => false, Err(_) => true }, "invalid number")
+
+    var deep = "null"
+    for i in 0..128 { deep = "[" + deep + "]" }
+    assert(encode(decode(deep)) == deep, "128 levels are supported")
+    assert(match json.parse("[" + deep + "]") { Ok(_) => false, Err(_) => true }, "parser nesting limit")
+
+    let items: [json.Value] = []
+    let cycle = json.Value.Array(items)
+    items.push(cycle)
+    assert(match json.stringify(cycle) { Ok(_) => false, Err(_) => true }, "serializer nesting limit")
+    print("ok")
+}

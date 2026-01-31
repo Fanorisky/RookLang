@@ -170,6 +170,7 @@ struct Server {
     std::map<std::string, Symbol> symbols(const fs::path& file) const {
         std::map<std::string, Symbol> names;
         for (auto& b : builtins()) {
+            if (b.internal()) continue;
             std::string sig = "fn " + b.name + "(";
             for (size_t j = 0; j < b.params.size(); ++j)
                 sig += (j ? ", " : "") + b.params[j];

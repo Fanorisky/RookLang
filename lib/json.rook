@@ -1,0 +1,176 @@
+namespace json
+
+import core
+import collections
+
+enum Value {
+    Null
+    Boolean(value: Bool)
+    Number(lexeme: String)
+    Text(value: String)
+    Array(items: [Value])
+    Object(fields: collections.Map<String, Value>)
+}
+
+private const MaxDepth: Int = 128
+
+fn fromInt(value: Int) -> Value {
+    return Value.Number(str(value))
+}
+
+fn fromFloat(value: Float) -> core.Result<Value, String> {
+    let lexeme = str(value)
+    if !__rook_json_number(lexeme) { return Err("expected a finite Float") }
+    return Ok(Value.Number(lexeme))
+}
+
+fn asInt(value: Value) -> core.Result<Int, String> {
+    let lexeme = match value { Number(text) => text, _ => "" }
+    if !__rook_json_number(lexeme) { return Err("expected a JSON number") }
+    let parsed = __rook_parse_int(lexeme)
+    if parsed.length == 0 { return Err("expected a JSON integer in Int range") }
+    return Ok(parsed[0])
+}
+
+fn asFloat(value: Value) -> core.Result<Float, String> {
+    let lexeme = match value { Number(text) => text, _ => "" }
+    if !__rook_json_number(lexeme) { return Err("expected a JSON number") }
+    let parsed = __rook_json_float(lexeme)
+    if parsed.length == 0 { return Err("JSON number outside Float range") }
+    return Ok(parsed[0])
+}
+
+private class Parser {
+    var tokens: [String]
+    var cursor: Int = 1 // Skip the tokenizer status.
+
+    fn peek() -> String {
+        if this.cursor == this.tokens.length { return "" }
+        return this.tokens[this.cursor]
+    }
+
+    fn take(kind: String) -> Bool {
+        if this.peek() != kind { return false }
+        this.cursor += 2
+        return true
+    }
+
+    fn payload() -> String { return this.tokens[this.cursor - 1] }
+
+    fn expected(what: String) -> String {
+        return "expected " + what + " at token " + str((this.cursor + 1) / 2)
+    }
+}
+
+private fn parseValue(parser: Parser, depth: Int) -> core.Result<Value, String> {
+    if parser.take("null") { return Ok(Value.Null) }
+    if parser.take("true") { return Ok(Value.Boolean(true)) }
+    if parser.take("false") { return Ok(Value.Boolean(false)) }
+    if parser.take("number") { return Ok(Value.Number(parser.payload())) }
+    if parser.take("text") { return Ok(Value.Text(parser.payload())) }
+
+    let kind = parser.peek()
+    if kind != "[" && kind != "{" { return Err(parser.expected("a JSON value")) }
+    if depth >= MaxDepth { return Err("JSON nesting exceeds 128 levels") }
+
+    if parser.take("[") {
+        let items: [Value] = []
+        if parser.take("]") { return Ok(Value.Array(items)) }
+        while true {
+            match parseValue(parser, depth + 1) {
+                Ok(item) => items.push(item)
+                Err(message) => { return Err(message) }
+            }
+            if parser.take("]") { return Ok(Value.Array(items)) }
+            if !parser.take(",") { return Err(parser.expected("',' or ']'")) }
+        }
+    }
+
+    parser.take("{")
+    let fields = collections.Map<String, Value>()
+    if parser.take("}") { return Ok(Value.Object(fields)) }
+    while true {
+        if !parser.take("text") { return Err(parser.expected("a quoted object key")) }
+        let key = parser.payload()
+        if !parser.take(":") { return Err(parser.expected("':'")) }
+        match parseValue(parser, depth + 1) {
+            Ok(item) => fields.set(key, item)
+            Err(message) => { return Err(message) }
+        }
+        if parser.take("}") { return Ok(Value.Object(fields)) }
+        if !parser.take(",") { return Err(parser.expected("',' or '}'")) }
+    }
+    return Err("unexpected parser state")
+}
+
+fn parse(text: String) -> core.Result<Value, String> {
+    let tokens = __rook_json_tokens(text)
+    if tokens[0] == "error" { return Err(tokens[1]) }
+    let parser = Parser(tokens)
+    let result = parseValue(parser, 0)
+    if parser.peek() != "" {
+        match result {
+            Ok(_) => { return Err(parser.expected("end of input")) }
+            Err(_) => {}
+        }
+    }
+    return result
+}
+
+private fn emitValue(value: Value, parts: [String], depth: Int) -> String {
+    match value {
+        Null => parts.push("null")
+        Boolean(flag) => {
+            if flag { parts.push("true") }
+            else { parts.push("false") }
+        }
+        Number(lexeme) => {
+            if !__rook_json_number(lexeme) { return "invalid JSON number" }
+            parts.push(lexeme)
+        }
+        Text(text) => {
+            let quoted = __rook_json_quote(text)
+            if quoted.length == 0 { return "invalid UTF-8 in JSON string" }
+            parts.push(quoted[0])
+        }
+        Array(items) => {
+            if depth >= MaxDepth { return "JSON nesting exceeds 128 levels" }
+            parts.push("[")
+            for i in 0..items.length {
+                if i > 0 { parts.push(",") }
+                let problem = emitValue(items[i], parts, depth + 1)
+                if problem != "" { return problem }
+            }
+            parts.push("]")
+        }
+        Object(fields) => {
+            if depth >= MaxDepth { return "JSON nesting exceeds 128 levels" }
+            parts.push("{")
+            let keys = fields.keys()
+            for i in 0..keys.length {
+                if i > 0 { parts.push(",") }
+                let key = keys[i]
+                let quoted = __rook_json_quote(key)
+                if quoted.length == 0 { return "invalid UTF-8 in JSON object key" }
+                parts.push(quoted[0])
+                parts.push(":")
+                match fields.get(key) {
+                    Some(item) => {
+                        let problem = emitValue(item, parts, depth + 1)
+                        if problem != "" { return problem }
+                    }
+                    None => { return "missing JSON object field" }
+                }
+            }
+            parts.push("}")
+        }
+    }
+    return ""
+}
+
+fn stringify(value: Value) -> core.Result<String, String> {
+    let parts: [String] = []
+    let problem = emitValue(value, parts, 0)
+    if problem != "" { return Err(problem) }
+    return Ok(__rook_json_join(parts))
+}

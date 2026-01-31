@@ -60,8 +60,9 @@ struct ResolvedGraph {
                                 const std::vector<std::filesystem::path>& sdkRoots) const;
 };
 
-// Atomically stages temp files in dir (`<name>.tmp.<pid>.<counter>`), fsyncs them, and renames
-// into place only after all temp writes succeed. Cleans up any staged temp files on failure.
+// Stages and fsyncs new file contents before changing the project. If a commit operation fails,
+// restores files already replaced or removed before reporting the error. If rollback fails, the
+// diagnostic identifies any retained backups needed for recovery.
 void atomicCommitProjectFiles(
     const std::filesystem::path& projectRoot,
     const std::vector<std::pair<std::string, std::string>>& filesToWrite,

@@ -1,0 +1,33 @@
+namespace fs
+
+import core
+
+private fn boolResult(reply: [String]) -> core.Result<Bool, String> {
+    if reply[0] == "error" { return Err(reply[1]) }
+    return Ok(reply[1] == "true")
+}
+
+fn readText(path: String) -> core.Result<String, String> {
+    let reply = __rook_fs_read_text(path)
+    if reply[0] == "error" { return Err(reply[1]) }
+    return Ok(reply[1])
+}
+
+fn writeText(path: String, text: String) -> core.Result<Int, String> {
+    let reply = __rook_fs_write_text(path, text)
+    if reply[0] == "error" { return Err(reply[1]) }
+    let count = __rook_parse_int(reply[1])
+    return Ok(count[0])
+}
+
+fn exists(path: String) -> core.Result<Bool, String> {
+    return boolResult(__rook_fs_exists(path))
+}
+
+fn createDirs(path: String) -> core.Result<Bool, String> {
+    return boolResult(__rook_fs_create_dirs(path))
+}
+
+fn remove(path: String) -> core.Result<Bool, String> {
+    return boolResult(__rook_fs_remove(path))
+}
