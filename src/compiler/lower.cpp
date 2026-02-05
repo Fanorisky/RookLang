@@ -842,7 +842,7 @@ class Lower {
             }
             auto [obj, cls] = memberTarget(e);
             auto t = cls < 0 ? type(obj) : p.classes[cls].name;
-            if ((arrayType(t) || t == "String") && s == "length") {
+            if ((arrayType(t) || t == "String" || t == "Bytes") && s == "length") {
                 int dst = reg("Int");
                 emit(Op::Length, dst, obj);
                 return dst;

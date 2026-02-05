@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [CLI and projects](toolchain.md) · [Core and collections](collections.md)
 
-The `json`, `fs`, `path`, `env`, and `time` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, RBC 5 bytecode and native executables.
+The `json`, `fs`, `path`, `env`, `time`, `bytes`, and `process` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, RBC 6 bytecode and native executables.
 
 ## JSON
 
@@ -48,3 +48,11 @@ fn main() {
 - `env.get(name: String) -> core.Option<String>` reads the process environment and distinguishes a missing variable from an empty string. `env.currentDir() -> core.Result<String, String>` returns the current working directory.
 - `time.unixMillis() -> Int` returns milliseconds since the Unix epoch. `time.monotonicMillis() -> Int` returns a monotonic clock reading with an unspecified epoch and is suitable for elapsed time.
 - `time.sleepMillis(ms: Int)` blocks the current thread. A negative duration raises a runtime error.
+
+## Bytes and processes
+
+`bytes.fromArray([Int]) -> core.Result<Bytes, String>` validates that every value is between 0 and 255. `toArray(Bytes) -> [Int]`, `length(Bytes) -> Int`, `get(Bytes, index) -> Int`, `set(Bytes, index, value)`, `slice(Bytes, start, count) -> Bytes`, and `concat(Bytes, Bytes) -> Bytes` provide byte-level access. Invalid indices or byte values raise runtime errors. `encodeUtf8(String) -> core.Result<Bytes, String>` and `decodeUtf8(Bytes) -> core.Result<String, String>` reject invalid UTF-8.
+
+`fs.readBytes(path: String) -> core.Result<Bytes, String>` and `fs.writeBytes(path: String, data: Bytes) -> core.Result<Int, String>` preserve every byte, including NUL.
+
+`process.run(executable: String, args: [String]) -> core.Result<Completed, String>` launches an executable directly without a shell. `process.Completed` contains `exitCode: Int`, `stdout: Bytes`, and `stderr: Bytes`. A launch failure returns `Err`. A process with a nonzero exit status still returns `Ok`. A process terminated by a signal reports `128 + signal number`. The child inherits the parent environment and working directory. The call blocks until the child exits.

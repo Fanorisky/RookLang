@@ -20,6 +20,19 @@ fn writeText(path: String, text: String) -> core.Result<Int, String> {
     return Ok(count[0])
 }
 
+fn readBytes(path: String) -> core.Result<Bytes, String> {
+    let reply = __rook_fs_read_bytes(path)
+    if reply[0] == "error" { return Err(reply[1]) }
+    return Ok(__rook_bytes_from_raw_string(reply[1]))
+}
+
+fn writeBytes(path: String, data: Bytes) -> core.Result<Int, String> {
+    let reply = __rook_fs_write_bytes(path, data)
+    if reply[0] == "error" { return Err(reply[1]) }
+    let count = __rook_parse_int(reply[1])
+    return Ok(count[0])
+}
+
 fn exists(path: String) -> core.Result<Bool, String> {
     return boolResult(__rook_fs_exists(path))
 }

@@ -1,0 +1,30 @@
+namespace bytes
+
+import core
+
+fn fromArray(values: [Int]) -> core.Result<Bytes, String> {
+    for value in values {
+        if value < 0 || value > 255 { return Err("byte value must be between 0 and 255") }
+    }
+    return Ok(__rook_bytes_from_array(values))
+}
+
+fn toArray(value: Bytes) -> [Int] { return __rook_bytes_to_array(value) }
+fn length(value: Bytes) -> Int { return value.length }
+fn get(value: Bytes, index: Int) -> Int { return __rook_bytes_get(value, index) }
+fn set(value: Bytes, index: Int, byte: Int) { __rook_bytes_set(value, index, byte) }
+fn slice(value: Bytes, start: Int, count: Int) -> Bytes {
+    return __rook_bytes_slice(value, start, count)
+}
+fn concat(left: Bytes, right: Bytes) -> Bytes { return __rook_bytes_concat(left, right) }
+
+fn encodeUtf8(value: String) -> core.Result<Bytes, String> {
+    if !__rook_utf8_valid(value) { return Err("invalid UTF-8 text") }
+    return Ok(__rook_encode_utf8(value))
+}
+
+fn decodeUtf8(value: Bytes) -> core.Result<String, String> {
+    let reply = __rook_decode_utf8(value)
+    if reply.length == 0 { return Err("invalid UTF-8 bytes") }
+    return Ok(reply[0])
+}
