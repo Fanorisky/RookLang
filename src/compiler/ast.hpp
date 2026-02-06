@@ -35,7 +35,8 @@ enum class E {
     Match,
     Lambda,
     Arm,
-    Block
+    Block,
+    Await
 };
 struct Stmt;
 struct Expr {
@@ -68,7 +69,7 @@ struct Fn {
     std::vector<Stmt> body;
     Access access = Access::Public;
     std::string testName;
-    bool coroutine = false, compileOnly = false;
+    bool coroutine = false, async = false, compileOnly = false;
     bool overrideMethod = false, external = false, required = false;
 };
 struct Field {

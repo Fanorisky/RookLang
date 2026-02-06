@@ -92,7 +92,8 @@ void Compilation::evaluateConstants() {
             auto& name = decl.name.text;
             if (!stage.constDecls.emplace(name, &decl).second || macros.contains(name) ||
                 std::ranges::find(builtins(), name, &Builtin::name) != builtins().end() ||
-                scalar(name) || name == "Void" || name == "main" || name == "Coroutine")
+                scalar(name) || name == "Void" || name == "main" || name == "Coroutine" ||
+                name == "Task")
                 fail(decl.name.loc, "duplicate or reserved constant '" + name + "'");
         }
         for (auto& fn : m.functions) {

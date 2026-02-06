@@ -14,7 +14,7 @@ bool primitive(const std::string& s) {
            s == "Bytes";
 }
 bool reserved(const std::string& s) {
-    return s == "Void" || s == "Coroutine" || primitive(s) ||
+    return s == "Void" || s == "Coroutine" || s == "Task" || primitive(s) ||
            std::ranges::any_of(builtins(), [&](auto& b) { return b.name == s; });
 }
 fs::path normalizePath(const fs::path& path) {
@@ -310,7 +310,13 @@ void Compilation::link(bool requireMain) {
     if (globals.contains("main")) {
         p.entry = globals.at("main");
         auto& fn = p.functions[p.entry];
-        if (fn.params != 0 || (fn.result != "Int" && fn.result != "Void"))
+        const bool asyncMain = bodies[p.entry].fn && bodies[p.entry].fn->async;
+        const auto asyncResult = asyncMain ? fn.result.substr(5, fn.result.size() - 6) : "";
+        const bool validResult = asyncMain
+                                     ? fn.result.starts_with("Task<") && fn.result.back() == '>' &&
+                                           (asyncResult == "Int" || asyncResult == "Void")
+                                     : fn.result == "Int" || fn.result == "Void";
+        if (fn.params != 0 || !validResult)
             fail(fn.loc, "main must take no parameters and return Void or Int");
     } else if (requireMain)
         fail({}, "expected entry point 'fn main()'");
@@ -318,6 +324,47 @@ void Compilation::link(bool requireMain) {
         if (p.functions[i].code.empty() &&
             (bodies[i].owner < 0 || !p.classes[bodies[i].owner].abstract))
             lower(int(i));
+    if (p.entry >= 0 && bodies[p.entry].fn && bodies[p.entry].fn->async) {
+        const int asyncEntry = p.entry;
+        const auto taskType = p.functions[asyncEntry].result;
+        const auto item = taskType.substr(5, taskType.size() - 6);
+        const int taskClass = p.classId(taskType);
+        const int resume = method(taskClass, "resume");
+        const int value = method(taskClass, "value");
+        if (taskClass < 0 || resume < 0 || (item != "Void" && value < 0))
+            fail(p.functions[asyncEntry].loc, "invalid async main result type");
+
+        Function wrapper{};
+        wrapper.name = "$rook_async_main";
+        wrapper.result = item;
+        wrapper.loc = p.functions[asyncEntry].loc;
+        auto addReg = [&](const std::string& type, const std::string& name) {
+            wrapper.regs.push_back({type, name});
+            return int(wrapper.regs.size() - 1);
+        };
+        auto add = [&](Op op, int dst = -1, int src = -1, int64_t imm = 0,
+                       std::vector<int> args = {}) {
+            wrapper.code.push_back({op, wrapper.loc, dst, src, -1, imm, std::move(args)});
+            return int(wrapper.code.size() - 1);
+        };
+        const int task = addReg(taskType, "task");
+        const int pending = addReg("Bool", "pending");
+        add(Op::Call, task, -1, asyncEntry);
+        const int top = int(wrapper.code.size());
+        add(Op::Dispatch, pending, -1, p.classes[taskClass].methods[resume], {task});
+        const int done = add(Op::Unless, pending);
+        add(Op::Jump, -1, -1, top);
+        wrapper.code[done].imm = int64_t(wrapper.code.size());
+        if (item == "Void") {
+            add(Op::Return);
+        } else {
+            const int result = addReg(item, "result");
+            add(Op::Dispatch, result, -1, p.classes[taskClass].methods[value], {task});
+            add(Op::Return, result);
+        }
+        p.entry = int(p.functions.size());
+        p.functions.push_back(std::move(wrapper));
+    }
     for (auto& bound : bounds)
         if (!p.assignable(bound.type, bound.required))
             fail(bound.loc, bound.type + " does not satisfy " + bound.required);

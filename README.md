@@ -66,7 +66,7 @@ Each SDK ships the tools it needs. For games, use the `rook` and `castlevm` exec
 ## Learn more
 
 - [Language basics](docs/language.md) covers types, control flow, arrays, classes, and imports.
-- [Advanced language features](docs/advanced.md) explains pattern matching, generics, traits, closures, coroutines, and compile-time evaluation.
+- [Advanced language features](docs/advanced.md) explains pattern matching, generics, traits, closures, coroutines, async tasks, and compile-time evaluation.
 - [Standard library](docs/collections.md) introduces `Option`, `Result`, array operations, queues, and maps.
 - [Application standard library](docs/application.md) covers JSON, text and binary files, paths, environment, clocks, byte sequences, and child processes.
 - [Embedding guide](docs/embedding.md) includes working C and C++ hosts and an example of native linking.

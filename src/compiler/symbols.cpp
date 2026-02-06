@@ -43,7 +43,10 @@ void Compilation::describe(const std::function<void(const SourceSymbol&)>& repor
             auto function = [&](const Fn& fn, const std::string& parent = "") {
                 auto ret = displayType(fn.result);
                 std::string head = "fn ";
-                if (fn.coroutine) {
+                if (fn.async) {
+                    head = "async fn ";
+                    ret = ret.substr(5, ret.size() - 6);
+                } else if (fn.coroutine) {
                     head = "coroutine fn ";
                     ret = ret.substr(10, ret.size() - 11);
                 } else if (fn.compileOnly)

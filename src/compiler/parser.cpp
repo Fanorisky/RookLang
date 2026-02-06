@@ -37,7 +37,7 @@ class Parser {
             "fn",      "class", "extends", "override", "let",      "var",    "while",
             "if",      "else",  "return",  "break",    "continue", "for",    "in",
             "true",    "false", "import",  "extern",   "this",     "public", "protected",
-            "private", "match", "yield",   "comptime", "super"};
+            "private", "match", "yield",   "comptime", "super", "async", "await"};
         if (cur().kind != Kind::Id || std::ranges::find(keywords, cur().text) != std::end(keywords))
             error("expected identifier, got '" + cur().text + "'");
         return ts[at++];
@@ -170,6 +170,7 @@ class Parser {
     }
     Expr primary() {
         Token t = cur();
+        if (eat("await")) return {E::Await, t, {expression(7)}};
         if (eat("match")) return match(t);
         if (eat("comptime")) {
             want("(");
@@ -331,8 +332,11 @@ class Parser {
     }
     Fn function(bool over = false, bool ext = false) {
         Fn f{};
+        f.async = eat("async");
         f.coroutine = eat("coroutine");
+        if (f.async && f.coroutine) error("async and coroutine cannot be combined");
         if (f.coroutine && ext) error("a coroutine needs a body");
+        if (f.async && ext) error("an async function needs a body");
         want("fn");
         f.name = id();
         if (!ext) f.generics = typeParams();
@@ -341,6 +345,7 @@ class Parser {
         parameters(f);
         if (eat("->")) f.result = type();
         if (f.coroutine) f.result = "Coroutine<" + f.result + ">";
+        if (f.async) f.result = "Task<" + f.result + ">";
         if (ext)
             end();
         else
@@ -545,7 +550,7 @@ class Parser {
             else {
                 bool calc = eat("comptime");
                 auto fn = function(false, eat("extern"));
-                if (calc && (fn.external || fn.coroutine))
+                if (calc && (fn.external || fn.coroutine || fn.async))
                     error("comptime requires a regular function body");
                 fn.compileOnly = calc;
                 if (fn.external && access != Access::Public)

@@ -238,10 +238,12 @@ struct Server {
                       "import",  "this",        "break",  "continue",  "true",    "false",
                       "extern",  "namespace",   "as",     "interface", "trait",   "implements",
                       "enum",    "match",       "struct", "operator",  "public",  "protected",
-                      "private", "constructor", "super",  "coroutine", "yield",   "macro",
+                      "private", "constructor", "super",  "coroutine", "yield",   "async",
+                      "await",   "macro",
                       "const",   "comptime",    "test"})
                     items.push_back({{"label", keyword}, {"kind", 14}});
-                for (auto type : {"Int", "Float", "Float32", "Bool", "String", "Void", "Coroutine"})
+                for (auto type : {"Int", "Float", "Float32", "Bool", "String", "Void",
+                                  "Coroutine", "Task"})
                     items.push_back({{"label", type}, {"kind", 7}});
                 return reply(items);
             }

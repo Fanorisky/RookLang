@@ -115,7 +115,7 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
         if (specializations.contains({owner, key})) return;
     } else {
         if (key == name || globals.contains(key) || p.classId(key) >= 0) return;
-        if (name != "$Fn" && name != "Coroutine" && !generic(name))
+        if (name != "$Fn" && name != "Coroutine" && name != "Task" && !generic(name))
             fail(loc, "unknown generic '" + name + "'");
     }
     if (key.size() > 4096 || factoryDepth >= 64 ||
@@ -125,6 +125,17 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
     auto args = arguments(key);
     if (owner < 0 && name == "Coroutine") {
         if (args.size() != 1) fail(loc, "Coroutine expects one yield type");
+        auto& handle = generatedTypes.emplace_back();
+        handle.flavor = Flavor::Interface;
+        handle.name = {Kind::Id, key, loc};
+        handle.methods = coroutineMethods(args.front(), loc, true);
+        int id = registerObject(handle);
+        if (linked) layout(id);
+        --factoryDepth;
+        return;
+    }
+    if (owner < 0 && name == "Task") {
+        if (args.size() != 1) fail(loc, "Task expects one result type");
         auto& handle = generatedTypes.emplace_back();
         handle.flavor = Flavor::Interface;
         handle.name = {Kind::Id, key, loc};
@@ -198,7 +209,8 @@ void Compilation::templates() {
         all.insert(name);
     for (auto& m : modules) {
         for (auto& obj : m.objects) {
-            if (obj.name.text == "Coroutine") fail(obj.name.loc, "reserved type Coroutine");
+            if (obj.name.text == "Coroutine" || obj.name.text == "Task")
+                fail(obj.name.loc, "reserved type " + obj.name.text);
             if (!all.insert(obj.name.text).second)
                 fail(obj.name.loc, "duplicate class '" + obj.name.text + "'");
             if (!obj.generics.empty()) genericTypes[obj.name.text] = &obj;

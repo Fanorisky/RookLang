@@ -151,6 +151,28 @@ Calling a coroutine creates a handle. `resume()` returns true at each yield. Com
 
 Coroutines cooperate on the calling thread. A running coroutine cannot resume itself. Only its own body can yield. See [nested loops, methods, and closures](../tests/cases/coroutines.rook).
 
+## Async tasks
+
+```rook
+async fn loadScore() -> Int {
+    return 21
+}
+
+async fn totalScore() -> Int {
+    let score = await loadScore()
+    return score * 2
+}
+
+async fn main() -> Int {
+    print(await totalScore())
+    return 0
+}
+```
+
+Calling an `async fn` creates a lazy `Task<T>`. `await` returns its result when the task completes and suspends the current task when the awaited task reports that it is still pending. `async fn main()` is resumed by the runtime until it completes. A task can also be driven manually with `resume()`, checked with `done()`, and read with `value()` after completion. Tasks cooperate on the calling thread.
+
+See the [async task tests](../tests/cases/async.rook).
+
 ## Compile-time evaluation
 
 ```rook

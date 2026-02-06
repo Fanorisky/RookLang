@@ -42,10 +42,10 @@ fn takeBytes(result: core.Result<Bytes, String>) -> Bytes {
     }
 }
 
-fn main() {
+async fn main() -> Int {
     let input = env.args()
-    if input.length == 0 { print("no args"); return }
-    if input[0] == "negative sleep" { time.sleepMillis(-1); return }
+    if input.length == 0 { print("no args"); return 0 }
+    if input[0] == "negative sleep" { time.sleepMillis(-1); return 1 }
     assert(input.length == 6, "argument count")
     assert(input[1] == "--profile" && input[2] == "--debug" && input[3] == "--limit", "flag strings")
     assert(input[4] == "--" && input[5] == "", "preserve argument strings")
@@ -87,7 +87,7 @@ fn main() {
     let commandArgument = "sp ace;$(touch marker)"
     let encodedArgument = takeBytes(bytes.encodeUtf8(commandArgument))
     let encodedDirectory = takeBytes(bytes.encodeUtf8(input[0]))
-    let done = processValue(process.run(__PYTHON__, ["-c", __SCRIPT__, commandArgument]))
+    let done = processValue(await process.run(__PYTHON__, ["-c", __SCRIPT__, commandArgument]))
     let output = bytes.toArray(done.stdout)
     let errors = bytes.toArray(done.stderr)
     assert(done.exitCode == 7 && output.length == encodedArgument.length + encodedDirectory.length + 6,
@@ -106,14 +106,15 @@ fn main() {
     assert(errors.length == 4 && errors[0] == 0 && errors[1] == 69 &&
            errors[2] == 82 && errors[3] == 82, "binary process stderr")
     assert(same(fs.exists("marker"), false), "process arguments are not interpreted by a shell")
-    assert(processValue(process.run("/usr/bin/false", [])).exitCode == 1,
+    assert(processValue(process.runBlocking("/usr/bin/false", [])).exitCode == 1,
            "nonzero process status")
-    assert(failed(process.run("/no/such/rook-command", [])), "process launch error")
+    assert(failed(process.runBlocking("/no/such/rook-command", [])), "process launch error")
 
     let start = time.monotonicMillis()
     time.sleepMillis(1)
     assert(time.monotonicMillis() >= start && time.unixMillis() > 0, "clocks")
     print("ok")
+    return 0
 }
 """
 
@@ -135,14 +136,14 @@ def main():
         source = root / "app.rook"
         process_script = ("import os,sys;sys.stdout.buffer.write(bytes([0,255])+sys.argv[1].encode()"
                           "+b'|'+os.getcwd().encode()+b'|'+os.environ['ROOK_STDLIB_TEST'].encode());"
-                          "sys.stderr.buffer.write(bytes([0])+b'ERR');sys.exit(7)")
+                          "sys.stderr.buffer.write(bytes([0])+b'ERR');import time;time.sleep(0.03);sys.exit(7)")
         source.write_text(APP.replace("__PYTHON__", json.dumps(sys.executable))
                           .replace("__SCRIPT__", json.dumps(process_script)),
                           encoding="utf-8")
         (root / "invalid.txt").write_bytes(b"\xff")
         bytecode, executable = root / "app.rbc", root / "app"
         run(rook, "build", source, "-o", bytecode)
-        assert bytecode.read_bytes()[:8] == b"RBC\0\6\0\0\0"
+        assert bytecode.read_bytes()[:8] == b"RBC\0\7\0\0\0"
         run(rook, "build", bytecode, "--native", "-o", executable)
         for command in ((rook, "run", source), (rook, "run", bytecode), (castle, bytecode),
                         (executable,), (executable, "--limit", "500000")):

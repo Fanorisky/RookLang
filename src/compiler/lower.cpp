@@ -29,6 +29,7 @@ class Lower {
     std::vector<std::string> expansion;
     Loc expansionSite;
     int depth = 0;
+    int awaitCount = 0;
     int owner = -1, lexicalOwner = -1;
     CoroutineFrame* frame = nullptr;
     bool inConstructor = false;
@@ -782,6 +783,8 @@ class Lower {
             return readLocal(lookup(s));
         case E::Call:
             return call(e, expected);
+        case E::Await:
+            return awaitTask(e);
         case E::Unary: {
             if (s == "-" && x[0].kind == E::Int && x[0].token.text == "9223372036854775808")
                 return literal("Int", Op::Int, INT64_MIN);
@@ -966,30 +969,7 @@ class Lower {
         emit(Op::Get, dst, 0, -1, index);
         return dst;
     }
-    void setState(int state) { emit(Op::Set, 0, literal("Int", Op::Int, state), -1, 0); }
-    void rejectIf(int cond, const std::string& reason) {
-        int skip = emit(Op::Unless, cond);
-        int msg = expr({E::String, {Kind::String, reason, loc}, {}});
-        auto& list = builtins();
-        auto check = std::ranges::find(list, "assert", &Builtin::name);
-        emit(Op::Builtin, -1, -1, -1, check - list.begin(), {literal("Bool", Op::Bool, 0), msg});
-        patch(skip);
-    }
-    void finish() {
-        setState(finishedState);
-        emit(Op::Return, literal("Bool", Op::Bool, 0));
-    }
-    void suspend(const Stmt& s) {
-        if (!frame) error("yield outside coroutine");
-        if (frame->item == "Void") {
-            if (!s.exprs.empty()) error("Void coroutine cannot yield a value");
-        } else {
-            if (s.exprs.empty()) error("expected yield value of type " + frame->item);
-            int item = copy(value(s.exprs.front(), frame->item));
-            int latest = frameSlot(1);
-            emit(Op::Clear, latest);
-            emit(Op::Push, latest, item);
-        }
+    void suspendCurrent() {
         std::vector<std::pair<int, int>> saved;
         for (auto& scope : scopes) {
             for (auto& [name, local] : scope) {
@@ -1007,6 +987,71 @@ class Lower {
         for (auto [r, slot] : saved)
             emit(Op::Pop, r, frameSlot(slot));
     }
+    void setState(int state) { emit(Op::Set, 0, literal("Int", Op::Int, state), -1, 0); }
+    void rejectIf(int cond, const std::string& reason) {
+        int skip = emit(Op::Unless, cond);
+        int msg = expr({E::String, {Kind::String, reason, loc}, {}});
+        auto& list = builtins();
+        auto check = std::ranges::find(list, "assert", &Builtin::name);
+        emit(Op::Builtin, -1, -1, -1, check - list.begin(), {literal("Bool", Op::Bool, 0), msg});
+        patch(skip);
+    }
+    void finish() {
+        setState(finishedState);
+        emit(Op::Return, literal("Bool", Op::Bool, 0));
+    }
+    void taskResult(int result) {
+        int slot = frameSlot(1);
+        emit(Op::Clear, slot);
+        emit(Op::Push, slot, copy(result));
+    }
+    void suspend(const Stmt& s) {
+        if (!frame) error("yield outside coroutine");
+        if (frame->task) {
+            if (!s.exprs.empty()) error("async yield cannot carry a value");
+            suspendCurrent();
+            return;
+        }
+        if (frame->item == "Void") {
+            if (!s.exprs.empty()) error("Void coroutine cannot yield a value");
+        } else {
+            if (s.exprs.empty()) error("expected yield value of type " + frame->item);
+            int item = copy(value(s.exprs.front(), frame->item));
+            int latest = frameSlot(1);
+            emit(Op::Clear, latest);
+            emit(Op::Push, latest, item);
+        }
+        suspendCurrent();
+    }
+    int awaitTask(const Expr& e) {
+        if (!frame || !frame->task) error("await is only valid inside an async function");
+        int task = value(e.children.front());
+        auto taskType = type(task);
+        if (!taskType.starts_with("Task<") || taskType.back() != '>')
+            error("await expects a Task value, got " + displayType(taskType));
+        auto item = taskType.substr(5, taskType.size() - 6);
+        int cls = p.classId(taskType);
+        int resumeSlot = c.method(cls, "resume");
+        int valueSlot = c.method(cls, "value");
+        if (resumeSlot < 0 || (item != "Void" && valueSlot < 0))
+            error("invalid Task interface " + displayType(taskType));
+
+        scopes.emplace_back();
+        auto name = "$await" + std::to_string(awaitCount++);
+        scopes.back().emplace(name, Local{task, false});
+        int top = pc();
+        int resumed = reg("Bool");
+        emit(Op::Dispatch, resumed, -1, -1, p.classes[cls].methods[resumeSlot], {task});
+        int done = emit(Op::Unless, resumed);
+        suspendCurrent();
+        emit(Op::Jump, -1, -1, -1, top);
+        patch(done);
+        scopes.pop_back();
+        if (item == "Void") return -1;
+        int result = reg(item);
+        emit(Op::Dispatch, result, -1, -1, p.classes[cls].methods[valueSlot], {task});
+        return result;
+    }
     void resume() {
         auto& factory = p.functions[frame->factory];
         auto source = c.bodies[frame->factory];
@@ -1022,7 +1067,11 @@ class Lower {
             frame->spills.emplace(r, first + j);
             emit(Op::Pop, r, frameSlot(first + j));
         }
-        if (!block(source.fn->body, false)) finish();
+        if (!block(source.fn->body, false)) {
+            if (frame->task && frame->item != "Void")
+                error("async function must return a value of type " + displayType(frame->item));
+            finish();
+        }
 
         // Emit the dispatch table last, once all continuation PCs are known.
         patch(dispatch);
@@ -1052,7 +1101,8 @@ class Lower {
             int size = reg("Int");
             emit(Op::Length, size, latest);
             int zero = literal("Int", Op::Int, 0);
-            rejectIf(binary("==", size, zero), "coroutine has not yielded a value");
+            rejectIf(binary("==", size, zero),
+                     plan.task ? "task has no result yet" : "coroutine has not yielded a value");
             int item = reg(plan.item);
             emit(Op::Load, item, latest, zero);
             emit(Op::Return, copy(item));
@@ -1156,7 +1206,8 @@ class Lower {
             break;
         case S::Eval:
             if (x[0].kind == E::Match) return match(x[0], {}, true).second;
-            if (x[0].kind != E::Call) error("only calls can be used as expression statements");
+            if (x[0].kind != E::Call && x[0].kind != E::Await)
+                error("only calls and await expressions can be used as expression statements");
             expr(x[0]);
             break;
         case S::Yield:
@@ -1164,7 +1215,17 @@ class Lower {
             break;
         case S::Return: {
             if (frame) {
-                if (!x.empty()) error("use yield for coroutine values");
+                if (frame->task) {
+                    if (frame->item == "Void") {
+                        if (!x.empty()) error("Void async function cannot return a value");
+                    } else {
+                        if (x.empty())
+                            error("expected return value of type " + displayType(frame->item));
+                        taskResult(value(x[0], frame->item));
+                    }
+                } else if (!x.empty()) {
+                    error("use yield for coroutine values");
+                }
                 finish();
                 return true;
             }
@@ -1297,7 +1358,7 @@ class Lower {
     Lower(Compilation& c, int i) : c(c), p(c.p), f(p.functions[i]), loc(f.loc) {
         auto body = c.bodies[i];
         owner = lexicalOwner = body.owner;
-        if (body.fn && body.fn->coroutine) {
+        if (body.fn && (body.fn->coroutine || body.fn->async)) {
             coroutineFactory(i);
             return;
         }

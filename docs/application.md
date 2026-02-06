@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [CLI and projects](toolchain.md) · [Core and collections](collections.md)
 
-The `json`, `fs`, `path`, `env`, `time`, `bytes`, and `process` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, RBC 6 bytecode and native executables.
+The `json`, `fs`, `path`, `env`, `time`, `bytes`, and `process` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, RBC 7 bytecode and native executables.
 
 ## JSON
 
@@ -55,4 +55,4 @@ fn main() {
 
 `fs.readBytes(path: String) -> core.Result<Bytes, String>` and `fs.writeBytes(path: String, data: Bytes) -> core.Result<Int, String>` preserve every byte, including NUL.
 
-`process.run(executable: String, args: [String]) -> core.Result<Completed, String>` launches an executable directly without a shell. `process.Completed` contains `exitCode: Int`, `stdout: Bytes`, and `stderr: Bytes`. A launch failure returns `Err`. A process with a nonzero exit status still returns `Ok`. A process terminated by a signal reports `128 + signal number`. The child inherits the parent environment and working directory. The call blocks until the child exits.
+`process.run(executable: String, args: [String]) -> Task<core.Result<Completed, String>>` starts an executable directly without a shell. Await the task to receive the result. `process.runBlocking(executable: String, args: [String]) -> core.Result<Completed, String>` is available for synchronous CLI and test code. `process.Completed` contains `exitCode: Int`, `stdout: Bytes`, and `stderr: Bytes`. A launch failure returns `Err`. A process with a nonzero exit status still returns `Ok`. A process terminated by a signal reports `128 + signal number`. The child inherits the parent environment and working directory.

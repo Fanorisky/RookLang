@@ -1,0 +1,3 @@
+// await is only valid inside an async function
+async fn work() -> Int { return 1 }
+fn main() { let result = await work() }

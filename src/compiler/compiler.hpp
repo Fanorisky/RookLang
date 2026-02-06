@@ -15,6 +15,7 @@ struct CoroutineFrame {
     std::string item;
     std::map<int, int> spills;
     std::vector<int> entries;
+    bool task = false;
 };
 struct Captures {
     std::set<const ast::Stmt*> cells;

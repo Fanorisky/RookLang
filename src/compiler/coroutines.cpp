@@ -19,7 +19,10 @@ std::vector<Fn> coroutineMethods(const std::string& item, Loc loc, bool required
 CoroutineFrame Compilation::makeFrame(int factory) {
     auto& fn = p.functions[factory];
     auto loc = fn.loc;
-    auto item = fn.result.substr(10, fn.result.size() - 11);
+    const bool task = bodies[factory].fn && bodies[factory].fn->async;
+    const auto prefix = task ? "Task<" : "Coroutine<";
+    auto item = fn.result.substr(std::char_traits<char>::length(prefix),
+                                 fn.result.size() - std::char_traits<char>::length(prefix) - 1);
     auto& obj = generatedTypes.emplace_back();
     obj.name = {Kind::Id, "$frame" + std::to_string(factory), loc};
     obj.implements.push_back(fn.result);
@@ -30,7 +33,7 @@ CoroutineFrame Compilation::makeFrame(int factory) {
     if (item != "Void") addSpill(id, item, "$value");
     for (int j = 0; j < fn.params; ++j)
         addSpill(id, fn.regs[j].type, "$arg" + std::to_string(j));
-    return {id, factory, item, {}, {}};
+    return {id, factory, item, {}, {}, task};
 }
 
 // A slot is empty while the register lives on the stack. At a suspension
