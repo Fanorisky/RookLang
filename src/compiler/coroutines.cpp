@@ -2,7 +2,7 @@
 
 namespace rook {
 using namespace ast;
-std::vector<Fn> coroutineMethods(const std::string& item, Loc loc, bool required) {
+std::vector<Fn> coroutineMethods(const std::string& item, Loc loc, bool required, bool task) {
     std::vector<Fn> methods;
     auto add = [&](const std::string& name, const std::string& result) {
         auto& fn = methods.emplace_back();
@@ -13,6 +13,10 @@ std::vector<Fn> coroutineMethods(const std::string& item, Loc loc, bool required
     add("resume", "Bool");
     add("done", "Bool");
     if (item != "Void") add("value", item);
+    if (task) {
+        add("cancel", "Void");
+        add("cancelled", "Bool");
+    }
     return methods;
 }
 
@@ -25,9 +29,10 @@ CoroutineFrame Compilation::makeFrame(int factory) {
                                  fn.result.size() - std::char_traits<char>::length(prefix) - 1);
     auto& obj = generatedTypes.emplace_back();
     obj.name = {Kind::Id, "$frame" + std::to_string(factory), loc};
+    if (task) obj.name.text += "$task$" + fn.name;
     obj.implements.push_back(fn.result);
     obj.fields.push_back({{Kind::Id, "$state", loc}, "Int", {}, Access::Private});
-    obj.methods = coroutineMethods(item, loc, false);
+    obj.methods = coroutineMethods(item, loc, false, task);
     int id = registerObject(obj);
     layout(id);
     if (item != "Void") addSpill(id, item, "$value");

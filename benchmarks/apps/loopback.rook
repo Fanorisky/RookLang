@@ -1,0 +1,31 @@
+import http
+
+async fn route(request: http.Request) -> http.Response {
+    yield
+    return http.text(200, "score")
+}
+
+async fn main() {
+    var total = 0
+    match http.listen("127.0.0.1", 0) {
+        Ok(server) => {
+            let url = "http://127.0.0.1:" + str(server.port) + "/"
+            let serving = http.serveN(server, route, 32)
+            for i in 0..32 {
+                let client = http.get(url)
+                while client.resume() { serving.resume() }
+                match client.value() {
+                    Ok(value) => { total += value.body.length }
+                    Err(error) => assert(false, error)
+                }
+            }
+            match await serving {
+                Ok(count) => assert(count == 32, "request count")
+                Err(error) => assert(false, error)
+            }
+        }
+        Err(error) => assert(false, error)
+    }
+    assert(total == 160, "HTTP checksum")
+    print(total)
+}

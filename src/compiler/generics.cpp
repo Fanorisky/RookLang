@@ -139,7 +139,7 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
         auto& handle = generatedTypes.emplace_back();
         handle.flavor = Flavor::Interface;
         handle.name = {Kind::Id, key, loc};
-        handle.methods = coroutineMethods(args.front(), loc, true);
+        handle.methods = coroutineMethods(args.front(), loc, true, true);
         int id = registerObject(handle);
         if (linked) layout(id);
         --factoryDepth;

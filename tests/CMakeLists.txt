@@ -51,3 +51,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ROOK_SANITIZE)
     # Both installs write install_manifest.txt in the build directory.
     set_tests_properties(install_and_embed sdk_distribution PROPERTIES RESOURCE_LOCK rook_install)
 endif()
+
+add_test(NAME stdlib_http COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/network.py
+    $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
+set_tests_properties(stdlib_http PROPERTIES TIMEOUT 240)

@@ -40,3 +40,16 @@ For game workloads, add `--engine ../CastrelEngine --games-sdk ../CastrelEngine/
 - Counts cover calls to ordinary C++ `new` and `new[]` and the C reference allocator during the timed interval. Allocated bytes are cumulative. Direct system allocation, third-party C libraries, and stack space are outside these counts.
 - `rss_kib` is the process high-water mark from Linux `/proc/self/status`. `binary_bytes` includes the probe and runtime for a native executable. For the VM it measures the bytecode file alone.
 - Each JSON report contains per-run samples, median metrics, tool versions, source and dependency provenance, workload hashes, binary hashes, and validated answers. Use `--cases vector calls` for a subset. Use `--samples 1 --warmup 0` only for a smoke test.
+
+## Application workloads
+
+`python3 benchmarks/apps.py --bin build --samples 15 --out build/apps.json`
+measures scheduler suspension, 32 loopback HTTP exchanges and 64 binary
+file round trips. It alternates VM and native runs and discards one warmup
+per target. The times include process startup. Each workload checks its
+own result, and the runner verifies parity across all samples.
+
+Run a candidate with `--baseline build/apps.json --out build/candidate-apps.json`.
+Changed source digests or checksums fail the comparison. A median slowdown
+over 5% is reported. Use `--strict` on a dedicated host to fail on timing.
+The original `run.py` suite covers gameplay and numeric workloads.

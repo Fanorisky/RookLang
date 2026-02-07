@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add HTTP/1.1 clients, concurrent request handlers and TLS with pinned mbedTLS and llhttp source archives.
+- Support cooperative task cancellation, preserve expression values across `await`, and report task, HTTP and GC activity with `--profile`.
+
 - Import `json`, `fs`, `path`, `env`, and `time` for application data and system APIs.
 - Add `bytes` and `process` modules, binary file I/O, UTF-8 conversion, and direct child-process execution.
 - Add `async fn`, `await`, typed `Task<T>`, async `main`, and asynchronous `process.run` with `runBlocking` for synchronous callers.
