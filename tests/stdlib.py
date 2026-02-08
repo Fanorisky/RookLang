@@ -106,7 +106,7 @@ async fn main() -> Int {
     assert(errors.length == 4 && errors[0] == 0 && errors[1] == 69 &&
            errors[2] == 82 && errors[3] == 82, "binary process stderr")
     assert(same(fs.exists("marker"), false), "process arguments are not interpreted by a shell")
-    assert(processValue(process.runBlocking("/usr/bin/false", [])).exitCode == 1,
+    assert(processValue(process.runBlocking("false", [])).exitCode == 1,
            "nonzero process status")
     assert(failed(process.runBlocking("/no/such/rook-command", [])), "process launch error")
 

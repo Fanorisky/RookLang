@@ -91,6 +91,24 @@ struct PipeFd {
     }
 };
 
+// Keep Git's write side blocking even while the parent drains both streams.
+int gitPipe(int (&fds)[2]) {
+#ifdef __linux__
+    if (::pipe2(fds, O_CLOEXEC) != 0) return -1;
+#else
+    if (::pipe(fds) != 0) return -1;
+#endif
+    if (::fcntl(fds[0], F_SETFD, FD_CLOEXEC) == 0 &&
+        ::fcntl(fds[1], F_SETFD, FD_CLOEXEC) == 0 &&
+        ::fcntl(fds[0], F_SETFL, O_NONBLOCK) == 0)
+        return 0;
+    const int error = errno;
+    ::close(fds[0]);
+    ::close(fds[1]);
+    errno = error;
+    return -1;
+}
+
 GitResult runGitProcess(const std::vector<std::string>& gitArgs, bool allowFileProtocol,
                         const std::vector<std::pair<std::string, std::string>>& extraEnv = {}) {
     std::vector<std::string> fullArgs;
@@ -113,14 +131,14 @@ GitResult runGitProcess(const std::vector<std::string>& gitArgs, bool allowFileP
 
     int outPipeRaw[2] = {-1, -1};
     int errPipeRaw[2] = {-1, -1};
-    if (::pipe2(outPipeRaw, O_CLOEXEC | O_NONBLOCK) != 0) {
+    if (gitPipe(outPipeRaw) != 0) {
         throw PkgError(ErrorCode::RPKG012, "Failed to create stdout pipe for git subprocess",
                        {{"reason", std::strerror(errno)}});
     }
     PipeFd outRead{outPipeRaw[0]};
     PipeFd outWrite{outPipeRaw[1]};
 
-    if (::pipe2(errPipeRaw, O_CLOEXEC | O_NONBLOCK) != 0) {
+    if (gitPipe(errPipeRaw) != 0) {
         throw PkgError(ErrorCode::RPKG012, "Failed to create stderr pipe for git subprocess",
                        {{"reason", std::strerror(errno)}});
     }

@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include "rook/host.hpp"
 #include <cerrno>
 #include <cstring>
 #include <fstream>
@@ -15,7 +16,7 @@ void execute(const std::vector<std::string>& args) {
         argv.push_back(const_cast<char*>(s.c_str()));
     argv.push_back(nullptr);
     pid_t pid;
-    int error = posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), environ);
+    int error = posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), host::environment());
     if (error) throw std::runtime_error(args[0] + ": " + std::strerror(error));
     int status;
     while (waitpid(pid, &status, 0) == -1)

@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include "rook/host.hpp"
 #include "pkg/Diagnostics.hpp"
 #include "pkg/Locator.hpp"
 #include "pkg/Manager.hpp"
@@ -50,7 +51,7 @@ Paths paths() {
     };
     if (auto* home = std::getenv("ROOK_HOME"); home && *home) return installed(home);
     std::error_code ec;
-    auto exe = fs::read_symlink("/proc/self/exe", ec);
+    auto exe = host::executablePath(ec);
     if (!ec && exe.parent_path() != fs::path(ROOK_BUILD_DIR))
         return installed(exe.parent_path().parent_path());
     return {ROOK_VM_INCLUDE, ROOK_RUNTIME,       fs::path(ROOK_SOURCE_DIR) / "lib",
