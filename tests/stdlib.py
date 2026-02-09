@@ -125,7 +125,14 @@ def main():
     environment.pop("ROOK_STDLIB_MISSING", None)
 
     with tempfile.TemporaryDirectory() as folder:
-        root = Path(folder).resolve()
+        # Cygwin can supply an 8.3 alias for TEMP. Compare with the OS spelling
+        # that both the VM and the child process receive from getcwd().
+        before = Path.cwd()
+        try:
+            os.chdir(folder)
+            root = Path.cwd()
+        finally:
+            os.chdir(before)
 
         def run(*args, status=0):
             proc = subprocess.run(args, cwd=root, env=environment, text=True,

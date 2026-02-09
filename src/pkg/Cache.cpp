@@ -574,8 +574,15 @@ void FileLock::unlock() noexcept {
     }
 }
 
-PackageCache::PackageCache(fs::path cacheRoot)
-    : root_(fs::absolute(std::move(cacheRoot)).lexically_normal()) {}
+PackageCache::PackageCache(fs::path cacheRoot, fs::path bundles)
+    : root_(fs::absolute(std::move(cacheRoot)).lexically_normal()), bundles_(std::move(bundles)) {}
+
+fs::path PackageCache::bundledCommit(std::string_view sha) const {
+    if (bundles_.empty() || !isCommitSha40(sha)) return {};
+    const auto file = bundles_ / (std::string(sha) + ".bundle");
+    std::error_code ec;
+    return fs::is_regular_file(fs::symlink_status(file, ec)) ? file : fs::path{};
+}
 
 fs::path PackageCache::resolveCacheRoot() {
     if (const char* envCache = std::getenv("ROOK_PKG_CACHE"); envCache && *envCache) {
@@ -761,7 +768,7 @@ ResolvedRevision PackageCache::resolveRevision(std::string_view canonicalId,
     if (rev.kind == RevisionKind::CommitSha) {
         std::string sha = normalizeCommitSha40(rev.commitSha);
         if (offline) {
-            if (tryGetCachedCommit(canonicalId, sha).has_value()) {
+            if (!bundledCommit(sha).empty() || tryGetCachedCommit(canonicalId, sha).has_value()) {
                 return ResolvedRevision{sha, std::nullopt, {}};
             }
             auto lock = lockPackage(canonicalId);
@@ -1000,7 +1007,18 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
         }
     };
 
-    if (offline) {
+    // A shipped Git bundle is just another local source of immutable objects.
+    // Import under the package lock, then use the usual admission and receipt checks.
+    const auto bundle = bundledCommit(sha);
+    if (!bundle.empty()) {
+        ensureBareRepoInitialized(bareDir);
+        if (!hasCommitInBareRepo(bareDir, sha)) {
+            auto result = runGitProcess({"--git-dir=" + bareDir.string(), "bundle", "unbundle",
+                                         bundle.string()}, false);
+            if (result.exitCode != 0 || !hasCommitInBareRepo(bareDir, sha))
+                throw PkgError(ErrorCode::RPKG009, "Invalid SDK package bundle", {{"commit", sha}});
+        }
+    } else if (offline) {
         if (storeWasCorrupted && !expectedIntegrity.has_value()) {
             throw PkgError(
                 ErrorCode::RPKG009, "Corrupt cached package detected in offline mode",
@@ -1110,7 +1128,7 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
         return CachedPackage{canonId, sha, std::move(computedIntegrity), pkgDir};
     };
 
-    if (!offline && storeWasCorrupted) {
+    if (!offline && bundle.empty() && storeWasCorrupted) {
         // If bareDir was also damaged alongside the store, allow one clean re-fetch of bareDir
         // (except on deterministic security/tree rejections RPKG003 / RPKG011).
         try {

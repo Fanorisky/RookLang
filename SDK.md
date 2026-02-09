@@ -38,3 +38,5 @@ The binary SDK requires a compatible CPU architecture, C library, and C++ runtim
 ## License and security
 
 Rook and CastleVM are licensed under the [MIT license](LICENSE). Linux binaries also compile against header-only `nlohmann/json` (MIT license). See [SECURITY.md](SECURITY.md) for vulnerability reporting guidance.
+
+The static runtime includes Mbed TLS 3.6.8 (Apache-2.0) and llhttp 9.5.0 (MIT). The SDK installs the license texts in `share/licenses/CastleVM`.

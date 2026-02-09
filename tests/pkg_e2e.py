@@ -1,4 +1,4 @@
-"""Offline end-to-end tests for Rook Git-based package management (all 22 acceptance scenarios)."""
+"""Offline end-to-end tests for Rook Git-based package management."""
 from pathlib import Path
 import json
 import os
@@ -1244,7 +1244,78 @@ def scenario_22_failed_install_preserves_state_and_platform_diag():
         assert "Castrel Engine" in pg.stderr or "platform SDK" in pg.stderr, pg.stderr
 
 
+def scenario_23_registry():
+    with tempfile.TemporaryDirectory(prefix="rook_registry_") as raw:
+        sb = Sandbox(Path(raw))
+        index = sb.work / "catalog.json"
+        env = {"ROOK_REGISTRY": str(index)}
+        entries = []
+        for version in ("1.2.0", "1.10.0", "2.0.0-beta.1"):
+            lib = sb.work / version
+            lib.mkdir()
+            (lib / "rook.json").write_text(make_lib_manifest("scores", version, "lib.rook"))
+            (lib / "lib.rook").write_text(
+                'namespace scores\nfn release() -> String { return "' + version + '" }\n')
+            output = sb.rook("package", "verify", lib, "--offline").stdout
+            digest = output.split("(")[-1].rstrip(")\n")
+            sha = sb.host.publish_dir("dev", "scores", lib, tag="v" + version)
+            entries.append({"name": "scores", "version": version, "source": "github:dev/scores",
+                            "description": "Track player points", "commit": sha, "integrity": digest})
+
+        def catalog(releases):
+            index.write_text(json.dumps({"schema": 1, "releases": releases}))
+
+        catalog(entries)
+        assert "scoreboard@1.0.0" in sb.rook("search", "scoreboard", "--offline").stdout
+        sb.rook("new", "real")
+        real = sb.work / "real"
+        sb.rook("add", "registry:scoreboard@1.0.0", "--offline", cwd=real)
+        (real / "src/main.rook").write_text(
+            'import scoreboard\nfn main() { let scores = scoreboard.Scores(); print(scores.submit("Ada", 42)) }\n')
+        fresh = {"ROOK_PKG_CACHE": str(sb.work / "empty-cache"), "ROOK_REGISTRY": str(index)}
+        sb.rook("install", "--frozen", "--offline", cwd=real, env_extra=fresh)
+        assert sb.rook("run", "--offline", "--frozen", cwd=real, env_extra=fresh).stdout == "42\n"
+        result = sb.rook("search", "PLAYER", "--offline", env_extra=env).stdout
+        assert result.index("scores@1.10.0") < result.index("scores@1.2.0")
+        assert sb.rook("search", "absent", env_extra=env).stdout == ""
+        for name, query, selected in (("current", "", 1), ("older", "@1.2.0", 0),
+                                      ("latest", "@^1.0.0", 1), ("beta", "@2.0.0-beta.1", 2)):
+            sb.rook("new", name)
+            app = sb.work / name
+            sb.rook("add", "registry:scores" + query, "--as", "points", cwd=app, env_extra=env)
+            entry = entries[selected]
+            manifest = json.loads((app / "rook.json").read_text())
+            assert manifest["dependencies"]["points"] == entry["source"] + "@" + entry["commit"], (query, manifest, entry)
+            lock = (app / "rook.lock").read_bytes()
+            package = json.loads(lock)["packages"][0]
+            for key in ("commit", "integrity", "version"):
+                assert package[key] == entry[key]
+            (app / "src/main.rook").write_text("import points\nfn main() { print(points.release()) }\n")
+            missing = {"ROOK_REGISTRY": str(sb.work / "missing")}
+            sb.rook("install", "--offline", "--frozen", cwd=app, env_extra=missing)
+            assert sb.rook("run", "--offline", "--frozen", cwd=app, env_extra=missing).stdout.strip() == entry["version"]
+            assert (app / "rook.lock").read_bytes() == lock
+
+        sb.rook("new", "clean")
+        app = sb.work / "clean"
+        before = (app / "rook.json").read_bytes()
+        for releases, code in (([entries[0], entries[0]], "RPKG002"),
+                               ([dict(entries[0], commit="bad")], "RPKG002"),
+                               ([dict(entries[0], integrity="sha256:" + "0" * 64)], "RPKG009"),
+                               ([dict(entries[0], version="1.3.0")], "RPKG009"),
+                               ([dict(entries[0], commit="a" * 40)], "RPKG010"),
+                               ([], "RPKG006")):
+            catalog(releases)
+            err = sb.rook("add", "registry:scores", "--offline", cwd=app,
+                          env_extra=env, expect_ok=False)
+            assert_err_code(err, code)
+            assert (app / "rook.json").read_bytes() == before and not (app / "rook.lock").exists()
+        catalog(entries)
+        sb.rook("add", "registry:scores@1.2.0", "--offline", cwd=app, env_extra=env)
+
+
 SCENARIOS = [
+    ("23_registry", scenario_23_registry),
     ("01_valid_library_lifecycle", scenario_01_valid_library_lifecycle),
     ("02_ordinary_github_repository", scenario_02_ordinary_github_repository),
     ("03_missing_rook_json_and_untagged", scenario_03_missing_rook_json_and_untagged),
@@ -1277,7 +1348,7 @@ def main():
         ran += 1
     if not ran:
         raise AssertionError(f"No scenarios matched filter: {only}")
-    print(f"[pkg_e2e] All {ran} scenario suites (22/22 acceptance scenarios) passed!")
+    print(f"[pkg_e2e] All {ran} scenario suites passed!")
 
 
 if __name__ == "__main__":

@@ -35,7 +35,10 @@ test "$(castlevm --version)" = "$("$build/castlevm" --version)"
 "$python" "$prefix/tests/documentation.py" "$prefix/bin/rook"
 rook build "$temp/source tree/examples/hello.rook" -o hello.rbc
 test "$(castlevm hello.rbc)" = "$(rook run "$prefix/examples/hello.rook")"
+rook search scoreboard --offline | grep -F "scoreboard@1.0.0"
 rook new sample
+(cd sample && ROOK_PKG_CACHE="$temp/empty" rook add registry:scoreboard --offline &&
+    ROOK_PKG_CACHE="$temp/fresh" rook install --frozen --offline && rook remove scoreboard)
 rook test sample
 rook build sample --native
 test "$(sample/out/sample)" = 'Hello, Rook!'

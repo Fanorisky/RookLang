@@ -1,6 +1,7 @@
 #include "Manager.hpp"
 #include "Hash.hpp"
 #include "ProjectFiles.hpp"
+#include "Registry.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -1159,8 +1160,7 @@ private:
 
 PackageManager::PackageManager(ManagerOptions opts)
     : opts_(std::move(opts)),
-      cache_(opts_.cacheRoot.has_value() ? PackageCache(*opts_.cacheRoot)
-                                         : PackageCache(PackageCache::resolveCacheRoot())) {}
+      cache_(opts_.cacheRoot ? *opts_.cacheRoot : PackageCache::resolveCacheRoot(), opts_.bundles) {}
 
 ResolvedGraph PackageManager::resolveProject(const fs::path& projectRoot,
                                              bool runCompilerAdmission) const {
@@ -1175,6 +1175,16 @@ ResolvedGraph PackageManager::resolveProject(const fs::path& projectRoot,
 
 void PackageManager::addDependency(const fs::path& projectRoot, std::string_view spec,
                                    std::optional<std::string> aliasOverride) const {
+    add(projectRoot, spec, std::move(aliasOverride), nullptr);
+}
+
+void PackageManager::addRelease(const fs::path& projectRoot, const Release& release,
+                                std::optional<std::string> aliasOverride) const {
+    add(projectRoot, release.spec(), std::move(aliasOverride), &release);
+}
+
+void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
+                         std::optional<std::string> aliasOverride, const Release* release) const {
     if (opts_.frozen) {
         throw PkgError(ErrorCode::RPKG009, "Cannot modify dependencies with --frozen");
     }
@@ -1263,13 +1273,19 @@ void PackageManager::addDependency(const fs::path& projectRoot, std::string_view
         ResolvedRevision rev =
             cache_.resolveRevision(canonicalId, ownerRepo, loc.revision, opts_.offline);
         CachedPackage checkedOut =
-            cache_.checkoutCommit(canonicalId, ownerRepo, rev.commitSha, std::nullopt, opts_.offline);
+            cache_.checkoutCommit(canonicalId, ownerRepo, rev.commitSha,
+                                  release ? std::optional(release->integrity) : std::nullopt,
+                                  opts_.offline);
 
         // Step 3-8: Validate remote package manifest BEFORE choosing default alias!
         Manifest remoteManifest = Manifest::loadFromDir(
             checkedOut.pkgDir, ManifestRole::GitLibrary, ownerRepo, false);
         (void)remoteManifest.validateEntryOnDisk(checkedOut.pkgDir, ownerRepo);
 
+        if (release && (release->name != remoteManifest.name ||
+                        !release->version.exactEquals(*remoteManifest.version)))
+            throw PkgError(ErrorCode::RPKG009, "Registry release does not match package manifest",
+                           {{"name", release->name}, {"version", release->version.toString()}});
         alias = aliasOverride.value_or(remoteManifest.name);
         if (alias == rootManifest.name && !aliasOverride.has_value()) {
             throw PkgError(ErrorCode::RPKG002,
@@ -1310,6 +1326,13 @@ void PackageManager::addDependency(const fs::path& projectRoot, std::string_view
                        /*runAdmission=*/true);
     ResolvedGraph solved =
         solver.solve(canonicalProjectRoot, candidateManifest, ManifestRole::RootProject);
+
+    if (release) {
+        const auto& entry = solved.lockfile.packages.at(release->source.canonicalId());
+        if (entry.commit != release->source.revision.commitSha ||
+            entry.integrity != release->integrity || entry.version != release->version.toString())
+            throw PkgError(ErrorCode::RPKG009, "Resolved lockfile differs from registry release");
+    }
 
     // Stage and atomically commit rook.json (and rook.lock when Git packages exist or rook.lock existed)
     std::vector<std::pair<std::string, std::string>> writes;

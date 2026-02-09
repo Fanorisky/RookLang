@@ -42,7 +42,7 @@ bool isReservedRookKeyword(std::string_view text) noexcept {
         "fn",      "class", "extends", "override", "let",      "var",    "while",
         "if",      "else",  "return",  "break",    "continue", "for",    "in",
         "true",    "false", "import",  "extern",   "this",     "public", "protected",
-        "private", "match", "yield",   "comptime", "super"};
+        "private", "match", "yield",   "comptime", "super", "async", "await"};
     return std::ranges::find(keywords, text) != std::end(keywords);
 }
 

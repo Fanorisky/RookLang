@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [CLI and projects](toolchain.md) · [Core and collections](collections.md)
 
-The `json`, `fs`, `path`, `env`, `time`, `bytes`, and `process` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, RBC 7 bytecode and native executables.
+The `json`, `fs`, `path`, `env`, `time`, `bytes`, `process`, and `http` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, RBC 7 bytecode and native executables.
 
 ## JSON
 

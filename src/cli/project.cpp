@@ -4,6 +4,7 @@
 #include "pkg/Locator.hpp"
 #include "pkg/Manager.hpp"
 #include "pkg/Manifest.hpp"
+#include "pkg/Registry.hpp"
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -18,12 +19,19 @@ void write(const fs::path& path, const std::string& text) {
     if (!(out << text).flush()) throw std::runtime_error("cannot write " + path.string());
 }
 
+fs::path sdkRegistry() {
+    const auto lib = paths().lib;
+    const auto source = fs::path(ROOK_SOURCE_DIR);
+    return (lib == source / "lib" ? source : lib) / "registry";
+}
+
 pkg::ManagerOptions makeManagerOptions(bool offline, bool frozen, bool cacheOnlyNoFetch = false) {
     pkg::ManagerOptions opts;
     opts.offline = offline;
     opts.frozen = frozen;
     opts.cacheOnlyNoFetch = cacheOnlyNoFetch;
     opts.sdkRoots = sdkRoots();
+    opts.bundles = sdkRegistry() / "bundles";
     return opts;
 }
 
@@ -167,11 +175,26 @@ void init(const fs::path& dir, const std::string& kind) {
     std::cout << "Created " << name << " in " << dir.string() << "\n";
 }
 
+static pkg::Registry registry() {
+    if (auto* path = std::getenv("ROOK_REGISTRY"); path && *path)
+        return pkg::Registry(path);
+    return pkg::Registry(sdkRegistry() / "index.json");
+}
+
+void pkgSearch(const std::string& query) {
+    registry().search(query, std::cout);
+}
+
 void pkgAdd(const std::string& spec, const std::optional<std::string>& alias, bool offline) {
     auto root = findProjectRootForCommand();
     pkg::PackageManager mgr(makeManagerOptions(offline, false));
     try {
-        mgr.addDependency(root, spec, alias);
+        if (spec.starts_with("registry:")) {
+            auto index = registry();
+            mgr.addRelease(root, index.resolve(std::string_view(spec).substr(9)), alias);
+        } else {
+            mgr.addDependency(root, spec, alias);
+        }
     } catch (const pkg::PkgError& e) {
         throw std::runtime_error(e.format() + "\n\nInstallation aborted.");
     }
