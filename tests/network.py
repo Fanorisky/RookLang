@@ -35,6 +35,16 @@ async fn route(request: http.Request) -> http.Response {
     return http.Response(201, fields, request.body)
 }
 
+fn abandonedPort() -> Int {
+    let unused = expect(http.listen("127.0.0.1", 0))
+    return unused.port
+}
+
+fn dropDriver(server: http.Server) {
+    let serving = http.serve(server, route)
+    assert(serving.resume(), "idle driver")
+}
+
 async fn roundtrip(server: http.Server, base: String, ca: String) {
     let serving = http.serveN(server, route, 2)
     let fields = http.headers()
@@ -47,6 +57,7 @@ async fn roundtrip(server: http.Server, base: String, ca: String) {
         if !slow.done() { slow.resume() }
         if !fast.done() { fast.resume() }
         if !serving.done() { serving.resume() }
+        if turns == 0 { collect() }
         turns += 1
         assert(turns < 5000, "loopback timeout")
         yield
@@ -92,10 +103,31 @@ async fn cancelDuringRequest(python: String) {
     reuse.close()
 }
 
+async fn externalServer(base: String) {
+    let chunked = expect(await http.get(base + "/chunked"))
+    assert(chunked.status == 404 && expect(bytes.decodeUtf8(chunked.body)) == "abcdef", "chunked")
+    let closed = expect(await http.get(base + "/close"))
+    assert(expect(bytes.decodeUtf8(closed.body)) == "payload", "connection-delimited response")
+    let empty = expect(await http.get(base + "/empty"))
+    assert(empty.status == 204 && empty.body.length == 0, "no content")
+    let info = expect(await http.get(base + "/early"))
+    assert(info.status == 200 && core.valueOr(info.headers.get("link"), "") == "", "early hints")
+    let large = expect(await http.get(base + "/large"))
+    assert(large.body.length == 131072 && bytes.get(large.body, 65535) == 255 && bytes.get(large.body, 65536) == 0,
+           "binary payload across reads")
+    let head = expect(await http.send(http.Request("HEAD", base, http.headers(), empty.body)))
+    assert(head.status == 200 && head.body.length == 0, "HEAD without response body")
+    assert(core.valueOr(head.headers.get("content-length"), "") == "777", "HEAD metadata")
+}
+
 async fn main() {
     let args = env.args()
     await cancelDuringRequest(args[1])
-    let server = expect(http.listen("127.0.0.1", 0))
+    let port = abandonedPort()
+    collect()
+    let server = expect(http.listen("127.0.0.1", port))
+    dropDriver(server)
+    collect()
     let address = "http://127.0.0.1:" + str(server.port)
     await roundtrip(server, address, "")
     assert(failed(await http.get(address)), "closed server")
@@ -105,8 +137,7 @@ async fn main() {
     let empty = expect(bytes.fromArray([]))
     let invalid = http.Request("POST", address, fields, empty)
     assert(failed(await http.send(invalid)), "reserved framing header")
-    let chunked = expect(await http.get(args[0]))
-    assert(chunked.status == 404 && expect(bytes.decodeUtf8(chunked.body)) == "abcdef", "chunked")
+    await externalServer(args[0])
     let idle = expect(http.listen("127.0.0.1", 0))
     let handle = http.serve(idle, route)
     assert(handle.resume(), "idle server")
@@ -138,11 +169,40 @@ async fn main() {
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
-    def do_GET(self):
-        self.send_response(404)
-        self.send_header("Transfer-Encoding", "chunked")
+    def do_HEAD(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "777")
         self.end_headers()
-        self.wfile.write(b"3\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n")
+
+    def do_GET(self):
+        if self.path == "/chunked":
+            self.send_response(404)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b"3\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n")
+        elif self.path == "/close":
+            self.send_response(200)
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(b"payload")
+        elif self.path == "/empty":
+            self.send_response(204)
+            self.end_headers()
+        elif self.path == "/early":
+            self.send_response_only(103)
+            self.send_header("Link", "</style.css>")
+            self.end_headers()
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif self.path == "/large":
+            payload = bytes(range(256)) * 512
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+        else:
+            self.send_error(404)
 
     def log_message(self, *args):
         pass
@@ -154,7 +214,7 @@ def main():
         root = Path(folder)
         source, rbc, exe = root / "app.rook", root / "app.rbc", root / "app"
         source.write_text(APP)
-        args = ["--", f"http://127.0.0.1:{server.server_port}/chunked", sys.executable]
+        args = ["--", f"http://127.0.0.1:{server.server_port}", sys.executable]
         if shutil.which("openssl"):
             subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
                             "-keyout", "key.pem", "-out", "cert.pem", "-days", "1",
