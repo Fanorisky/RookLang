@@ -28,6 +28,7 @@ if(ROOK_SANITIZE)
 endif()
 add_test(NAME install_and_embed COMMAND ${CMAKE_COMMAND}
     "-Dsource=${PROJECT_SOURCE_DIR}" "-Dbuild=${PROJECT_BINARY_DIR}"
+    "-Ddatadir=${CMAKE_INSTALL_DATADIR}"
     "-Dcc=${CMAKE_C_COMPILER}" "-Dcxx=${CMAKE_CXX_COMPILER}" "-Dlink_flags=${host_link_flags}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/host.cmake")
 set_tests_properties(install_and_embed PROPERTIES TIMEOUT 180)

@@ -22,3 +22,16 @@ execute_process(COMMAND "${build}/test-host/compile_and_run" "${source}/examples
 if(NOT compiled MATCHES "fib\\(10\\) = 55")
     message(FATAL_ERROR "Incorrect result from embedded compiler: ${compiled}")
 endif()
+
+# Run the same cooperative HTTP exchange through an installed C bytecode
+# host and a C++ host that compiles source with the installed standard library.
+execute_process(COMMAND "${stage}/bin/rook" build "${host}/loopback.rook" -o "${stage}/loopback.rbc"
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${build}/test-host/host" "${stage}/loopback.rbc"
+    OUTPUT_VARIABLE http_bytecode COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${build}/test-host/compile_and_run" "${host}/loopback.rook"
+    "${stage}/${datadir}/rook" OUTPUT_VARIABLE http_source OUTPUT_STRIP_TRAILING_WHITESPACE
+    COMMAND_ERROR_IS_FATAL ANY)
+if(NOT http_bytecode MATCHES "^42[\r\n]" OR NOT http_source STREQUAL "42")
+    message(FATAL_ERROR "Incorrect embedded HTTP response from C or C++ host")
+endif()
