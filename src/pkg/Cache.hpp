@@ -93,7 +93,7 @@ public:
 
 private:
     std::filesystem::path root_, bundles_;
-    std::filesystem::path bundledCommit(std::string_view sha) const;
+    std::filesystem::path bundledCommit(std::string_view canonicalId, std::string_view sha) const;
 };
 
 } // namespace rook::pkg
