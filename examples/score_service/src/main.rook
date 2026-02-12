@@ -1,0 +1,90 @@
+import bytes
+import core
+import env
+import http
+import json
+import scoreboard
+
+class ScoreService {
+    private var board: scoreboard.Scores = scoreboard.Scores()
+
+    async fn handle(request: http.Request) -> http.Response {
+        if request.url != "/score" { return http.text(404, "Unknown route") }
+        let player = core.valueOr(request.headers.get("x-player"), "")
+        if player == "" { return http.text(400, "Missing X-Player") }
+
+        if request.method == "GET" {
+            return match this.board.best(player) {
+                Some(points) => http.text(200, str(points))
+                None => http.text(404, "No score yet")
+            }
+        }
+        if request.method != "PUT" {
+            let reply = http.text(405, "Use GET or PUT")
+            reply.headers.set("allow", "GET, PUT")
+            return reply
+        }
+        match bytes.decodeUtf8(request.body) {
+            Ok(text) => {
+                match json.asInt(json.Value.Number(text)) {
+                    Ok(points) => { return http.text(200, str(this.board.submit(player, points))) }
+                    Err(_) => {}
+                }
+            }
+            Err(_) => {}
+        }
+        return http.text(400, "Expected an integer")
+    }
+}
+
+async fn main() -> Int {
+    var port = 8080
+    let args = env.args()
+    if args.length > 0 {
+        match json.asInt(json.Value.Number(args[0])) {
+            Ok(number) => { port = number }
+            Err(message) => { print(message); return 1 }
+        }
+    }
+    match http.listen("127.0.0.1", port) {
+        Ok(server) => {
+            let scores = ScoreService()
+            print("Listening on http://127.0.0.1:" + str(server.port) + "/score")
+            match await http.serve(server, scores.handle) {
+                Ok(_) => { return 0 }
+                Err(message) => print(message)
+            }
+        }
+        Err(message) => print(message)
+    }
+    return 1
+}
+
+private fn check(service: ScoreService, method: String, player: String, input: String,
+                 status: Int, expected: String) {
+    let fields = http.headers()
+    fields.set("x-player", player)
+    match bytes.encodeUtf8(input) {
+        Ok(body) => {
+            let task = service.handle(http.Request(method, "/score", fields, body))
+            while task.resume() {}
+            let reply = task.value()
+            assert(reply.status == status, "unexpected HTTP status")
+            match bytes.decodeUtf8(reply.body) {
+                Ok(text) => assert(text == expected, "unexpected score response")
+                Err(message) => assert(false, message)
+            }
+        }
+        Err(message) => assert(false, message)
+    }
+}
+
+test "a lower score cannot replace the player's best" {
+    let service = ScoreService()
+    check(service, "GET", "Ada", "", 404, "No score yet")
+    check(service, "PUT", "Ada", "42", 200, "42")
+    check(service, "PUT", "Ada", "17", 200, "42")
+    check(service, "PUT", "Ada", "9.5", 400, "Expected an integer")
+    check(service, "GET", "Ada", "", 200, "42")
+    check(service, "GET", "Lin", "", 404, "No score yet")
+}

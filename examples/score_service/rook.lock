@@ -1,0 +1,20 @@
+{
+  "lockfileVersion": 1,
+  "root": {
+    "scoreboard": {
+      "id": "github:fanorisky/rooklang",
+      "spec": "github:Fanorisky/RookLang@98f9d67bbcfeb675a0063c8234ff6a0f6d14c4a5"
+    }
+  },
+  "packages": [
+    {
+      "id": "github:fanorisky/rooklang",
+      "source": "github:Fanorisky/RookLang",
+      "version": "1.0.0",
+      "rev": "98f9d67bbcfeb675a0063c8234ff6a0f6d14c4a5",
+      "commit": "98f9d67bbcfeb675a0063c8234ff6a0f6d14c4a5",
+      "integrity": "sha256:e2cfa7343c5274bb001c812afaf53a6f53dae4d55db9a74c37c55ed89d970173",
+      "dependencies": {}
+    }
+  ]
+}

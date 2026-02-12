@@ -29,6 +29,7 @@ Use [Castrel Engine](https://github.com/Fanorisky/CastrelEngine) for games. Inst
 ## Where to go next
 
 - [Language guide](docs/language.md) and [standard library](docs/collections.md)
+- [Run a local HTTP score service](docs/application.md#run-a-score-service-offline) using a package installed offline
 - [Project commands and editor setup](docs/toolchain.md)
 - [Embedding the compiler or VM](docs/embedding.md)
 - [Release notes](CHANGELOG.md)
