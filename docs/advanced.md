@@ -182,7 +182,9 @@ Use `--profile` to inspect resume and await counts, inclusive resume time,
 elapsed await time, peak suspended task count, allocations, GC pauses and
 completed HTTP operations. Client and server latencies are counted separately
 in the same total. Nested task times overlap. Error traces identify each
-async function in the resume chain.
+async function in the resume chain. With profiling enabled, a failed
+process or HTTP operation prints the caller stack even when the application
+handles the error through `Result`. Trace events omit argument values.
 
 See the [async task tests](../tests/cases/async.rook).
 

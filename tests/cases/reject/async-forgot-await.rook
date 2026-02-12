@@ -1,0 +1,3 @@
+// Use await to get the task result
+async fn answer() -> Int { return 42 }
+async fn main() { let value: Int = answer() }

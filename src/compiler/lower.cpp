@@ -130,6 +130,13 @@ class Lower {
         emit(Op::Load, dst, local.reg, literal("Int", Op::Int, 0));
         return dst;
     }
+    std::string taskHint(const std::string& type) const {
+        std::string hint = frame && frame->task ? "Use await to get the task result"
+                                                : "Use await inside an async function";
+        if (type == "Task<core::Result<process::Completed,String>>")
+            hint += " or use process.runBlocking for synchronous calls";
+        return hint;
+    }
     int coerce(int r, const std::string& expected) {
         auto t = type(r);
         if (t == "Void") error("expected a value, got Void");
@@ -145,7 +152,9 @@ class Lower {
             emit(Op::Builtin, dst, -1, -1, CV_ToFloat32, {wide});
             return dst;
         }
-        error("expected " + displayType(expected) + ", got " + displayType(t));
+        auto message = "expected " + displayType(expected) + ", got " + displayType(t);
+        if (t == "Task<" + expected + ">") message += ". " + taskHint(t);
+        error(message);
     }
     int value(const Expr& e, const std::string& expected = {}) {
         Site site(*this, e.token.loc);
@@ -645,7 +654,8 @@ class Lower {
         } else if (t == "Int" || t == "String")
             missing.insert("_");
         else
-            error("match requires an enum, Bool, Int or String");
+            error(t.starts_with("Task<") ? "cannot match " + displayType(t) + ". " + taskHint(t)
+                                         : "match requires an enum, Bool, Int or String");
         std::vector<int> done, failures;
         int result = -1;
         std::string resultType = expected == "*" ? "" : expected;

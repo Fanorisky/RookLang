@@ -162,6 +162,8 @@ def main():
         profiled = run(executable, "--profile", "--", str(root), "--profile", "--debug",
                        "--limit", "--", "")
         assert profiled.stdout == "ok\n" and "Castle profile" in profiled.stderr
+        assert "Castle async error: process" in profiled.stderr
+        assert "at async process::run (" in profiled.stderr and "at async main (" in profiled.stderr
         assert "__rook_" not in run(rook, "api").stdout
 
 
