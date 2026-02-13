@@ -18,6 +18,9 @@ jobs:
             sanitize: 'ON'
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y ninja-build nlohmann-json3-dev
       - name: Configure
         run: >
@@ -37,6 +40,9 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
       - run: brew install gcc ninja nlohmann-json openssl@3
       - name: Compile and test with Homebrew GCC
         run: |
@@ -50,6 +56,9 @@ jobs:
     steps:
       - run: git config --global core.autocrlf input
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
       - uses: cygwin/cygwin-install-action@v7
         with:
           packages: tar xz gcc-g++ cmake ninja git python3 openssl ca-certificates curl

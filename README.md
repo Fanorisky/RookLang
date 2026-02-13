@@ -27,6 +27,11 @@ The program prints `Score 65`. Add a variant to `Pickup` and the compiler will i
 
 ## Build on Linux
 
+Clone with `git clone --recurse-submodules https://github.com/Fanorisky/RookLang.git`.
+In an existing checkout, run `git submodule update --init --recursive` after
+pulling updates. The source package produced by `tools/package.sh` includes
+CastleVM and builds offline after you install the system dependencies.
+
 Use a C++20 compiler, a C11 compiler for native builds, CMake 3.20 or newer, and nlohmann/json 3.9 or newer. The test suite uses Python 3.9 or newer. On Debian or Ubuntu, install the prerequisites with `sudo apt install build-essential cmake ninja-build nlohmann-json3-dev python3 git openssl`.
 
 ```sh
@@ -36,7 +41,7 @@ ctest --test-dir build --output-on-failure -j 2
 build/rook run examples/hello.rook
 ```
 
-The example prints `Hello, Rook!` followed by `fib(10) = 55`. The build includes a pinned copy of the CastleVM sources and requires no additional repository checkout.
+The example prints `Hello, Rook!` followed by `fib(10) = 55`. The compiler and native executables use the same CastleVM runtime.
 
 ### macOS and Windows builds
 

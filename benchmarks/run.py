@@ -111,8 +111,23 @@ def cmake_config_suffix(build_type):
 
 
 def dependency_pin(root, name):
-    """Read the existing CMake pin and independently hash its archive when present."""
+    """Read the parent Git tree, an exported revision or a legacy archive pin."""
     root = Path(root)
+    dependency = root / 'deps' / name
+    if (root / '.git').exists():
+        try:
+            record = subprocess.check_output(['git', '-C', root, 'ls-tree', 'HEAD', '--',
+                                              f'deps/{name}'], text=True, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.CalledProcessError):
+            record = ''
+        match = re.match(r'160000 commit ([0-9a-f]{40,64})\t', record)
+        if match:
+            return {'kind': 'git_submodule', 'commit': match[1]}
+    revision = dependency / '.revision'
+    if revision.is_file():
+        commit = revision.read_text().strip()
+        if re.fullmatch(r'[0-9a-f]{40,64}', commit):
+            return {'kind': 'source_package', 'commit': commit}
     config = root / 'deps' / f'{name}.cmake'
     result = {'config_sha256': sha256_file(config) if config.is_file() else None}
     if not config.is_file():
@@ -162,6 +177,18 @@ def selected_dependency_info(source, build_dir, dependency, override, declared):
             transitive_pin = dependency_pin(selected_source, 'CastleVM')
             if transitive_pin.get('commit'):
                 selected['transitive_castlevm_pin'] = transitive_pin
+        return selected
+
+    if declared.get('kind') in ('git_submodule', 'source_package'):
+        directory = Path(source) / 'deps' / dependency
+        selected = {'kind': declared['kind'], 'present': (directory / 'CMakeLists.txt').is_file()}
+        if (directory / '.git').exists():
+            selected['source_state'] = git_info(directory)
+            selected['matches_pin'] = selected['source_state'].get('revision') == declared['commit']
+        elif selected['present']:
+            selected['source_tree'] = tree_info(directory)
+        if dependency == 'RookLang' and selected['present']:
+            selected['transitive_castlevm_pin'] = dependency_pin(directory, 'CastleVM')
         return selected
 
     archive = declared.get('archive_sha256_actual') or declared.get('archive_sha256')

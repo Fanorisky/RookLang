@@ -36,7 +36,7 @@ ctest --test-dir build-asan --output-on-failure -j 2
 
 ## Work with CastleVM
 
-A default build verifies the SHA-256 digest in `deps/CastleVM.cmake` and extracts `deps/CastleVM.tar.gz` into the build tree. The archive contains the upstream CMake files, headers, and source at the recorded commit. Once system dependencies are installed, no network access or credentials for another repository are required.
+Git pins CastleVM as the `deps/CastleVM` submodule. Run `git submodule update --init --recursive` before configuring a fresh checkout. CMake reads the local sources without network access. Release source packages include the dependency files and the selected revision.
 
 To test uncommitted VM changes, point CMake at the checkout.
 
@@ -47,7 +47,7 @@ cmake --build build-local -j 2
 ctest --test-dir build-local --output-on-failure -j 2
 ```
 
-To select a committed revision, run `tools/pin-castlevm.sh ../CastleVM HEAD` or replace `HEAD` with a commit ID. Check the revision and archive digest together. Rebuild in a directory without a source override and run the complete test suite before committing the two dependency files.
+To select a committed revision, run `tools/pin-castlevm.sh ../CastleVM HEAD` or replace `HEAD` with a commit ID. The script stages the updated submodule. Push the CastleVM commit to its public remote before committing the new pin. Rebuild without a source override and run the full suite.
 
 ## Include a registry release offline
 
