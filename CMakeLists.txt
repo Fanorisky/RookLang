@@ -88,6 +88,8 @@ install(EXPORT RookTargets NAMESPACE Rook:: DESTINATION "${rook_cmake_dir}")
 install(FILES "${PROJECT_BINARY_DIR}/RookConfig.cmake"
               "${PROJECT_BINARY_DIR}/RookConfigVersion.cmake" DESTINATION "${rook_cmake_dir}")
 install(DIRECTORY include/rook DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES cmake/licenses/nlohmann-json.txt
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/nlohmann-json RENAME LICENSE)
 install(DIRECTORY registry/ DESTINATION ${CMAKE_INSTALL_DATADIR}/rook/registry)
 install(DIRECTORY lib/ DESTINATION ${CMAKE_INSTALL_DATADIR}/rook FILES_MATCHING PATTERN "*.rook")
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR AND BUILD_TESTING)
