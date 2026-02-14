@@ -1598,6 +1598,8 @@ void PackageManager::verifyPackage(const fs::path& packageRoot, std::ostream& ou
     selfCtx.declaredName = manifest.name;
     selfCtx.imports = graph.rootImports;
     compileOpts.packageGraph[selfId] = std::move(selfCtx);
+    for (const auto& [component, _] : manifest.native)
+        compileOpts.nativeOwners->at(component) = selfId;
     compileOpts.roots = {canonicalRoot / "src", canonicalRoot};
     compileOpts.roots.insert(compileOpts.roots.end(), opts_.sdkRoots.begin(), opts_.sdkRoots.end());
 

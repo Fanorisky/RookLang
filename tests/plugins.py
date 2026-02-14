@@ -42,6 +42,7 @@ with tempfile.TemporaryDirectory(prefix="rook plugins ") as tmp:
     target = root / "stage"
     staging = [rook, "stage-plugins", consumer, "--target", host, "-o", target]
     run(rook, "check", pkg, "--offline")
+    run(rook, "package", "verify", pkg, "--offline")
     run(rook, "check", pkg, "--target", "unknown-platform-libc", error="unsupported target")
     run(rook, "check", pkg, "--target", "armv7-android-bionic28", error="unsupported target")
     run(rook, "run", consumer, error="--trust-plugins")
@@ -152,3 +153,10 @@ with tempfile.TemporaryDirectory(prefix="rook plugins ") as tmp:
         next((cache / "native").glob("*/artifacts/sample" + dyn.suffix)), error="signature mismatch")
     consumer.write_text('extern plugin "absent" { fn answer() -> Int }\nfn main() {}')
     run(rook, "check", consumer, error="not declared in this package")
+    app = root / "app"
+    run(rook, "new", app)
+    run(rook, "add", "../sample", "--offline", cwd=app)
+    (app / "src/main.rook").write_text("import sample as testlib\nfn main() { print(testlib.answer()) }")
+    assert run(rook, "run", *flags, cwd=app) == "42"
+    (app / "src/main.rook").write_text('extern plugin "sample" { fn answer() -> Int }\nfn main() {}')
+    run(rook, "check", app, error="not declared in this package")
