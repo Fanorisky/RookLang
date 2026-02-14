@@ -2,6 +2,7 @@
 
 #include "Diagnostics.hpp"
 #include "Locator.hpp"
+#include "Native.hpp"
 #include "Semver.hpp"
 
 #include <cstdint>
@@ -44,6 +45,7 @@ struct Manifest {
     std::optional<std::string> rookConstraintRaw;
     std::optional<Constraint> rookConstraint;
     std::map<std::string, DependencyDecl> dependencies;
+    NativeComponents native;
 
     bool hasGitDependencies() const noexcept;
 

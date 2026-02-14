@@ -69,6 +69,7 @@ struct Fn {
     std::vector<Stmt> body;
     Access access = Access::Public;
     std::string testName;
+    std::string plugin;
     bool coroutine = false, async = false, compileOnly = false;
     bool overrideMethod = false, external = false, required = false;
 };

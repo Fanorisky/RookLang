@@ -47,6 +47,7 @@ add_library(rook_pkg STATIC
     src/pkg/Hash.cpp
     src/pkg/Cache.cpp
     src/pkg/Manifest.cpp
+    src/pkg/Native.cpp
     src/pkg/Lockfile.cpp
     src/pkg/Manager.cpp)
 target_include_directories(rook_pkg PUBLIC
@@ -55,7 +56,7 @@ target_include_directories(rook_pkg PUBLIC
 target_link_libraries(rook_pkg PUBLIC rook_compiler nlohmann_json::nlohmann_json)
 target_compile_definitions(rook_pkg PUBLIC ROOK_VERSION="${PROJECT_VERSION}")
 
-add_executable(rook src/cli/native.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp)
+add_executable(rook src/cli/native.cpp src/cli/plugins.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp)
 target_link_libraries(rook PRIVATE rook_compiler rook_pkg nlohmann_json::nlohmann_json)
 set_target_properties(rook castlevm PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 if(CASTLEVM_PLATFORM_TARGET)

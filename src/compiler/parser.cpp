@@ -1,4 +1,5 @@
 #include "ast.hpp"
+#include "rook/plugin_contract.hpp"
 #include <algorithm>
 #include <set>
 #include <string_view>
@@ -549,7 +550,23 @@ class Parser {
                 m.objects.push_back(object());
             else {
                 bool calc = eat("comptime");
-                auto fn = function(false, eat("extern"));
+                bool external = eat("extern");
+                if (external && eat("plugin")) {
+                    if (calc || access != Access::Public)
+                        error("plugin declarations must be public runtime functions");
+                    if (cur().kind != Kind::String || !plugin::identifier(cur().text))
+                        error("expected a plugin identifier in quotes");
+                    auto component = ts[at++].text;
+                    want("{");
+                    if (is("}")) error("expected a plugin function");
+                    while (!eat("}")) {
+                        auto binding = function(false, true);
+                        binding.plugin = component;
+                        m.functions.push_back(std::move(binding));
+                    }
+                    continue;
+                }
+                auto fn = function(false, external);
                 if (calc && (fn.external || fn.coroutine || fn.async))
                     error("comptime requires a regular function body");
                 fn.compileOnly = calc;

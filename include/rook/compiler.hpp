@@ -42,6 +42,9 @@ struct CompileOptions {
     std::vector<fs::path> sdkRoots;
     std::map<std::string, PackageContext> packageGraph;
     std::map<std::string, std::string> rootPackages;
+    // When building a manifest graph, only the owning package may declare a
+    // component's exports. Standalone embedding hosts may supply their own.
+    std::optional<std::map<std::string, std::string>> nativeOwners;
 };
 Program compile(const fs::path& input, const CompileOptions& opts = {});
 } // namespace rook

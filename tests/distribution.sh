@@ -26,6 +26,9 @@ cmp "$name/deps/CastleVM/LICENSE" "$sdk/share/licenses/CastleVM/LICENSE"
 cmp "$name/cmake/licenses/nlohmann-json.txt" "$sdk/share/licenses/nlohmann-json/LICENSE"
 test -s "$sdk/share/licenses/CastleVM/MbedTLS.txt"
 test -s "$sdk/share/licenses/CastleVM/llhttp.txt"
+cmp "$name/deps/CastleVM/include/rook/plugin.h" "$sdk/include/rook/plugin.h"
+test -s "$sdk/lib/cmake/RookPlugin/RookPluginConfig.cmake"
+test -s "$sdk/docs/plugins.md"
 test -s "$name/registry/index.json"
 test -s "$name/SECURITY.md"
 cmp "$name/CHANGELOG.md" "$sdk/CHANGELOG.md"
@@ -51,6 +54,8 @@ rook new sample
 rook test sample
 rook build sample --native
 test "$(sample/out/sample)" = 'Hello, Rook!'
+rook new demo_plugin --plugin
+ROOK_PKG_CACHE="$temp/plugins" rook test demo_plugin --offline --trust-plugins
 if ldd "$prefix/bin/rook" "$prefix/bin/castlevm" sample/out/sample | grep -Ei 'lib(SDL|png)'; then
     echo "The standalone SDK must not depend on Castrel's graphics stack" >&2
     exit 1

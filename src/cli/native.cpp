@@ -1,4 +1,4 @@
-#include "project.hpp"
+#include "plugins.hpp"
 #include "rook/host.hpp"
 #include <cerrno>
 #include <cstring>
@@ -9,14 +9,18 @@
 #include <unistd.h>
 
 namespace rook::cli {
-namespace {
-void execute(const std::vector<std::string>& args) {
+void runTool(const std::vector<std::string>& args) {
     std::vector<char*> argv;
     for (auto& s : args)
         argv.push_back(const_cast<char*>(s.c_str()));
     argv.push_back(nullptr);
     pid_t pid;
-    int error = posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), host::environment());
+    posix_spawn_file_actions_t actions;
+    if (posix_spawn_file_actions_init(&actions)) throw std::runtime_error("cannot set up tool I/O");
+    int error = posix_spawn_file_actions_adddup2(&actions, STDERR_FILENO, STDOUT_FILENO);
+    if (!error)
+        error = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), host::environment());
+    posix_spawn_file_actions_destroy(&actions);
     if (error) throw std::runtime_error(args[0] + ": " + std::strerror(error));
     int status;
     while (waitpid(pid, &status, 0) == -1)
@@ -24,6 +28,7 @@ void execute(const std::vector<std::string>& args) {
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
         throw std::runtime_error("native tool failed: " + args[0]);
 }
+namespace {
 struct Temp {
     fs::path dir;
     explicit Temp(const fs::path& parent) {
@@ -72,6 +77,8 @@ void buildNative(const Program& p, const fs::path& output, const NativeOptions& 
         link.insert(link.end(), flags.begin(), flags.end());
     }
     cc.insert(cc.end(), flags.begin(), flags.end());
+    if (!native.pluginInclude.empty())
+        cc.insert(cc.end(), {"-DROOK_STATIC_PLUGINS", "-I", native.pluginInclude.string()});
     for (auto& obj : native.objects)
         link.push_back(fs::absolute(obj).string());
     link.push_back(sdk.runtime.string());
@@ -84,8 +91,11 @@ void buildNative(const Program& p, const fs::path& output, const NativeOptions& 
     cc.push_back("-fsanitize=address,undefined");
     link.push_back("-fsanitize=address,undefined");
 #endif
-    execute(cc);
-    execute(link);
+#ifdef __linux__
+    link.push_back("-ldl");
+#endif
+    runTool(cc);
+    runTool(link);
     fs::rename(exe, output);
 }
 } // namespace rook::cli
