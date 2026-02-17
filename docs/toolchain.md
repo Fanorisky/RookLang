@@ -92,8 +92,10 @@ commit to `rook.json`. The version, commit, tree SHA-256 and transitive
 dependencies are recorded in `rook.lock`. Builds and frozen installs then
 work independently of the catalog. To switch a registry pin, remove the
 dependency and add the desired release. Offline mode uses the verified Git
-cache or an SDK Git bundle, when supplied. The SDK ships the first scoreboard
-commit so it works offline even with an empty cache.
+cache or an SDK Git bundle, when supplied. The SDK ships verified Git bundles
+for scoreboard and the [native packages](plugins.md) mathx, sqlite and box2d.
+Each works offline with an empty package cache. Native builds also require a
+local toolchain and explicit trust.
 
 The catalog lives in `registry/index.json` in the Rook repository and is
 installed under `share/rook/registry`. To try a new catalog, set

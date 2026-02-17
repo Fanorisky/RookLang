@@ -58,14 +58,15 @@ void checkToolchain(std::ostream& cmake, const std::string& target) {
         os = "defined(__APPLE__) && defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)";
     else
         os = "defined(__linux__) && defined(__GLIBC__)";
-    cmake << "include(CheckCSourceCompiles)\n"
-             "unset(ROOK_COMPONENT_TARGET_MATCH CACHE)\n"
-             "check_c_source_compiles([=[\n#include <stdint.h>\n#if !("
+    cmake << "include(CheckSourceCompiles)\n"
+             "foreach(lang IN ITEMS C CXX)\n"
+             "  unset(ROOK_COMPONENT_${lang}_MATCH CACHE)\n"
+             "  check_source_compiles(${lang} [=[\n#include <stdint.h>\n#if !("
           << arch << " && " << os << ")\n#error incompatible compiler target\n#endif\n"
-          << "int main(void) { return 0; }\n]=] ROOK_COMPONENT_TARGET_MATCH)\n"
-             "if(NOT ROOK_COMPONENT_TARGET_MATCH)\n"
-             "  message(FATAL_ERROR \"Expected plugin toolchain for "
-          << target << "\")\nendif()\n";
+          << "int main(void) { return 0; }\n]=] ROOK_COMPONENT_${lang}_MATCH)\n"
+             "  if(NOT ROOK_COMPONENT_${lang}_MATCH)\n"
+             "    message(FATAL_ERROR \"Expected plugin toolchain for "
+          << target << " (${lang})\")\n  endif()\nendforeach()\n";
 }
 void write(const fs::path& path, const std::string& data) {
     std::ofstream file(path);
@@ -131,8 +132,8 @@ void stagePlugins(const pkg::NativeComponents& plugins, const fs::path& output,
     if (!plugins.empty() && !opts.trusted)
         throw std::runtime_error("building native plugins requires --trust-plugins");
     const auto t = target(opts);
-    if (fs::exists(output) &&
-        (!fs::is_directory(output) || !fs::is_empty(output) || fs::is_symlink(output)))
+    if (fs::is_symlink(output) ||
+        (fs::exists(output) && (!fs::is_directory(output) || !fs::is_empty(output))))
         throw std::runtime_error("plugin staging directory must be empty: " + output.string());
     for (auto& [_, c] : plugins) {
         auto rel = fs::weakly_canonical(output).lexically_relative(c.directory);
@@ -236,15 +237,19 @@ void preparePlugins(const Project& proj, const Program& program, const PluginOpt
         hash.update(data);
         hash.update("\0", 1);
     };
-    add("rook-plugin-build-2");
+    add("rook-plugin-build-3");
     add(t);
     add(mode(linked));
     add(opts.prebuilt ? "prebuilt" : "source");
     add(pkg::sha256FileHex(sdk / "rook/plugin.h"));
-    add(compilerIdentity(cc));
-    add(compilerIdentity(cxx));
-    for (const auto* key : {"CFLAGS", "CXXFLAGS", "LDFLAGS", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"})
-        add(compiler(key, ""));
+    if (!opts.prebuilt) {
+        add(compilerIdentity(cc));
+        add(compilerIdentity(cxx));
+        for (const auto* key :
+             {"CFLAGS", "CXXFLAGS", "LDFLAGS", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "CPATH",
+              "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH"})
+            add(compiler(key, ""));
+    }
     for (auto& [name, c] : components) {
         add(name);
         add(c.version);
@@ -295,8 +300,7 @@ void preparePlugins(const Project& proj, const Program& program, const PluginOpt
 #if defined(__CYGWIN__)
             // Git packages are extracted as data files. Windows checks execute
             // permission when mapping a DLL, including verified prebuilts.
-            if (!linked)
-                fs::permissions(out / file, fs::perms::owner_exec, fs::perm_options::add);
+            if (!linked) fs::permissions(out / file, fs::perms::owner_exec, fs::perm_options::add);
 #endif
         }
         fs::copy_file(src / "rook_static_plugins.h", out / "rook_static_plugins.h");

@@ -1,0 +1,22 @@
+import mathx as calc
+import sqlite as sql
+import box2d as physics
+
+fn main() {
+    let world = physics.world(0.0, -10.0)
+    let ball = physics.body(world, 0.0, 5.0, true)
+    physics.circle(ball, 0.5, 1.0, 0.0)
+    for i in 0..30 { physics.step(world, 1.0 / 60.0, 4) }
+    assert(physics.y(ball) < 4.0, "body did not fall")
+    let db = sql.open(":memory:")
+    let query = sql.prepare(db, "SELECT ?, ?")
+    sql.bindInt(query, 1, calc.add(19, 23))
+    sql.bindFloat(query, 2, physics.y(ball))
+    assert(sql.step(query), "no row")
+    assert(sql.columnFloat(query, 1) == physics.y(ball), "position did not round-trip")
+    print(sql.columnInt(query, 0))
+    sql.finalize(query)
+    sql.close(db)
+    physics.destroyBody(ball)
+    physics.close(world)
+}

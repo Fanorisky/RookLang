@@ -24,6 +24,27 @@ rook build --native --offline --frozen --trust-plugins
 
 The two programs print 42. The VM loads an approved library. The native executable contains the linked implementation. Both check component identity, version, dependencies, exports and signatures before initialization. A source package declares bindings in its own Rook module. Consumers use ordinary imports, including aliases.
 
+## Installed packages
+
+The registry carries three independent MIT-licensed bindings, [mathx](https://github.com/Fanorisky/rook-mathx), [sqlite](https://github.com/Fanorisky/rook-sqlite) and [box2d](https://github.com/Fanorisky/rook-box2d). SQLite is public domain. Preserve Box2D's MIT notice when redistributing it. The [combined example](../tests/registry_plugins.rook) sends a Box2D position and a mathx result through a prepared SQL statement. Run this from an extracted SDK's top directory with its `bin` on PATH.
+
+```sh
+rook new sample_app
+cp tests/registry_plugins.rook sample_app/src/main.rook
+cd sample_app
+rook add registry:mathx@1.0.0 --offline
+rook add registry:sqlite@1.0.0 --offline
+rook add registry:box2d@1.0.0 --offline
+rook install --frozen --offline
+rook run --trust-plugins --frozen --offline
+rook build --native --trust-plugins --frozen --offline
+./out/sample_app
+```
+
+Each run prints 42. To track a compatible Git release directly use `rook add Fanorisky/rook-mathx` in a fresh project.
+
+## Typed bindings
+
 ```text
 namespace sample
 extern plugin "sample" { fn answer() -> Int }
