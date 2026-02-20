@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1248 1248" role="img" aria-labelledby="title desc">
+  <title id="title">Rook</title>
+  <desc id="desc">A front-facing chess rook drawn with precise symmetrical geometric shapes and flat grayscale fills.</desc>
+  <!-- Crown -->
+  <path fill="#606167" d="M347 232H473V320H546V232H624V414H391L347 385Z"/>
+  <path fill="#44454B" d="M624 232H702V320H775V232H902V385L860 414H624Z"/>
+  <!-- Collar -->
+  <path fill="#6B6C71" d="M412 433H624V496H433L412 482Z"/>
+  <path fill="#494A4F" d="M624 433H836V482L815 496H624Z"/>
+  <!-- Tapered tower -->
+  <path fill="#696A70" d="M464 512H624V819H428Z"/>
+  <path fill="#45464B" d="M624 512H784L820 819H624Z"/>
+  <!-- Upper footing -->
+  <path fill="#707176" d="M405 839H624V930H354V889Z"/>
+  <path fill="#4A4B50" d="M624 839H842L893 889V930H624Z"/>
+  <!-- Base -->
+  <path fill="#626369" d="M338 947H624V1037H316V968Z"/>
+  <path fill="#404147" d="M624 947H909L932 968V1037H624Z"/>
+</svg>
