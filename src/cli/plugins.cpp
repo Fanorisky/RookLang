@@ -6,8 +6,13 @@
 #include <functional>
 #include <iostream>
 #include <sstream>
+#include "os.hpp"
 #include <sys/stat.h>
+#if defined(_WIN32)
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 
 namespace rook::cli {
 std::string hostTarget() {
@@ -20,6 +25,8 @@ std::string hostTarget() {
 #endif
 #if defined(__CYGWIN__)
     return cpu + "-windows-cygwin";
+#elif defined(_WIN32)
+    return cpu + "-windows-gnu";
 #elif defined(__APPLE__)
     return cpu + "-apple-darwin";
 #elif defined(__linux__) && defined(__GLIBC__)
@@ -31,7 +38,8 @@ std::string hostTarget() {
 
 namespace {
 const std::set<std::string> supported = {
-    "x86_64-linux-gnu",         "aarch64-linux-gnu",      "x86_64-windows-cygwin",
+    "x86_64-linux-gnu",         "aarch64-linux-gnu",      "x86_64-windows-gnu",
+    "x86_64-windows-cygwin",
     "x86_64-apple-darwin",      "aarch64-apple-darwin",   "wasm32-web-emscripten",
     "aarch64-android-bionic28", "armv7-android-bionic28", "x86_64-android-bionic28"};
 
@@ -52,6 +60,8 @@ void checkToolchain(std::ostream& cmake, const std::string& target) {
         os = "defined(__ANDROID__) && defined(__BIONIC__) && __ANDROID_API__ == 28";
     else if (target.ends_with("emscripten"))
         os = "defined(__EMSCRIPTEN__)";
+    else if (target.ends_with("windows-gnu"))
+        os = "defined(_WIN32) && !defined(__CYGWIN__)";
     else if (target.ends_with("cygwin"))
         os = "defined(__CYGWIN__)";
     else if (target.ends_with("darwin"))
@@ -80,9 +90,14 @@ std::string compilerIdentity(const std::string& name) {
     auto path = fs::path(name);
     if (!path.has_parent_path()) {
         std::istringstream dirs(compiler("PATH", ""));
-        for (std::string dir; std::getline(dirs, dir, ':');) {
+#ifdef _WIN32
+        constexpr char pathSep = ';';
+#else
+        constexpr char pathSep = ':';
+#endif
+        for (std::string dir; std::getline(dirs, dir, pathSep);) {
             auto candidate = fs::path(dir) / path;
-            if (fs::is_regular_file(candidate) && !access(candidate.c_str(), X_OK)) {
+            if (fs::is_regular_file(candidate) && !access(candidate.string().c_str(), X_OK)) {
                 path = candidate;
                 break;
             }
@@ -136,8 +151,10 @@ void stagePlugins(const pkg::NativeComponents& plugins, const fs::path& output,
         (fs::exists(output) && (!fs::is_directory(output) || !fs::is_empty(output))))
         throw std::runtime_error("plugin staging directory must be empty: " + output.string());
     for (auto& [_, c] : plugins) {
-        auto rel = fs::weakly_canonical(output).lexically_relative(c.directory);
-        if (rel.empty() || *rel.begin() != "..")
+        auto rel = fs::weakly_canonical(output).lexically_relative(fs::weakly_canonical(c.directory));
+        // Different Windows drives have no relative path. That still means the
+        // staging directory is outside the native sources.
+        if (!rel.empty() && *rel.begin() != "..")
             throw std::runtime_error("plugin staging directory must be outside native sources");
     }
     auto sdk = paths().include;
@@ -194,8 +211,8 @@ void stagePlugins(const pkg::NativeComponents& plugins, const fs::path& output,
                     cmake << " " << def;
                 cmake << ")\n";
             }
-            cmake << "if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)\n"
-                  << "  target_link_libraries(" << tgt << " PRIVATE m ${CMAKE_DL_LIBS})\nendif()\n";
+            if (t.ends_with("linux-gnu"))
+                cmake << "target_link_libraries(" << tgt << " PRIVATE m ${CMAKE_DL_LIBS})\n";
         }
         if (linked) {
             cmake << "target_link_libraries(rook_components INTERFACE " << tgt << ")\n";
@@ -273,7 +290,7 @@ void preparePlugins(const Project& proj, const Program& program, const PluginOpt
         if (fs::exists(dir))
             throw std::runtime_error("native cache integrity mismatch, remove " + dir.string());
         auto pattern = (cache / ".stage-XXXXXX").string();
-        if (!mkdtemp(pattern.data())) throw std::runtime_error("cannot stage native plugins");
+        if (!makeTempDir(pattern)) throw std::runtime_error("cannot stage native plugins");
         const fs::path temp = pattern;
         struct Cleanup {
             fs::path temp;
@@ -297,7 +314,7 @@ void preparePlugins(const Project& proj, const Program& program, const PluginOpt
                                               c.prebuilt.at(t + "/" + mode(linked)).path
                                         : build / file;
             fs::copy_file(origin, out / file);
-#if defined(__CYGWIN__)
+#if defined(__CYGWIN__) || defined(_WIN32)
             // Git packages are extracted as data files. Windows checks execute
             // permission when mapping a DLL, including verified prebuilts.
             if (!linked) fs::permissions(out / file, fs::perms::owner_exec, fs::perm_options::add);

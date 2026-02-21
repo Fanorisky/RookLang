@@ -102,6 +102,7 @@ struct Compilation {
     void layout(int i, int depth = 0);
     void describe(const std::function<void(const SourceSymbol&)>& report) const;
     void resolveModules();
+    void inferParameters();
     void link(bool requireMain);
     void lower(int index);
 };

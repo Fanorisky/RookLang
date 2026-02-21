@@ -1,0 +1,15 @@
+fn price(count, cost) -> Float {
+    return
+        count * cost
+}
+
+fn label(text) -> String {
+    return text
+}
+
+fn main() {
+    assert(price(2, 2.5) == 5.0, "inferred parameters and split return")
+    assert(label("λb").length == 2, "unicode length")
+    assert(substring("aλb", 1, 1) == "λ", "unicode substring")
+    print("ok")
+}

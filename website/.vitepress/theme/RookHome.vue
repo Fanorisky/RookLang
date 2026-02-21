@@ -27,7 +27,7 @@ const targets = [
   { name: 'Native C11', icon: 'c11', state: 'Available', note: 'Native executable from the same source' },
   { name: 'Linux', icon: 'linux', state: 'Available', note: 'Desktop build and run' },
   { name: 'macOS', icon: 'macos', state: 'Available', note: 'Desktop build with Homebrew GCC' },
-  { name: 'Windows', icon: 'windows', state: 'Available', note: 'Desktop build inside Cygwin' },
+  { name: 'Windows', icon: 'windows', state: 'Available', note: 'Desktop build with MinGW-w64' },
   { name: 'Web', icon: 'web', state: 'Castrel', note: 'Game host and wasm32 Emscripten plugins' },
   { name: 'Android', icon: 'android', state: 'Emulator', note: 'Castrel packaging. Checks used emulators' },
   { name: 'iOS', icon: 'ios', state: 'Later', note: 'Not supported yet' }
@@ -66,7 +66,7 @@ async function copyHome(event) {
           <h2>Targets</h2>
           <a :href="withBase('/targets.html')">All targets</a>
         </div>
-        <p class="band-lead">One Rook program can run on CastleVM or compile through C11. Desktop hosts are Linux, macOS, and Windows with Cygwin. Web and Android packaging go through Castrel. iOS is listed for later.</p>
+        <p class="band-lead">One Rook program can run on CastleVM or compile through C11. Desktop hosts are Linux, macOS, and Windows with MinGW-w64. Web and Android packaging go through Castrel. iOS is listed for later.</p>
         <ul class="target-grid">
           <li v-for="target in targets" :key="target.name" :class="{ later: target.state === 'Later' }">
             <span class="icon-tile"><RookIcon :name="target.icon" /></span>

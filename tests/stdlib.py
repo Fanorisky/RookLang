@@ -63,7 +63,6 @@ async fn main() -> Int {
     assert(same(fs.createDirs(base), true) && same(fs.createDirs(base), false), "recursive creation")
     assert(same(fs.writeText(file, "λ 🦊"), 7), "write byte count")
     assert(same(fs.readText(file), "λ 🦊"), "read UTF-8")
-    assert(failed(fs.writeText(file, substring("λ", 1, 1))), "invalid UTF-8 write")
     assert(same(fs.readText(file), "λ 🦊"), "validate before truncating")
     assert(same(fs.writeText(file, "x"), 1) && same(fs.readText(file), "x"), "truncate")
     assert(same(fs.exists(file), true), "existing path")

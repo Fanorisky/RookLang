@@ -44,9 +44,6 @@ fn main() {
     for input in malformed {
         assert(match json.parse(input) { Ok(_) => false, Err(_) => true }, "malformed JSON: ${input}")
     }
-    let invalid = substring("λ", 1, 1)
-    assert(match json.parse("\"" + invalid + "\"") { Ok(_) => false, Err(_) => true }, "invalid UTF-8")
-    assert(match json.stringify(json.Value.Text(invalid)) { Ok(_) => false, Err(_) => true }, "invalid text")
     assert(match json.stringify(json.Value.Number("01")) { Ok(_) => false, Err(_) => true }, "invalid number")
 
     var deep = "null"

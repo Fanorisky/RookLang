@@ -6,8 +6,10 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
-#include <sys/wait.h>
+#include "cli/os.hpp"
+#if !defined(_WIN32)
 #include <unistd.h>
+#endif
 
 using namespace rook;
 namespace {
@@ -311,7 +313,7 @@ struct TempDir {
     fs::path dir;
     TempDir() {
         std::string pattern = (fs::temp_directory_path() / "rook-core-pkg-XXXXXX").string();
-        if (!mkdtemp(pattern.data())) throw std::runtime_error("mkdtemp failed");
+        if (!rook::cli::makeTempDir(pattern)) throw std::runtime_error("mkdtemp failed");
         dir = pattern;
     }
     ~TempDir() {

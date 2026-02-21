@@ -93,6 +93,7 @@ Use safe relative paths, without symlinks or parent traversal. Integrity strings
 | Toolchain tuple | Registration |
 | --- | --- |
 | `x86_64-linux-gnu`, `aarch64-linux-gnu` | glibc, shared object or static |
+| `x86_64-windows-gnu` | MinGW-w64 DLL or static |
 | `x86_64-windows-cygwin` | Cygwin DLL or static |
 | `aarch64-apple-darwin`, `x86_64-apple-darwin` | macOS dylib or static |
 | `aarch64-android-bionic28`, `armv7-android-bionic28`, `x86_64-android-bionic28` | NDK API 28, static |

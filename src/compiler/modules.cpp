@@ -85,7 +85,7 @@ struct Resolver {
         if (e.kind == E::Lambda) {
             auto scope = locals;
             for (auto& p : e.params) {
-                type(p.type);
+                if (!p.type.empty()) type(p.type);
                 scope.insert(p.name);
             }
             type(e.result);
@@ -135,7 +135,7 @@ struct Resolver {
         for (auto& param : fn.generics)
             child.type(param.type);
         for (auto& p : fn.params) {
-            child.type(p.type);
+            if (!p.type.empty()) child.type(p.type);
             scope.insert(p.name);
         }
         child.type(fn.result);
@@ -156,8 +156,11 @@ struct Resolver {
             child.function(fn);
         if (o.constructor) child.function(*o.constructor);
         for (auto& v : o.variants)
-            for (auto& p : v.params)
+            for (auto& p : v.params) {
+                if (p.type.empty())
+                    throw Diagnostic("", v.name.loc, "variant payload needs a type");
                 child.type(p.type);
+            }
     }
     void module(Module& m) const {
         for (auto& macro : m.macros) {

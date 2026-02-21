@@ -5,6 +5,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sys/stat.h>
+#include "compat.hpp"
 
 namespace rook::pkg {
 
@@ -192,7 +193,7 @@ Lockfile Lockfile::parseJson(std::string_view jsonText) {
 
 Lockfile Lockfile::loadFromFile(const fs::path& lockPath) {
     struct stat st {};
-    if (::lstat(lockPath.c_str(), &st) != 0) {
+    if (::lstat(lockPath.string().c_str(), &st) != 0) {
         throw lockError("missing rook.lock at " + lockPath.string());
     }
     if (S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode)) {
@@ -209,7 +210,7 @@ Lockfile Lockfile::loadFromFile(const fs::path& lockPath) {
 std::optional<Lockfile> Lockfile::tryLoadFromDir(const fs::path& projectRoot) {
     fs::path lockPath = projectRoot / "rook.lock";
     struct stat st {};
-    if (::lstat(lockPath.c_str(), &st) != 0) {
+    if (::lstat(lockPath.string().c_str(), &st) != 0) {
         return std::nullopt;
     }
     return loadFromFile(lockPath);

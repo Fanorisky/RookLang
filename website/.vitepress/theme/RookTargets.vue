@@ -10,7 +10,7 @@ const runtimes = [
 const hosts = [
   { name: 'Linux', icon: 'linux', state: 'Available', note: 'Build and run the compiler, CastleVM, and native programs. CI covers Linux x86_64 with glibc.' },
   { name: 'macOS', icon: 'macos', state: 'Available', note: 'Build with Homebrew GCC, Ninja, and nlohmann-json. Set CC and CXX to the versioned GCC tools.' },
-  { name: 'Windows', icon: 'windows', state: 'Available', note: 'Build inside Cygwin with x86-64 GCC. The resulting programs need the Cygwin runtime.' }
+  { name: 'Windows', icon: 'windows', state: 'Available', note: 'Build with MSYS2 MinGW-w64 and x86-64 GCC. The resulting programs use the MinGW runtime.' }
 ]
 
 const games = [
@@ -25,6 +25,7 @@ const later = [
 
 const tuples = [
   ['x86_64-linux-gnu, aarch64-linux-gnu', 'glibc, shared object or static'],
+  ['x86_64-windows-gnu', 'MinGW-w64 DLL or static'],
   ['x86_64-windows-cygwin', 'Cygwin DLL or static'],
   ['aarch64-apple-darwin, x86_64-apple-darwin', 'macOS dylib or static'],
   ['aarch64-android-bionic28, armv7-android-bionic28, x86_64-android-bionic28', 'NDK API 28, static'],

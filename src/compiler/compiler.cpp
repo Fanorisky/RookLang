@@ -558,6 +558,7 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
     }
     if (opts.symbol) c.describe(opts.symbol);
     c.resolveModules();
+    c.inferParameters();
     c.evaluateConstants();
     c.link(opts.requireMain);
     if (c.p.entry >= 0) verify(c.p);

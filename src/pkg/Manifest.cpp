@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <set>
 #include <sys/stat.h>
+#include "compat.hpp"
 
 namespace rook::pkg {
 
@@ -289,7 +290,7 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
 Manifest Manifest::loadFromFile(const fs::path& manifestFile, ManifestRole role,
                                 std::string_view repoContext, bool checkEntryOnDisk) {
     struct stat st {};
-    if (::lstat(manifestFile.c_str(), &st) != 0) {
+    if (::lstat(manifestFile.string().c_str(), &st) != 0) {
         if (role == ManifestRole::GitLibrary || !repoContext.empty()) {
             throw makeManifestError(ErrorCode::RPKG001, "Not a valid Rook library", repoContext,
                                     "missing rook.json");
@@ -369,7 +370,7 @@ fs::path Manifest::validateEntryOnDisk(const fs::path& packageRoot,
         ++compCount;
         current /= comp;
         struct stat st {};
-        if (::lstat(current.c_str(), &st) != 0) {
+        if (::lstat(current.string().c_str(), &st) != 0) {
             throw makeManifestError(ErrorCode::RPKG003, "Missing package entry file", repoContext,
                                     "declared entry '" + entry + "' does not exist");
         }

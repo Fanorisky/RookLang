@@ -19,7 +19,7 @@ fn main() {
 }
 ```
 
-The compiler infers a local binding's type from its initializer. Parameters and fields need explicit types. A function without a result annotation returns `Void`. A function with a result must return a value on every path. Keep the expression on the same line as `return`.
+The compiler infers a local binding's type from its initializer. A parameter type may be omitted when the function body or a call fixes it. Fields still need explicit types. A function without a result annotation returns `Void`. A function with a result must return a value on every path. The return expression may start on the next line.
 
 - `let` fixes a binding. Use `var` to reassign it. Both need an initializer.
 - Parameters and loop variables have fixed bindings. A fixed binding to an object or array still permits changes to its contents.
@@ -39,7 +39,7 @@ The compiler infers a local binding's type from its initializer. Parameters and 
 
 Integer division truncates toward zero. The remainder has the sign of the dividend. Dividing the minimum integer by `-1` returns the minimum integer. Division by zero and out-of-range conversions to `Int` raise runtime errors. Use `int(x)` to truncate a float.
 
-Use `\n`, `\r`, `\t`, `\"`, and `\\` for escapes. Write `\${x}` for literal interpolation syntax. Both `.length` and `substring(text, start, count)` count bytes. Choose UTF-8 character boundaries when slicing. Rook has no null literal. Use [`Option<T>`](collections.md) to represent a missing value.
+Use `\n`, `\r`, `\t`, `\"`, and `\\` for escapes. Write `\${x}` for literal interpolation syntax. Both `.length` and `substring(text, start, count)` count Unicode scalar values. `Bytes.length` still counts bytes. Rook has no null literal. Use [`Option<T>`](collections.md) to represent a missing value.
 
 ### Choosing a floating-point type
 

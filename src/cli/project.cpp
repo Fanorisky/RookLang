@@ -61,8 +61,10 @@ Paths paths() {
     if (auto* home = std::getenv("ROOK_HOME"); home && *home) return installed(home);
     std::error_code ec;
     auto exe = host::executablePath(ec);
-    if (!ec && exe.parent_path() != fs::path(ROOK_BUILD_DIR))
-        return installed(exe.parent_path().parent_path());
+    if (!ec && fs::weakly_canonical(exe.parent_path()) != fs::weakly_canonical(ROOK_BUILD_DIR)) {
+        auto prefix = installed(exe.parent_path().parent_path());
+        if (fs::is_directory(prefix.lib)) return prefix;
+    }
     return {ROOK_VM_INCLUDE, ROOK_RUNTIME,       fs::path(ROOK_SOURCE_DIR) / "lib",
             ROOK_PLATFORM,   ROOK_EXTRA_MODULES, ROOK_GAME_TEMPLATE};
 }
