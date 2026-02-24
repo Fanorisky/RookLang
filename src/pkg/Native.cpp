@@ -1,6 +1,7 @@
 #include "Native.hpp"
 #include "Hash.hpp"
 #include "Manager.hpp"
+#include "links.hpp"
 #include "rook/plugin_contract.hpp"
 #include <algorithm>
 #include <functional>
@@ -60,7 +61,7 @@ void path(const fs::path& base, const std::string& rel, bool dir = false) {
     for (const auto& part : fs::path(rel)) {
         if (part == "." || part == ".." || part == ".git" || part.empty()) bad();
         p /= part;
-        if (!base.empty() && fs::is_symlink(fs::symlink_status(p))) bad();
+        if (!base.empty() && isLink(p)) bad();
     }
     if (!base.empty() && !(dir ? fs::is_directory(p) : fs::is_regular_file(p))) bad();
 }

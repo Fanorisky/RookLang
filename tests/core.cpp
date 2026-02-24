@@ -7,6 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 #include "cli/os.hpp"
+#include "symlink.hpp"
 #if !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -528,7 +529,7 @@ void scopedPackages() {
     auto symlinkPkg = base / "pkgs/symlink_pkg";
     writeText(symlinkPkg / "src/lib.rook",
               "namespace sym\nimport escaped\nfn go() -> Int { return leaked() }\n");
-    fs::create_symlink(base / "outside_secret.rook", symlinkPkg / "src/escaped.rook");
+    createSymlink(base / "outside_secret.rook", symlinkPkg / "src/escaped.rook");
     auto badOpts3 = opts;
     badOpts3.packageGraph["github:bad/sym"] = {
         symlinkPkg, symlinkPkg / "src/lib.rook", "sym", {}};

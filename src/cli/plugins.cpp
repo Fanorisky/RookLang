@@ -1,4 +1,5 @@
 #include "plugins.hpp"
+#include "links.hpp"
 #include "pkg/Cache.hpp"
 #include "rook/plugin_contract.hpp"
 #include <cstdlib>
@@ -147,7 +148,7 @@ void stagePlugins(const pkg::NativeComponents& plugins, const fs::path& output,
     if (!plugins.empty() && !opts.trusted)
         throw std::runtime_error("building native plugins requires --trust-plugins");
     const auto t = target(opts);
-    if (fs::is_symlink(output) ||
+    if (isLink(output) ||
         (fs::exists(output) && (!fs::is_directory(output) || !fs::is_empty(output))))
         throw std::runtime_error("plugin staging directory must be empty: " + output.string());
     for (auto& [_, c] : plugins) {
@@ -279,8 +280,8 @@ void preparePlugins(const Project& proj, const Program& program, const PluginOpt
     pkg::FileLock guard(cache / (key + ".lock"));
     auto dir = cache / key;
     auto verify = [&] {
-        if (!fs::is_directory(fs::symlink_status(dir)) ||
-            !fs::is_regular_file(fs::symlink_status(dir / "integrity")))
+        if (isLink(dir) || !fs::is_directory(dir) || isLink(dir / "integrity") ||
+            !fs::is_regular_file(dir / "integrity"))
             return false;
         std::ifstream info(dir / "integrity");
         std::string expected;

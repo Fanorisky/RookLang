@@ -1,5 +1,6 @@
 #if defined(_WIN32)
 #include "compat.hpp"
+#include "links.hpp"
 #undef open
 #undef lstat
 #undef fdopendir
@@ -35,11 +36,6 @@ std::wstring widen(const char* path) {
     return out;
 }
 
-bool reparse(const std::wstring& path) {
-    DWORD attributes = GetFileAttributesW(path.c_str());
-    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT);
-}
-
 void remember(int fd, std::wstring path) {
     std::lock_guard lock(pathsMutex);
     directoryPaths[fd] = std::move(path);
@@ -63,7 +59,7 @@ extern "C" int rook_lstat(const char* path, struct stat* st) {
         errno = EINVAL;
         return -1;
     }
-    if (reparse(wide)) {
+    if (rook::isLink(wide)) {
         if (_wstat(wide.c_str(), reinterpret_cast<struct _stat*>(st)) != 0) {
             // Keep a symlink result even when the target is missing.
             st->st_mode = S_IFLNK;
@@ -91,7 +87,7 @@ extern "C" int rook_open(const char* path, int flags, ...) {
     }
     DWORD attributes = GetFileAttributesW(wide.c_str());
     bool exists = attributes != INVALID_FILE_ATTRIBUTES;
-    if ((flags & O_NOFOLLOW) && exists && (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+    if ((flags & O_NOFOLLOW) && exists && rook::isLink(wide)) {
         errno = ELOOP;
         return -1;
     }

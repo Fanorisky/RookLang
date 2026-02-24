@@ -64,7 +64,8 @@ def git_info(path):
                               capture_output=True).stdout
 
     try:
-        root = Path(os.fsdecode(git('rev-parse', '--show-toplevel')).strip()).resolve()
+        # MSYS2 Git prints absolute paths that native Windows programs cannot open.
+        root = (path / os.fsdecode(git('rev-parse', '--show-cdup')).strip()).resolve()
         revision = os.fsdecode(git('rev-parse', 'HEAD')).strip()
         status = git('status', '--porcelain=v1', '-z', '--untracked-files=all')
         patch = git('diff', '--binary', 'HEAD', '--')
