@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Keep every manifest field when `rook add` or `rook remove` edits `rook.json`.
+- Under `rook run --watch`, refuse edits that reorder enum variants or lambdas, follow newly imported files, and set `ROOK_WATCH=1`.
 
 ## Native plugin SDK 1.0.0
 
