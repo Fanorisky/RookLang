@@ -561,6 +561,7 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
     c.resolveModules();
     c.inferParameters();
     c.evaluateConstants();
+    c.recordClosures = opts.identity;
     c.link(opts.requireMain);
     if (c.p.entry >= 0) verify(c.p);
     if (opts.test) {
@@ -568,6 +569,10 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
             for (auto& f : m.functions)
                 if (!f.testName.empty())
                     opts.test({f.testName, f.name.loc, c.globals.at(f.name.text)});
+    }
+    if (opts.identity) {
+        *opts.identity = {};
+        c.identify(*opts.identity);
     }
     return std::move(c.p);
 }

@@ -327,6 +327,60 @@ void writeText(const fs::path& path, const std::string& content) {
     std::ofstream out(path, std::ios::binary);
     if (!(out << content)) throw std::runtime_error("failed to write " + path.string());
 }
+SourceIdentity identity(const std::string& text) {
+    SourceIdentity result;
+    CompileOptions opts;
+    opts.overlay = [&](const fs::path&) { return text; };
+    opts.identity = &result;
+    compile("unit.rook", opts);
+    return result;
+}
+void reloadIdentity() {
+    auto expect = [](const std::string& before, const std::string& after, const std::string& why) {
+        auto got = reloadConflict(identity(before), identity(after));
+        check(got == why, "expected reload conflict '" + why + "', got '" + got + "'");
+    };
+    auto choice = [](const std::string& variants) {
+        return "enum S { " + variants + " } fn main() { let s = S.Run }";
+    };
+    const std::string changed = "enum S variants changed, restart required";
+    expect(choice("Idle, Run"), choice("Idle, Run"), "");
+    expect(choice("Idle, Run"), choice("Run, Idle"), changed);
+    expect(choice("Idle, Run"), choice("Wait, Run"), changed);
+    expect(choice("Idle, Run, At(x: Int)"), choice("Idle, Run, At(x: Float)"), changed);
+    expect("enum Box<T> { None, Some(value: T) } fn main() { let b: Box<Int> = Box<Int>.Some(1) }",
+           "enum Box<T> { Some(value: T), None } fn main() { let b: Box<Int> = Box<Int>.Some(1) }",
+           "enum Box<Int> variants changed, restart required");
+
+    auto pair = [](const std::string& a, const std::string& b) {
+        return "fn one() -> Int { return 1 } fn two() -> Int { return 2 } "
+               "fn make(n: Int) -> [fn() -> Int] { return [" +
+               a + ", " + b + "] } fn main() { print(make(1)[0]()) }";
+    };
+    auto body = [](const std::string& value) { return "fn() -> Int { return " + value + " }"; };
+    const std::string moved = "lambdas in make were reordered, restart required";
+    expect(pair(body("n + 1"), body("n + 2")), pair(body("n + 2"), body("n + 1")), moved);
+    expect(pair(body("n + 1"), body("n + 2")), pair(body("n + 2"), body("n + 3")), moved);
+    expect(pair(body("n + 1"), body("n + 2")), pair(body("n + 3"), body("n + 2")), "");
+    expect(pair(body("n + 1"), body("n + 2")), pair(body("n + 2"), body("n + 2")), "");
+    expect(pair(body("n + 1"), body("n + 2")), pair("\n" + body("n  +  1"), body("n + 2")), "");
+    expect(pair("one", "two"), pair("two", "one"), moved);
+    auto nested = [&](const std::string& a, const std::string& b) {
+        return pair("fn() -> Int { let f = " + body(a) + "; let g = " + body(b) +
+                        "; return f() - g() }",
+                    body("n"));
+    };
+    expect(nested("n + 1", "n + 2"), nested("n + 2", "n + 1"), moved);
+    expect(nested("n + 1", "n + 2"), nested("n + 1", "n + 5"), "");
+    auto spread = [&](const std::string& first, const std::string& second) {
+        return "fn left(n: Int) -> [fn() -> Int] { return [" + first +
+               "] } fn right(n: Int) -> [fn() -> Int] { return [" + second +
+               "] } fn main() { print(left(1)[0]() + right(1)[0]()) }";
+    };
+    expect(spread(body("n") + ", " + body("n + 1"), body("n + 2")),
+           spread(body("n"), body("n + 3") + ", " + body("n + 2")),
+           "lambdas in left were reordered, restart required");
+}
 void scopedPackages() {
     TempDir tmp;
     auto base = tmp.dir;
@@ -566,6 +620,7 @@ int main() {
         coroutines();
         suspendedReload();
         reload();
+        reloadIdentity();
         scopedPackages();
         std::cout << "Core tests passed\n";
         return 0;
