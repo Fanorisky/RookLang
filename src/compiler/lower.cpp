@@ -363,6 +363,10 @@ class Lower {
             fields.push_back(copy(local.reg));
             env.bindings.emplace_back(name, local.boxed);
         }
+        if (c.recordClosures) {
+            auto& scope = frame ? p.functions[frame->factory].name : f.name;
+            c.closures.emplace(obj.name.text, SourceIdentity::Closure{scope, closureCode(obj)});
+        }
         int cls = c.registerObject(obj);
         c.environments.emplace(cls, std::move(env));
         c.layout(cls);
