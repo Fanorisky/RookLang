@@ -145,6 +145,7 @@ def cli():
     run(rook, "new", "demo", code=1)
     path = source('import core\nimport env\n'
                   'fn main() { print(core.valueOr(env.get("ROOK_WATCH"), "off")) }')
+    os.environ.pop("ROOK_WATCH", None)
     assert run(rook, "run", path).stdout == "off\n"
     assert run(rook, "run", path, "--watch").stdout == "1\n"
     assert "/out/" in Path("demo/.gitignore").read_text()

@@ -59,13 +59,15 @@ struct Manifest {
         const std::filesystem::path& manifestFile,
         ManifestRole role = ManifestRole::RootProject,
         std::string_view repoContext = {},
-        bool checkEntryOnDisk = true);
+        bool checkEntryOnDisk = true,
+        std::string* source = nullptr);
 
     static Manifest loadFromDir(
         const std::filesystem::path& packageRoot,
         ManifestRole role = ManifestRole::RootProject,
         std::string_view repoContext = {},
-        bool checkEntryOnDisk = true);
+        bool checkEntryOnDisk = true,
+        std::string* source = nullptr);
 
     // Verifies entry exists, is a regular .rook file, has no symlink components escaping
     // packageRoot, and resolves strictly inside canonical packageRoot (throws RPKG003 on failure).
