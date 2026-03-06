@@ -1,0 +1,13 @@
+fn counter() -> fn() -> Int {
+    var value = 0
+    return fn() -> Int {
+        value += 1
+        return value
+    }
+}
+
+fn main() {
+    let next = counter()
+    print(next())
+    print(next())
+}

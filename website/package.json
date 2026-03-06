@@ -6,7 +6,8 @@
     "prepare": "node scripts/prepare.mjs",
     "dev": "node scripts/prepare.mjs && vitepress dev .",
     "build": "node scripts/prepare.mjs && vitepress build .",
-    "preview": "vitepress preview ."
+    "preview": "vitepress preview .",
+    "samples": "node scripts/check-samples.mjs"
   },
   "devDependencies": {
     "vitepress": "1.6.4"

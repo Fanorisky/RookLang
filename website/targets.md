@@ -1,4 +1,4 @@
 ---
 title: Targets
-description: Rook runtimes, desktop hosts, Castrel game targets, and platforms that are not supported yet.
+description: Where Rook programs run today, and how far each target has been tested.
 ---
