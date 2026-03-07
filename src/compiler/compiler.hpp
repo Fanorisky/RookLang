@@ -6,6 +6,10 @@
 
 namespace rook {
 std::string displayType(const std::string&);
+std::string baseName(const std::string&);
+std::vector<std::string> typeArguments(const std::string&);
+// The payload type of core.Option<T>, or an empty string for any other type.
+std::string optionItem(const std::string&);
 void substitute(std::string&, const std::map<std::string, std::string>&);
 void substitute(ast::Fn&, const std::map<std::string, std::string>&);
 void substitute(ast::Object&, const std::map<std::string, std::string>&);
@@ -107,6 +111,7 @@ struct Compilation {
     void describe(const std::function<void(const SourceSymbol&)>& report) const;
     void resolveModules();
     void inferParameters();
+    void inferFields();
     void link(bool requireMain);
     void lower(int index);
 };

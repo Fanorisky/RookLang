@@ -1,0 +1,3 @@
+// expected Int, got Float
+class Actor { var hp = 10 }
+fn main() { Actor().hp = 1.5 }

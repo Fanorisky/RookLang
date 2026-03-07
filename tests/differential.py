@@ -24,6 +24,7 @@ def workload():
         split = rng.randint(1, width - 1)
         steps = rng.randint(150, 400)
         length = 'width' if case % 2 else str(width)
+        shift, mask = rng.randint(1, 62), rng.randrange(1, 1 << 40)
         functions.append(f"""
 fn evolve{case}(seed: Int, width: Int) -> Int {{
     let values: [Int] = []
@@ -35,6 +36,7 @@ fn evolve{case}(seed: Int, width: Int) -> Int {{
         if j < {split} {{ values[j] += total * {scale} }}
         else {{ values[j] -= total }}
         total = (total + values[j]) * {stride} - before
+        total ^= total >> {shift} | (before & {mask}) << (tick & 63)
         if tick % 5 == 0 {{ continue }}
         values[j] -= total
     }}
@@ -50,6 +52,7 @@ fn evolve{case}(seed: Int, width: Int) -> Int {{
             before = data[j]
             data[j] = signed(before + (total * scale if j < split else -total))
             total = signed((total + data[j]) * stride - before)
+            total = signed(total ^ (total >> shift | signed((before & mask) << (tick & 63))))
             if tick % 5:
                 data[j] = signed(data[j] - total)
         answers.append(str(signed(total + sum(data))))
@@ -82,3 +85,14 @@ with tempfile.TemporaryDirectory(prefix='rook differential ') as tmp:
         error = execute(*command, '--limit', str(count - 1), status=1).stderr
         assert 'instruction limit exceeded' in error and 'at main' in error
     assert ticks[0] == ticks[1], ticks
+
+    # The count comes from a parameter, so native code must keep the check.
+    src.write_text('fn shift(n: Int, by: Int) -> Int {\n    return n << by\n}\n'
+                   'fn main() {\n    for i in 62..65 { print(shift(1, i)) }\n}\n')
+    execute(rook, 'build', src, '-o', bc)
+    execute(rook, 'build', bc, '--native', '-O3', '-o', binary)
+    for command in [(vm, bc), (binary,)]:
+        failed = execute(*command, status=1)
+        assert failed.stdout == f'{1 << 62}\n{-(1 << 63)}\n', failed.stdout
+        assert 'shift count 64 is outside 0 to 63' in failed.stderr, failed.stderr
+        assert 'main.rook:2:' in failed.stderr, failed.stderr

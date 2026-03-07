@@ -1,0 +1,3 @@
+// expected Int, got String
+import core
+fn main() { print(core.Option<Int>.None ?? "none") }
