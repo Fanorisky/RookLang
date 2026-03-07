@@ -12,7 +12,7 @@ void usage() {
   rook new DIR [--game | --lib | --plugin]  Create an app, game, library or native plugin
   rook stage-plugins [DIR] -o DIR --target TUPLE --trust-plugins   Stage static CMake inputs
   rook host-target                     Print the native host target tuple
-  rook search [QUERY] [--offline]      Search the SDK package registry
+  rook search [QUERY] [--offline]      Search the package registry
   rook add SPEC [--as ALIAS] [--offline]   Add registry:NAME@VERSION, GitHub or local library
   rook remove ALIAS                    Remove a dependency from rook.json
   rook list                            List direct dependencies
@@ -115,13 +115,17 @@ int execute(int argc, char** argv) {
     }
     if (cmd == "search") {
         std::optional<std::string> query;
+        bool offline = false;
         for (size_t i = 1; i < args.size(); ++i) {
-            if (args[i] == "--offline") continue;
+            if (args[i] == "--offline") {
+                offline = true;
+                continue;
+            }
             if (query || args[i].starts_with("-"))
                 throw std::runtime_error("usage: rook search [QUERY] [--offline]");
             query = args[i];
         }
-        pkgSearch(query.value_or(""));
+        pkgSearch(query.value_or(""), offline);
         return 0;
     }
     if (cmd == "add") {

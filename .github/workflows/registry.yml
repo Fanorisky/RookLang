@@ -1,0 +1,28 @@
+name: Registry
+
+on:
+  pull_request:
+    paths:
+      - 'registry/index.json'
+      - 'tools/check-registry.py'
+      - '.github/workflows/registry.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build nlohmann-json3-dev
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build -j 2 --target rook
+      - name: Install new releases
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: python3 tools/check-registry.py --rook build/rook --base "$BASE"

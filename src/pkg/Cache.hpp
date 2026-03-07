@@ -91,6 +91,10 @@ public:
         std::string_view canonicalId, std::string_view commitSha40,
         std::optional<std::string> expectedIntegrity = std::nullopt) const;
 
+    // Fetches index.json from a Git repository that may be served as static files.
+    // Falls back to the last fetched copy, sets warning, and returns nullopt if there is none.
+    std::optional<std::string> fetchCatalog(const std::string& url, std::string& warning) const;
+
 private:
     std::filesystem::path root_, bundles_;
     std::filesystem::path bundledCommit(std::string_view canonicalId, std::string_view sha) const;

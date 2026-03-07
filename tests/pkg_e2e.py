@@ -1340,7 +1340,50 @@ def scenario_23_registry():
         sb.rook("add", "registry:scores@1.2.0", "--offline", cwd=app, env_extra=env)
 
 
+def scenario_24_online_registry():
+    with tempfile.TemporaryDirectory(prefix="rook_online_registry_") as raw:
+        sb = Sandbox(Path(raw))
+        lib = sb.work / "lib"
+        lib.mkdir()
+        (lib / "rook.json").write_text(make_lib_manifest("scores", "1.0.0", "lib.rook"))
+        (lib / "lib.rook").write_text("namespace scores\nfn best() -> Int { return 7 }\n")
+        digest = sb.rook("package", "verify", lib, "--offline").stdout.split("(")[-1].rstrip(")\n")
+        entry = {"name": "scores", "version": "1.0.0", "source": "github:dev/scores",
+                 "description": "Track points", "integrity": digest,
+                 "commit": sb.host.publish_dir("dev", "scores", lib, tag="v1.0.0")}
+
+        def publish(releases):
+            text = json.dumps({"schema": 1, "releases": releases})
+            sb.host.publish_files("site", "registry", {"index.json": text}, tag=None)
+
+        publish([entry])
+        remote = sb.host.bare_path("site", "registry")
+        env = {"ROOK_REGISTRY": remote.as_uri()}
+        found = sb.rook("search", env_extra=env)
+        assert "scores@1.0.0" in found.stdout and "scoreboard" not in found.stdout, found.stdout
+        assert not found.stderr, found.stderr
+        offline = sb.rook("search", "--offline", env_extra=env)
+        assert "scoreboard@1.0.0" in offline.stdout and "scores@" not in offline.stdout
+        sb.rook("new", "app")
+        app = sb.work / "app"
+        sb.rook("add", "registry:scores", cwd=app, env_extra=env)
+        assert json.loads((app / "rook.lock").read_text())["packages"][0]["commit"] == entry["commit"]
+
+        # A new catalog replaces the old one even though their histories are unrelated.
+        publish([dict(entry, name="points")])
+        assert "points@1.0.0" in sb.rook("search", env_extra=env).stdout
+        remote.rename(remote.with_name("moved"))
+        stale = sb.rook("search", env_extra=env)
+        assert "points@1.0.0" in stale.stdout and "last downloaded copy" in stale.stderr
+        cold = {**env, "ROOK_PKG_CACHE": str(sb.work / "cold")}
+        snapshot = sb.rook("search", env_extra=cold)
+        assert "scoreboard@1.0.0" in snapshot.stdout and "SDK copy" in snapshot.stderr
+        for url in ("http://example.invalid/r.git", "ext::sh://x"):
+            sb.rook("search", env_extra={"ROOK_REGISTRY": url}, expect_ok=False)
+
+
 SCENARIOS = [
+    ("24_online_registry", scenario_24_online_registry),
     ("23_registry", scenario_23_registry),
     ("01_valid_library_lifecycle", scenario_01_valid_library_lifecycle),
     ("02_ordinary_github_repository", scenario_02_ordinary_github_repository),
