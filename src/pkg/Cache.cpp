@@ -893,6 +893,11 @@ std::optional<std::string> PackageCache::fetchCatalog(const std::string& url,
         throw PkgError(ErrorCode::RPKG006, "Invalid registry URL",
                        {{"url", url}, {"reason", "expected https://... or file:///..."}});
 
+    auto remote = url;
+#if defined(_WIN32)
+    // MSYS2 Git reads file:///C:/path as /C:/path, so use the form resolveRemoteUrl builds.
+    if (file && url.size() > 9 && url[9] == ':') remote.erase(7, 1);
+#endif
     try {
         const auto key = sha256Hex(url);
         FileLock lock(root_ / "locks" / (key + ".lock"));
@@ -900,7 +905,7 @@ std::optional<std::string> PackageCache::fetchCatalog(const std::string& url,
         ensureBareRepoInitialized(bare);
         const auto gitDir = "--git-dir=" + bare.string();
         try {
-            auto fetched = runGitProcess({gitDir, "fetch", "--quiet", "--no-tags", "--", url,
+            auto fetched = runGitProcess({gitDir, "fetch", "--quiet", "--no-tags", "--", remote,
                                           "+HEAD:refs/heads/catalog"},
                                          file);
             if (fetched.exitCode != 0) warning = firstErrorLine(fetched.stderrBytes);

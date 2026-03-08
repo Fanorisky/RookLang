@@ -1360,8 +1360,8 @@ def scenario_24_online_registry():
         remote = sb.host.bare_path("site", "registry")
         env = {"ROOK_REGISTRY": remote.as_uri()}
         found = sb.rook("search", env_extra=env)
-        assert "scores@1.0.0" in found.stdout and "scoreboard" not in found.stdout, found.stdout
         assert not found.stderr, found.stderr
+        assert "scores@1.0.0" in found.stdout and "scoreboard" not in found.stdout, found.stdout
         offline = sb.rook("search", "--offline", env_extra=env)
         assert "scoreboard@1.0.0" in offline.stdout and "scores@" not in offline.stdout
         sb.rook("new", "app")
