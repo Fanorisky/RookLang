@@ -153,6 +153,35 @@ def cli():
     assert run(rook, "run", "demo").stdout == "Hello, Rook!\n"
     run(rook, "build", "demo")
     assert run(vm, "demo/out/demo.rbc").stdout == "Hello, Rook!\n"
+    manifest = json.loads(Path("demo/rook.json").read_text())
+    manifest["platforms"] = {"fake": {"id": "org.example.demo"}}
+    Path("demo/rook.json").write_text(json.dumps(manifest))
+    os.environ["ROOK_PLATFORM_TOOLS"] = str(Path("tools").resolve())
+    assert "no 'fake' platform" in run(rook, "build", "demo", "--target", "fake", code=1).stderr
+    assert "requires build or run" in run(rook, "check", "demo", "--target", "fake", code=1).stderr
+    assert "requires --target" in run(rook, "build", "demo", "--release", code=1).stderr
+    if os.name != "nt":
+        Path("tools").mkdir()
+        tool = Path("tools/rook-platform-fake")
+        tool.write_text("""#!/usr/bin/env python3
+import json, pathlib, sys
+if sys.argv[1] == "doctor":
+    print("tools ready")
+    sys.exit(3)
+stage = pathlib.Path(sys.argv[2])
+project = json.loads((stage / "project.json").read_text())
+assert (stage / "game.rbc").stat().st_size > 0
+print(json.dumps([sys.argv[1], sys.argv[3:], project["name"], project["release"], project["config"]]))
+""")
+        tool.chmod(0o755)
+        built = run(rook, "build", "demo", "--target", "fake", "--release", "--", "--abi", "x")
+        assert json.loads(built.stdout) == ["build", ["--abi", "x"], "demo", True,
+                                            {"id": "org.example.demo"}]
+        assert json.loads(run(rook, "run", "demo", "--target", "fake").stdout)[:2] == ["run", []]
+        assert "not supported" in run(rook, "run", "demo", "--target", "fake", "--watch", code=1).stderr
+        assert run(rook, "doctor", "fake", code=3).stdout == "tools ready\n"
+        assert "tools ready" in run(rook, "doctor", code=3).stdout
+    del os.environ["ROOK_PLATFORM_TOOLS"]
     failed = run(rook, "new", "needs_engine", "--game", code=1)
     assert "Castrel Engine SDK" in failed.stderr and not Path("needs_engine").exists()
     run(rook, "new", "sample")

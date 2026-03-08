@@ -1,0 +1,116 @@
+#include "platform.hpp"
+#include "os.hpp"
+#include "plugins.hpp"
+#include "rook/plugin_contract.hpp"
+#include <algorithm>
+#include <fstream>
+#include <iostream>
+#include <nlohmann/json.hpp>
+#include <set>
+
+namespace rook::cli {
+namespace {
+#if defined(_WIN32)
+constexpr const char* suffix = ".exe";
+#else
+constexpr const char* suffix = "";
+#endif
+constexpr std::string_view prefix = "rook-platform-";
+
+std::string utf8(const fs::path& path) {
+    const auto text = path.u8string();
+    return {text.begin(), text.end()};
+}
+
+struct Stage {
+    fs::path dir;
+    Stage() {
+        auto pattern = (fs::temp_directory_path() / "rook-stage-XXXXXX").string();
+        if (!makeTempDir(pattern)) throw std::runtime_error("cannot create temporary directory");
+        dir = pattern;
+    }
+    ~Stage() {
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+};
+
+std::set<std::string> platforms() {
+    std::set<std::string> found;
+    std::error_code ec;
+    for (auto& item : fs::directory_iterator(paths().platforms, ec)) {
+        auto name = item.path().filename().string();
+        if (!name.starts_with(prefix) || !name.ends_with(suffix)) continue;
+        name = name.substr(prefix.size(),
+                           name.size() - prefix.size() - std::string_view(suffix).size());
+        if (isPlatform(name) && item.is_regular_file(ec)) found.insert(name);
+    }
+    return found;
+}
+std::string tool(const std::string& platform) {
+    const auto found = platforms();
+    if (found.contains(platform)) return (paths().platforms / (std::string(prefix) + platform + suffix)).string();
+    std::string known;
+    for (auto& name : found)
+        known += (known.empty() ? "" : ", ") + name;
+    throw std::runtime_error("this SDK has no '" + platform + "' platform (available: " +
+                             (known.empty() ? "none" : known) + ")");
+}
+} // namespace
+
+bool isPlatform(const std::string& target) {
+    return !target.empty() && std::ranges::all_of(target, [](unsigned char c) {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+    });
+}
+
+int runPlatform(const std::string& command, const std::string& platform, const Project& proj,
+                const Program& program, const PlatformOptions& options) {
+    const auto executable = tool(platform);
+    std::set<std::string> plugins;
+    for (auto& fn : program.externals)
+        if (fn.name.starts_with(plugin::prefix)) plugins.emplace(plugin::owner(fn.name));
+
+    Stage stage;
+    auto finish = [](std::ofstream& out, const fs::path& path) {
+        out.close();
+        if (!out) throw std::runtime_error("cannot write " + path.string());
+    };
+    const auto bytecode = stage.dir / "game.rbc", description = stage.dir / "project.json";
+    std::ofstream rbc(bytecode, std::ios::binary);
+    save(program, rbc);
+    finish(rbc, bytecode);
+
+    const auto config = proj.platforms.find(platform);
+    const nlohmann::ordered_json json = {
+        {"format", 1},
+        {"rook", ROOK_VERSION},
+        {"name", proj.name},
+        {"version", proj.version},
+        {"root", utf8(fs::absolute(proj.root))},
+        {"assets", utf8(fs::absolute(proj.assets()))},
+        {"output", options.output.empty() ? "" : utf8(fs::absolute(options.output))},
+        {"release", options.release},
+        {"plugins", plugins},
+        {"config", config == proj.platforms.end() ? nlohmann::ordered_json::object()
+                                                  : nlohmann::ordered_json::parse(config->second)}};
+    std::ofstream out(description, std::ios::binary);
+    out << json.dump(2) << "\n";
+    finish(out, description);
+
+    std::vector<std::string> args{executable, command, stage.dir.string()};
+    args.insert(args.end(), options.args.begin(), options.args.end());
+    return runForeground(args);
+}
+
+int doctor(const std::string& platform) {
+    if (!platform.empty()) return runForeground({tool(platform), "doctor"});
+    std::cout << "Rook " << ROOK_VERSION << " (" << hostTarget() << ")" << std::endl;
+    int result = 0;
+    for (auto& name : platforms()) {
+        std::cout << "\n" << name << std::endl;
+        result = std::max(result, runForeground({tool(name), "doctor"}));
+    }
+    return result;
+}
+} // namespace rook::cli

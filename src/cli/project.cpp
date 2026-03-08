@@ -46,7 +46,8 @@ fs::path findProjectRootForCommand() {
 }
 } // namespace
 
-Paths paths() {
+namespace {
+Paths sdkPaths() {
     auto installed = [](const fs::path& prefix) {
         auto lib = prefix / ROOK_LIBDIR;
         auto data = prefix / ROOK_DATADIR;
@@ -56,7 +57,8 @@ Paths paths() {
                      data / "rook",
                      platform.empty() ? fs::path{} : lib / platform,
                      {},
-                     data / "rook-templates/game.rook"};
+                     data / "rook-templates/game.rook",
+                     prefix / "bin"};
     };
     if (auto* home = std::getenv("ROOK_HOME"); home && *home) return installed(home);
     std::error_code ec;
@@ -66,7 +68,16 @@ Paths paths() {
         if (fs::is_directory(prefix.lib)) return prefix;
     }
     return {ROOK_VM_INCLUDE, ROOK_RUNTIME,       fs::path(ROOK_SOURCE_DIR) / "lib",
-            ROOK_PLATFORM,   ROOK_EXTRA_MODULES, ROOK_GAME_TEMPLATE};
+            ROOK_PLATFORM,   ROOK_EXTRA_MODULES, ROOK_GAME_TEMPLATE,
+            ROOK_PLATFORM_TOOLS};
+}
+} // namespace
+
+Paths paths() {
+    // An override lets SDK builds and tests supply platform tools.
+    auto sdk = sdkPaths();
+    if (auto* tools = std::getenv("ROOK_PLATFORM_TOOLS"); tools && *tools) sdk.platforms = tools;
+    return sdk;
 }
 
 std::vector<fs::path> sdkRoots() {
@@ -114,6 +125,8 @@ Project project(fs::path input, const ProjectOptions& pkgOpts) {
         }
         graph.populateCompileOptions(proj.opts, sdk);
         proj.plugins = std::move(graph.native);
+        proj.version = graph.rootManifest.versionRaw.value_or("");
+        proj.platforms = graph.rootManifest.platforms;
     } else {
         if (dir) {
             proj.entry = root / "main.rook";
