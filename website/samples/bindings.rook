@@ -1,0 +1,10 @@
+fn price(count: Int, cost: Float) -> Float {
+    return count * cost
+}
+
+fn main() {
+    let unitPrice = 2.5
+    var count = 2
+    count += 1
+    print("Total ${price(count, unitPrice)}")
+}
