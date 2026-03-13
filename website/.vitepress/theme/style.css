@@ -138,12 +138,16 @@ h3 { font-size: 21px; }
 .path-source { position: relative; background: var(--violet); color: #fff; border-radius: 10px; padding: 26px; }
 .path-source::after { content: ""; position: absolute; left: 100%; top: 50%; width: 56px; height: 3px; background: var(--violet); }
 .path-source strong { display: block; font: 20px var(--mono); }
-.path-ends { position: relative; display: grid; gap: 14px; padding-left: 28px; }
-.path-ends::before { content: ""; position: absolute; left: 0; top: 25%; bottom: 25%; width: 3px; background: var(--violet); }
+.path-ends { position: relative; display: grid; grid-auto-rows: 1fr; gap: 14px; padding-left: 28px; }
+.path-ends::before { content: ""; position: absolute; left: 0; top: calc(25% - 4px); bottom: calc(25% - 6px); width: 3px; background: var(--violet); }
 .path-ends div { position: relative; background: #fff; border-radius: 10px; padding: 20px 24px; display: grid; grid-template-columns: 14em minmax(0, 1fr); gap: 0 20px; align-items: center; }
 .path-ends div::before { content: ""; position: absolute; right: 100%; top: 50%; width: 28px; height: 3px; background: var(--violet); }
 .path-ends code { grid-row: span 2; justify-self: start; }
 .path-ends strong { font: 720 20px var(--head); }
+.path-ends strong, .targets strong { display: flex; align-items: baseline; gap: 10px; }
+.path-ends strong img, .targets strong img { flex: none; align-self: center; margin-block: -10px; border-radius: 8px; }
+.path-ends strong { align-items: center; }
+.path-ends strong img { margin-block: 0 4px; }
 .path-ends span { color: var(--soft); }
 
 .bench { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 32px 64px; margin-top: 64px; }

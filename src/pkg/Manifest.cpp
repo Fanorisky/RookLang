@@ -451,4 +451,14 @@ std::string Manifest::toJsonString() const {
     return out.dump(2) + "\n";
 }
 
+std::string editDependency(std::string_view manifestJson, const std::string& alias,
+                           const std::optional<std::string>& spec) {
+    Json doc = Json::parse(manifestJson);
+    if (spec.has_value())
+        doc["dependencies"][alias] = *spec;
+    else if (auto deps = doc.find("dependencies"); deps != doc.end())
+        deps->erase(alias);
+    return doc.dump(2) + "\n";
+}
+
 } // namespace rook::pkg

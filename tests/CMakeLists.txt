@@ -1,5 +1,5 @@
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
-add_executable(rook_tests core.cpp)
+add_executable(rook_tests core.cpp ${PROJECT_SOURCE_DIR}/src/cli/watch.cpp)
 target_include_directories(rook_tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(rook_tests PRIVATE rook_compiler)
 add_test(NAME core COMMAND rook_tests)

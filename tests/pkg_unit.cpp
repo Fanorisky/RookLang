@@ -395,6 +395,41 @@ void testManifestParsingValidationAndSerialization() {
     auto serialized2 = reparsed.toJsonString();
     check(serialized1 == serialized2, "manifest deterministic serialization stability");
 
+    // Dependency edits keep every other field, its order and its spelling
+    const std::string metadataJson = R"({
+  "license": "MIT",
+  "name": "noise",
+  "description": "Bunyi — <noise>",
+  "authors": [
+    "Ana",
+    "Budi"
+  ],
+  "dependencies": {
+    "util": "../util"
+  },
+  "repository": "https://example.com/noise",
+  "homepage": "https://example.com",
+  "version": "1.2.3",
+  "type": "library",
+  "rook": "^2.0.0",
+  "entry": "src/lib.rook"
+}
+)";
+    const auto& plain = metadataJson;
+    check(editDependency(plain, "absent", std::nullopt) == plain, "unrelated content is unchanged");
+    auto withMath = editDependency(plain, "math", "github:Fanorisky/rook-math@^1.0.0");
+    auto edited = Manifest::parseJson(withMath, ManifestRole::RootProject);
+    check(edited.dependencies.size() == 2 && edited.dependencies.contains("math"),
+          "added dependency is parsed");
+    check(withMath.find("\"license\"") < withMath.find("\"name\"") &&
+              withMath.find("\"util\"") < withMath.find("\"math\""),
+          "dependency edit keeps key order");
+    check(editDependency(withMath, "math", std::nullopt) == plain,
+          "add then remove restores the manifest");
+    check(editDependency(R"({"name": "a"})", "b", "../b") ==
+              "{\n  \"name\": \"a\",\n  \"dependencies\": {\n    \"b\": \"../b\"\n  }\n}\n",
+          "missing dependencies object is created");
+
     // Legacy local dependency without "type" or "version" is allowed for LocalDependency / RootProject
     const std::string legacyJson = R"({"name": "legacy_util", "entry": "src/lib.rook"})";
     auto legacyLocal = Manifest::parseJson(legacyJson, ManifestRole::LocalDependency);
