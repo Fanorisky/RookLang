@@ -5,3 +5,5 @@
 !/documentation/index.md
 /changelog.md
 /public/generated/
+/public/registry/
+/public/registry.git/

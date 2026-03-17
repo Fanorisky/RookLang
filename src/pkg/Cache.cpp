@@ -885,6 +885,42 @@ FileLock PackageCache::lockProject(const fs::path& projectRoot) const {
     return FileLock(root_ / "project-locks" / (sha256Hex(canon.string()) + ".lock"));
 }
 
+std::optional<std::string> PackageCache::fetchCatalog(const std::string& url,
+                                                      std::string& warning) const {
+    const bool file = url.starts_with("file:///");
+    if ((!file && !url.starts_with("https://")) || hasControlChars(url) ||
+        url.find("::") != std::string::npos)
+        throw PkgError(ErrorCode::RPKG006, "Invalid registry URL",
+                       {{"url", url}, {"reason", "expected https://... or file:///..."}});
+
+    auto remote = url;
+#if defined(_WIN32)
+    // MSYS2 Git reads file:///C:/path as /C:/path, so use the form resolveRemoteUrl builds.
+    if (file && url.size() > 9 && url[9] == ':') remote.erase(7, 1);
+#endif
+    try {
+        const auto key = sha256Hex(url);
+        FileLock lock(root_ / "locks" / (key + ".lock"));
+        const auto bare = root_ / "git" / (key + ".git");
+        ensureBareRepoInitialized(bare);
+        const auto gitDir = "--git-dir=" + bare.string();
+        try {
+            auto fetched = runGitProcess({gitDir, "fetch", "--quiet", "--no-tags", "--", remote,
+                                          "+HEAD:refs/heads/catalog"},
+                                         file);
+            if (fetched.exitCode != 0) warning = firstErrorLine(fetched.stderrBytes);
+        } catch (const PkgError& e) {
+            warning = e.what();
+        }
+        auto shown = runGitProcess({gitDir, "show", "refs/heads/catalog:index.json"}, false);
+        if (shown.exitCode == 0) return std::move(shown.stdoutBytes);
+        if (warning.empty()) warning = firstErrorLine(shown.stderrBytes);
+    } catch (const PkgError& e) {
+        warning = e.what();
+    }
+    return std::nullopt;
+}
+
 RemoteRefs PackageCache::listRemoteRefs(std::string_view canonicalId, std::string_view ownerRepo,
                                         bool offline) const {
     (void)canonicalId;

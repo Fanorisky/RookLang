@@ -7,7 +7,8 @@
       "description": "Box2D worlds, bodies and collision shapes for Rook",
       "source": "github:Fanorisky/rook-box2d",
       "commit": "ebc3e3ac8e309f955c64e27b38fe76469a9afab9",
-      "integrity": "sha256:59bf345821b56169766cc001ebed2f9345e82d53173d2c8d90356eae48539123"
+      "integrity": "sha256:59bf345821b56169766cc001ebed2f9345e82d53173d2c8d90356eae48539123",
+      "native": true
     },
     {
       "name": "mathx",
@@ -15,7 +16,8 @@
       "description": "Small C reference for the Rook plugin ABI",
       "source": "github:Fanorisky/rook-mathx",
       "commit": "b5870e33729d8dee7467cbd4fa9e20523e7cf03a",
-      "integrity": "sha256:850d37d870877d6add060c38e810234a9eafc829fa92f08f324e973dbe8511af"
+      "integrity": "sha256:850d37d870877d6add060c38e810234a9eafc829fa92f08f324e973dbe8511af",
+      "native": true
     },
     {
       "name": "scoreboard",
@@ -31,7 +33,8 @@
       "description": "SQLite connections, transactions and prepared statements for Rook",
       "source": "github:Fanorisky/rook-sqlite",
       "commit": "8ba1fa481a7aca526c8907b478c3bcb04846fb77",
-      "integrity": "sha256:18f71294338ad9f82347c59d2d947a6fa78210dc51c9211319bd4633fea04959"
+      "integrity": "sha256:18f71294338ad9f82347c59d2d947a6fa78210dc51c9211319bd4633fea04959",
+      "native": true
     }
   ]
 }

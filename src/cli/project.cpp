@@ -1,6 +1,7 @@
 #include "project.hpp"
 #include "plugins.hpp"
 #include "rook/host.hpp"
+#include "pkg/Cache.hpp"
 #include "pkg/Diagnostics.hpp"
 #include "pkg/Locator.hpp"
 #include "pkg/Manager.hpp"
@@ -212,14 +213,25 @@ ROOK_PLUGIN_ENTRY()C" + name + R"C() {
     std::cout << "Created " << name << " in " << dir.string() << "\n";
 }
 
-static pkg::Registry registry() {
-    if (auto* path = std::getenv("ROOK_REGISTRY"); path && *path)
-        return pkg::Registry(path);
-    return pkg::Registry(sdkRegistry() / "index.json");
+static pkg::Registry registry(bool offline) {
+    const auto snapshot = sdkRegistry() / "index.json";
+    std::string source = "https://fanorisky.github.io/RookLang/registry.git";
+    if (auto* configured = std::getenv("ROOK_REGISTRY"); configured && *configured)
+        source = configured;
+    if (source.find("://") == source.npos) return pkg::Registry(fs::path(source));
+    if (offline) return pkg::Registry(snapshot);
+
+    std::string warning;
+    auto text = pkg::PackageCache().fetchCatalog(source, warning);
+    if (!warning.empty())
+        std::cerr << "warning: cannot update the package registry, using "
+                  << (text ? "the last downloaded copy" : "the SDK copy") << " (" << warning
+                  << ")\n";
+    return text ? pkg::Registry(*text) : pkg::Registry(snapshot);
 }
 
-void pkgSearch(const std::string& query) {
-    registry().search(query, std::cout);
+void pkgSearch(const std::string& query, bool offline) {
+    registry(offline).search(query, std::cout);
 }
 
 void pkgAdd(const std::string& spec, const std::optional<std::string>& alias, bool offline) {
@@ -227,7 +239,7 @@ void pkgAdd(const std::string& spec, const std::optional<std::string>& alias, bo
     pkg::PackageManager mgr(makeManagerOptions(offline, false));
     try {
         if (spec.starts_with("registry:")) {
-            auto index = registry();
+            auto index = registry(offline);
             mgr.addRelease(root, index.resolve(std::string_view(spec).substr(9)), alias);
         } else {
             mgr.addDependency(root, spec, alias);
