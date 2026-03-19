@@ -6,6 +6,7 @@ import RookDownload from './RookDownload.vue'
 import RookDocs from './RookDocs.vue'
 import RookTargets from './RookTargets.vue'
 import RookTour from './RookTour.vue'
+import RookPackages from './RookPackages.vue'
 import { release } from './release.mjs'
 
 const { page } = useData()
@@ -20,6 +21,7 @@ const outline = ref([])
 const nav = [
   { text: 'Tour', href: '/tour.html' },
   { text: 'Games', href: '/games.html' },
+  { text: 'Packages', href: '/packages.html' },
   { text: 'Docs', href: '/documentation/' },
   { text: 'Targets', href: '/targets.html' },
   { text: 'Download', href: '/download.html' }
@@ -34,6 +36,7 @@ const footer = [
   ] },
   { title: 'Use', links: [
     ['Download', '/download.html'],
+    ['Packages', '/packages.html'],
     ['Targets', '/targets.html'],
     ['Games', '/games.html'],
     ['Changelog', '/changelog.html']
@@ -61,6 +64,7 @@ const manuals = [
 const path = computed(() => page.value.relativePath)
 const isTour = computed(() => path.value === 'tour.md')
 const isGames = computed(() => path.value === 'games.md')
+const isPackages = computed(() => path.value === 'packages.md')
 const isHome = computed(() => path.value === 'index.md')
 const isDownload = computed(() => path.value === 'download.md')
 const isTargets = computed(() => path.value === 'targets.md')
@@ -190,6 +194,7 @@ function manualActive(item) {
     <div id="content">
       <RookHome v-if="isHome && !isMissing" />
       <RookTour v-else-if="isTour && !isMissing" />
+      <RookPackages v-else-if="isPackages && !isMissing" />
       <RookDownload v-else-if="isDownload && !isMissing" />
       <RookTargets v-else-if="isTargets && !isMissing" />
       <RookDocs v-else-if="isDocsHome && !isMissing" />
