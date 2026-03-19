@@ -201,6 +201,13 @@ struct Analysis {
                         safe = denom.op == Op::Int && denom.imm != 0;
                 }
                 break;
+            case Op::ShlI:
+            case Op::ShrI:
+                if (kernel) {
+                    int d = uses.def[i.c];
+                    safe = d >= 0 && f.code[d].op == Op::Int && uint64_t(f.code[d].imm) <= 63;
+                }
+                break;
             case Op::Builtin:
                 safe = simpleBuiltin(i.imm);
                 break;
@@ -216,6 +223,9 @@ struct Analysis {
             case Op::AddI:
             case Op::SubI:
             case Op::MulI:
+            case Op::AndI:
+            case Op::OrI:
+            case Op::XorI:
             case Op::AddF:
             case Op::SubF:
             case Op::MulF:

@@ -1,0 +1,95 @@
+import core
+import collections as c
+
+const SPEED = 2.5
+const STEP = float32(0.5)
+const WIDTH = 4 * 8
+
+enum State { Idle, Moving(speed: Float) }
+struct Point { var x = 0; var y = 1 << 2 }
+
+fn origin() -> Point { return Point(3) }
+fn twice(n: Int) -> Int { return n * 2 }
+fn same<T>(value: T) -> T { return value }
+fn wrap<T>(value: T) -> core.Option<T> { return core.Option<T>.Some(value) }
+
+class Box<T> {
+    var item: T
+    var label = "box"
+}
+
+class Crate<T> {
+    var items = c.Queue<T>()
+    var history = [core.Option<T>.None]
+    private var count = 0
+    fn add(item: T) {
+        this.items.push(item)
+        this.history.push(core.Option<T>.Some(item))
+        this.count += 1
+    }
+    fn size() -> Int { return this.count }
+}
+
+class Actor {
+    var name: String
+    var hp = 10
+    var speed = SPEED * 2
+    var step = STEP
+    var alive = true
+    var position = Point(1, 2)
+    protected var spawn = origin()
+    var state = State.Moving(1.5)
+    var next = State.Idle
+    var scores = c.Map<String, Int>()
+    var path = [Point(), Point(5)]
+    var weights = [0.5, 1]
+    var update = twice
+    var scale = fn(n: Int) -> Float { return n * 1.5 }
+    var boxed = Box(Box(7))
+    var picked = same("sword")
+    var bonus = wrap(6) ?? 0
+    var ratio = 1 + 0.5
+    var single = 1 + STEP
+    var big = -WIDTH > ~WIDTH || !true
+    var root = sqrt(16)
+    var title = "Lv " + str(WIDTH)
+    var table = comptime(WIDTH + 1)
+}
+
+class Hero extends Actor {
+    var crate = Crate<Int>()
+    var mana: Int
+    constructor(name: String) {
+        super(name)
+        this.mana = this.hp + 5
+    }
+    fn home() -> Int { return this.spawn.x }
+}
+
+fn main() {
+    let a = Actor("Rani")
+    let b = Actor("Budi", 3)
+    a.scores.set("gem", 2)
+    assert(a.hp == 10 && b.hp == 3 && b.scores.size() == 0, "instances keep separate defaults")
+    assert(a.speed == 5.0 && a.step == 0.5 && a.alive && a.position == Point(1, 2), "scalars")
+    assert(a.state == State.Moving(1.5) && a.next == State.Idle, "variants")
+    assert(a.path[1].x == 5 && a.path[1].y == 4 && a.weights[1] == 1.0, "arrays")
+    assert(a.update(4) == 8 && a.scale(2) == 3.0, "function fields")
+    assert(a.boxed.item.item == 7 && a.boxed.label == "box", "inferred type arguments")
+    assert(a.picked == "sword" && a.bonus == 6, "generic calls")
+    assert(a.ratio == 1.5 && a.single == 1.5 && a.big && a.root == 4.0, "expressions")
+    assert(a.title == "Lv 32" && a.table == 33, "constants")
+    a.next = State.Moving(2.0)
+    a.speed = 1
+    assert(a.speed / 2 == 0.5, "an integer widens on assignment")
+
+    let hero = Hero("Sari")
+    hero.crate.add(4)
+    hero.crate.add(9)
+    assert(hero.mana == 15 && hero.home() == 3 && hero.crate.size() == 2, "inheritance")
+    assert(hero.crate.items.pop() ?? 0 == 4 && hero.crate.history.length == 3, "generic class")
+    let names = Crate<String>()
+    names.add("jump")
+    assert(names.items.pop() ?? "" == "jump", "second specialization")
+    print("ok")
+}

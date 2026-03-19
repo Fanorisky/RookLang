@@ -19,7 +19,7 @@ fn main() {
 }
 ```
 
-The compiler infers a local binding's type from its initializer. A parameter type may be omitted when the function body or a call fixes it. Fields still need explicit types. A function without a result annotation returns `Void`. A function with a result must return a value on every path. The return expression may start on the next line.
+The compiler infers a local binding's type from its initializer. A parameter type may be omitted when the function body or a call fixes it. A field may omit its type when it has an [initial value](#classes-and-methods). A function without a result annotation returns `Void`. A function with a result must return a value on every path. The return expression may start on the next line.
 
 - `let` fixes a binding. Use `var` to reassign it. Both need an initializer.
 - Parameters and loop variables have fixed bindings. A fixed binding to an object or array still permits changes to its contents.
@@ -84,15 +84,38 @@ This prints `12`, `8`, and `4`. The range `a..b` evaluates both bounds once. It 
 Operators bind in this order, from highest precedence to lowest.
 
 1. Member access, indexing, and calls
-2. Unary `!` and `-`
+2. Unary `!`, `-`, and `~`
 3. `*`, `/`, `%`
 4. `+`, `-`
-5. `<`, `<=`, `>`, `>=`
-6. `==`, `!=`
-7. `&&`
-8. `||`
+5. `<<`, `>>`
+6. `&`
+7. `^`
+8. `|`
+9. `??`
+10. `<`, `<=`, `>`, `>=`
+11. `==`, `!=`
+12. `&&`
+13. `||`
 
-The logical operators short-circuit. The built-in `%` takes integers. Assignments are statements. The compound forms `+=`, `-=`, `*=`, `/=`, and `%=` evaluate the receiver and index once before the right-hand side.
+The logical operators short-circuit. [`??`](collections.md#optional-values-and-results) supplies a fallback for an empty option and groups from right to left. The other binary operators group from left to right. The built-in `%` takes integers. Assignments are statements. The compound forms `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, and `>>=` evaluate the receiver and index once before the right-hand side.
+
+### Bitwise operators
+
+```rook
+const JUMP = 1 << 0
+const DASH = 1 << 1
+
+fn main() {
+    var actions = JUMP | DASH
+    actions &= ~JUMP
+    assert(actions & DASH != 0 && actions & JUMP == 0, "only dash remains")
+    let color = 0x12abff
+    let green = color >> 8 & 0xff
+    assert(green == 0xab, "green channel")
+}
+```
+
+The operators `&`, `|`, `^`, `~`, `<<`, and `>>` take `Int` operands. A left shift discards overflowing bits. A right shift keeps the sign. A shift count outside 0 to 63 raises a runtime error. Bitwise operators bind tighter than comparisons, so `flags & DASH != 0` needs no parentheses.
 
 ## Arrays and iteration
 
@@ -136,6 +159,31 @@ fn main() {
 ```
 
 The call dispatches to `Knight.damage` and prints `8`. A class extends one base class. An override must match the inherited signature. Use `this` for instance fields and methods. Without a custom constructor, arguments fill fields in declaration order, starting with inherited fields. All omitted fields need defaults. Each instance evaluates its defaults separately without access to `this`.
+
+A field with an initial value can omit its type.
+
+```rook
+import collections as c
+
+struct Point {
+    var x = 0.0
+    var y = 0.0
+}
+
+class Player {
+    var hp = 10
+    var position = Point(2, 4)
+    var items = c.Map<String, Int>()
+}
+
+fn main() {
+    let player = Player()
+    player.items.set("potion", 2)
+    assert(player.hp == 10 && player.items.size() == 1, "inferred fields")
+}
+```
+
+The compiler infers the type from literals, constants, operators on built-in types, constructors, qualified enum variants, functions, and lambdas. An array uses the type of its first element. Write the type for an empty array, a macro, a method call, or a field that should hold a base class, an interface, or a wider number.
 
 Classes and arrays have reference semantics. Their default equality compares identity. Strings, structs, and enums compare contents. A subclass instance can stand in for its base class, but arrays are invariant. This keeps a reference to an array of knights from accepting other kinds of actors.
 

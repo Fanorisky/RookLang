@@ -110,7 +110,9 @@ void Compilation::describe(const std::function<void(const SourceSymbol&)>& repor
                     function(fn, parent);
                 for (auto& f : obj.fields)
                     add(f.name, f.access, K::Field,
-                        "var " + parent + f.name.text + ": " + displayType(f.type), parent);
+                        "var " + parent + f.name.text +
+                            (f.type.empty() ? "" : ": " + displayType(f.type)),
+                        parent);
                 for (auto& v : obj.variants)
                     add(v.name, Access::Public, K::Variant,
                         parent + v.name.text + (v.params.empty() ? "" : parameters(v.params)),

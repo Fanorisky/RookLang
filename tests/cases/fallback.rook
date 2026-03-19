@@ -1,0 +1,78 @@
+import core
+import collections as c
+
+class Actor { fn name() -> String { return "actor" } }
+class Hero extends Actor { override fn name() -> String { return "hero" } }
+struct Point { var x: Int; var y = 0 }
+
+const NAME = "guest"
+
+class Counter {
+    var calls = 0
+    fn next() -> Int {
+        this.calls += 1
+        return this.calls
+    }
+    fn find(hit: Bool) -> core.Option<Int> {
+        this.calls += 10
+        if hit { return core.Option<Int>.Some(7) }
+        return core.Option<Int>.None
+    }
+}
+
+fn Some(n: Int) -> core.Option<Int> { return core.Option<Int>.Some(n) }
+fn first<T>(items: [T], other: T) -> T {
+    let found = head(items)
+    return found ?? other
+}
+fn head<T>(items: [T]) -> core.Option<T> {
+    if items.length == 0 { return core.Option<T>.None }
+    return core.Option<T>.Some(items[0])
+}
+fn show(value) -> Int { return Some(1) ?? value }
+
+async fn slow(n: Int) -> Int {
+    yield
+    return n
+}
+async fn load(option: core.Option<Int>) -> Int {
+    let base = 100
+    return base + (option ?? await slow(5))
+}
+
+async fn main() {
+    let none = core.Option<Int>.None
+    assert((Some(3) ?? 9) == 3 && (none ?? 9) == 9, "fallback value")
+    assert(none ?? 2 + 3 == 5 && none ?? 1 | 6 == 7, "precedence")
+    assert(Some(4) ?? 0 > 3 && !(none ?? 0 > 3), "comparison binds looser")
+    assert(none ?? Some(2) ?? 8 == 2 && none ?? none ?? 8 == 8, "chain")
+
+    let counter = Counter()
+    assert(counter.find(true) ?? counter.next() == 7 && counter.calls == 10, "skipped fallback")
+    assert(counter.find(false) ?? counter.next() == 21 && counter.calls == 21, "lazy fallback")
+
+    let scores = c.Map<String, Int>()
+    scores.set("rani", 4)
+    var total = scores.get("rani") ?? 0
+    total += scores.get("budi") ?? 10
+    let wide: Float = scores.get("budi") ?? 1
+    assert(total == 14 && wide == 1.0, "map lookup")
+    let names: [String] = []
+    assert(first(names, NAME) == "guest" && first([2.5], 0.0) == 2.5, "generic fallback")
+
+    let origin = Point(1, 2)
+    var moved = core.Option<Point>.None ?? origin
+    moved.x = 9
+    let stored = core.Option<Point>.Some(origin)
+    var copy = stored ?? Point(0)
+    copy.x = 5
+    assert(origin.x == 1 && (stored ?? Point(0)).x == 1, "struct values are copied")
+
+    let actor = core.Option<Actor>.None ?? Hero()
+    assert(actor.name() == "hero", "subclass fallback")
+    let action = core.Option<fn(Int) -> Int>.None ?? fn(n: Int) -> Int { return n * 2 }
+    assert(action(4) == 8 && show(5) == 1, "function fallback")
+    assert(await load(none) == 105 && await load(Some(1)) == 101, "await in fallback")
+    assert("${none ?? 3}" == "3", "interpolation")
+    print("ok")
+}

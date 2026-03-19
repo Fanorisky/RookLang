@@ -220,6 +220,28 @@ bool Body::lower(size_t pc) const {
             assign("(int64_t)((uint64_t)" + b + op + "(uint64_t)" + c + ")");
         break;
     }
+    case Op::AndI:
+        assign(b + " & " + c);
+        break;
+    case Op::OrI:
+        assign(b + " | " + c);
+        break;
+    case Op::XorI:
+        assign(b + " ^ " + c);
+        break;
+    case Op::ShlI:
+    case Op::ShrI: {
+        bool left = i.op == Op::ShlI;
+        if (!kernel && !info.safe(pc)) {
+            out << "    if ((uint64_t)" << c << " > 63) {\n";
+            location(i);
+            assign(std::string(left ? "cv_shl(" : "cv_shr(") + boxed(i.b) + ", " + boxed(i.c) +
+                   ").i");
+            out << "    } else ";
+        }
+        assign(left ? "(int64_t)((uint64_t)" + b + " << " + c + ")" : b + " >> " + c);
+        break;
+    }
     case Op::AddF:
     case Op::AddF32:
         assign(b + " + " + c);

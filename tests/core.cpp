@@ -6,6 +6,7 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 #include "cli/os.hpp"
 #include "cli/watch.hpp"
 #include "symlink.hpp"
@@ -702,10 +703,41 @@ fn main() -> Int {
         const std::string moved = kept + "lambdas in make were reordered, restart required\n";
         check(log == "|" + kept + "enum S variants changed, restart required\n|" + moved + "|" +
                          reloaded + "|" + moved + "|" + reloaded + "|" + kept +
-                         "active frame or declaration layout changed, restart required\n|" +
+                         "class Extra was added, restart required\n|" +
                          moved + "|" + moved,
               "unexpected watch log:\n" + log);
         check(status == "22", "watch changed live values: " + status);
+    }
+    {
+        // The VM adopts a blocked edit later. Only then does it become the baseline.
+        WatchRun w;
+        auto program = [](const std::string& a, const std::string& b, int hold) {
+            return "fn make() -> [fn(Int) -> Int] { return [fn(x: Int) -> Int { return x + " + a +
+                   " }, fn(x: Int) -> Int { return x + " + b + R"( }] }
+fn hold() -> Int { if running() { present() } if running() { present() } return )" +
+                   std::to_string(hold) + R"( }
+fn main() -> Int {
+    window(32, 32, "watch", 1)
+    let ops = make()
+    let held = hold()
+    while running() { present() }
+    return ops[0](0) * 10 + held
+}
+)";
+        };
+        w.edit("main.rook", program("1", "9", 1));
+        auto status = w.run(
+            {
+                [&] { w.edit("main.rook", program("4", "2", 2)); },
+                [] {},
+                [] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); },
+                [&] { w.edit("main.rook", program("2", "4", 2)); },
+            },
+            log);
+        check(log == "|" + kept + "function hold is active, will retry\n||" + reloaded + "|" + kept +
+                         "lambdas in make were reordered, restart required\n",
+              "unexpected retry log:\n" + log);
+        check(status == "41", "blocked reload was lost: " + status);
     }
     {
         WatchRun w;
@@ -747,8 +779,7 @@ fn main() -> Int {
         std::getline(lines, ignored, '|');
         for (std::string frame; std::getline(lines, frame, '|');)
             frames.push_back(frame);
-        const std::string layout =
-            kept + "active frame or declaration layout changed, restart required\n";
+        const std::string layout = kept + "source file list changed, restart required\n";
         check(frames.size() == 11 && frames[0].find("module 'extra' not found") != frames[0].npos &&
                   frames[1].find("extra.rook:") != frames[1].npos && frames[2] == layout &&
                   frames[3] == layout && frames[4] == reloaded && frames[5].empty() &&

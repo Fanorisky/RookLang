@@ -184,9 +184,25 @@ class Lower {
         if (op == "!=") emit(Op::Not, dst, dst);
         return dst;
     }
+    static Op bitwise(const std::string& op) {
+        if (op == "&") return Op::AndI;
+        if (op == "|") return Op::OrI;
+        if (op == "^") return Op::XorI;
+        if (op == "<<") return Op::ShlI;
+        if (op == ">>") return Op::ShrI;
+        return Op::Count;
+    }
     int binary(const std::string& op, int lhs, int rhs) {
         if (int custom = overload(op, lhs, rhs); custom >= 0) return custom;
         auto lt = type(lhs), rt = type(rhs);
+        if (auto code = bitwise(op); code != Op::Count) {
+            if (lt != "Int" || rt != "Int")
+                error("operator '" + op + "' is undefined for " + displayType(lt) + " and " +
+                      displayType(rt));
+            int dst = reg("Int");
+            emit(code, dst, lhs, rhs);
+            return dst;
+        }
         auto promotes = [](const std::string& from, const std::string& to) {
             return (from == "Int" && (to == "Float" || to == "Float32")) ||
                    (from == "Float32" && to == "Float");
@@ -323,6 +339,26 @@ class Lower {
         emit(Op::Get, arr, obj, -1, v.offset + j);
         int zero = literal("Int", Op::Int, 0);
         emit(Op::Load, dst, arr, zero);
+        return dst;
+    }
+    // Evaluate the right operand only when the option is empty.
+    int fallback(const Expr& e) {
+        int option = value(e.children[0]);
+        auto item = optionItem(type(option));
+        if (item.empty())
+            // Split the literal so it cannot form a trigraph.
+            error("operator '?" "?' expects a core.Option value, got " +
+                  displayType(type(option)));
+        auto& variants = c.objects[p.classId(type(option))]->variants;
+        auto some = std::ranges::find(variants, "Some", [](auto& v) { return v.name.text; });
+        int dst = reg(item);
+        int tag = literal("Int", Op::Int, some - variants.begin());
+        int empty = emit(Op::Unless, binary("==", tagOf(option), tag));
+        emit(Op::Move, dst, copy(payload(option, *some, 0)));
+        int done = emit(Op::Jump);
+        patch(empty);
+        emit(Op::Move, dst, copy(value(e.children[1], item)));
+        patch(done);
         return dst;
     }
     void enumEquality() {
@@ -812,11 +848,14 @@ class Lower {
                 emit(t == "Int" ? Op::NegI : Op::NegF, dst, src);
             else if (s == "-" && t == "Float32")
                 emit(Op::NegF32, dst, src);
+            else if (s == "~" && t == "Int")
+                emit(Op::XorI, dst, src, literal("Int", Op::Int, -1));
             else
                 error("invalid unary '" + s + "' on " + t);
             return dst;
         }
         case E::Binary: {
+            if (s == "??") return fallback(e);
             int lhs = value(x[0]);
             if (s == "&&" || s == "||") {
                 int dst = reg("Bool");
@@ -896,6 +935,7 @@ class Lower {
     void assign(const Stmt& s) {
         auto& lhs = s.exprs[0];
         bool compound = s.token.text != "=";
+        auto op = s.token.text.substr(0, s.token.text.size() - 1);
         bool direct = initializing() && onThis(lhs);
         int field = direct ? c.field(owner, lhs.token.text) : -1;
         if (direct && !inherited(field)) {
@@ -905,7 +945,7 @@ class Lower {
             if (compound && initial[field] < 0) error("field not initialized");
             auto t = p.classes[owner].fields[field].type;
             int rhs = value(s.exprs[1], compound ? "" : t);
-            if (compound) rhs = coerce(binary(s.token.text.substr(0, 1), initial[field], rhs), t);
+            if (compound) rhs = coerce(binary(op, initial[field], rhs), t);
             int dst = reg(t);
             emit(Op::Move, dst, copy(rhs));
             initial[field] = dst;
@@ -955,7 +995,7 @@ class Lower {
         } else
             error("invalid assignment target");
         int rhs = value(s.exprs[1], compound ? "" : t);
-        if (compound) rhs = coerce(binary(s.token.text.substr(0, 1), old, rhs), t);
+        if (compound) rhs = coerce(binary(op, old, rhs), t);
         rhs = copy(rhs);
         if (lhs.kind == E::Name && obj < 0)
             emit(Op::Move, old, rhs);

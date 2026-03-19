@@ -305,6 +305,7 @@ int Compilation::registerObject(const ast::Object& obj) {
 }
 void Compilation::link(bool requireMain) {
     templates();
+    inferFields();
     for (auto& m : modules)
         for (auto& obj : m.objects)
             if (obj.generics.empty()) registerObject(obj);
