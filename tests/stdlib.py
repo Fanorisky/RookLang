@@ -152,7 +152,7 @@ def main():
         (root / "invalid.txt").write_bytes(b"\xff")
         bytecode, executable = root / "app.rbc", root / "app"
         run(rook, "build", source, "-o", bytecode)
-        assert bytecode.read_bytes()[:8] == b"RBC\0\7\0\0\0"
+        assert bytecode.read_bytes()[:8] == b"RBC\0\x08\0\0\0"
         run(rook, "build", bytecode, "--native", "-o", executable)
         for command in ((rook, "run", source), (rook, "run", bytecode), (castle, bytecode),
                         (executable,), (executable, "--limit", "500000")):

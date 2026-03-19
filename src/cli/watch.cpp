@@ -39,9 +39,11 @@ Program Watcher::start() {
 std::optional<Program> Watcher::poll(const VM& vm) {
     // The VM does not report its decision. It owns the candidate only if its
     // metadata now points into the candidate's file table.
-    if (candidate.mark && vm.context().module.files[0] == candidate.mark)
+    // A blocked candidate can be adopted later, so keep its mark until then.
+    if (candidate.mark && vm.context().module.files[0] == candidate.mark) {
         running = std::move(candidate);
-    candidate.mark = nullptr;
+        candidate.mark = nullptr;
+    }
     auto now = std::chrono::steady_clock::now();
     if (now < next) return std::nullopt;
     next = now + interval;
@@ -54,6 +56,8 @@ std::optional<Program> Watcher::poll(const VM& vm) {
         if (current) changed = true;
     }
     if (!changed) return std::nullopt;
+    // The VM drops a blocked candidate once the sources change, even if they do not compile.
+    candidate.mark = nullptr;
     auto built = build();
     auto& files = built.first.files;
     std::erase_if(stamps, [&](auto& item) {

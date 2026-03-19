@@ -1,0 +1,16 @@
+class Actor {
+    var hp: Int = 10
+    fn damage(n: Int) { this.hp -= n }
+}
+
+class Knight extends Actor {
+    override fn damage(n: Int) { super.damage(n / 2) }
+}
+
+fn main() {
+    let party: [Actor] = [Actor(), Knight()]
+    for actor in party {
+        actor.damage(4)
+        print("hp ${actor.hp}")
+    }
+}

@@ -1,0 +1,1 @@
+missing.rook:8:12: error: non-exhaustive match, missing 'Triangle'

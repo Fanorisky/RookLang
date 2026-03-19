@@ -1,0 +1,15 @@
+struct Point {
+    var x: Int
+    var y: Int
+    operator +(p: Point) -> Point {
+        return Point(this.x + p.x, this.y + p.y)
+    }
+}
+
+fn main() {
+    let start = Point(3, 4)
+    var position = start
+    position += Point(2, 1)
+    print("start ${start.x}, ${start.y}")
+    print("position ${position.x}, ${position.y}")
+}

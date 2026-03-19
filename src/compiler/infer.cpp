@@ -119,6 +119,12 @@ class Infer {
             return t;
         }
         case E::Binary: {
+            if (e.token.text == "??") {
+                auto item = optionItem(expression(e.children[0], fn, locals, {}, changed));
+                auto other = expression(e.children[1], fn, locals,
+                                        item.empty() ? expected : item, changed);
+                return item.empty() ? other : item;
+            }
             auto left = expression(e.children[0], fn, locals, {}, changed);
             auto right = expression(e.children[1], fn, locals, {}, changed);
             if (e.token.text == "&&" || e.token.text == "||") {

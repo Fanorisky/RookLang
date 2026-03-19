@@ -86,6 +86,21 @@ void emit(const native::Body& body, size_t pc, bool fast) {
     case Op::ModI:
         out << dst << "cv_mod(" << b << ", " << c << ")";
         break;
+    case Op::AndI:
+        out << dst << "cv_and(" << b << ", " << c << ")";
+        break;
+    case Op::OrI:
+        out << dst << "cv_or(" << b << ", " << c << ")";
+        break;
+    case Op::XorI:
+        out << dst << "cv_xor(" << b << ", " << c << ")";
+        break;
+    case Op::ShlI:
+        out << dst << "cv_shl(" << b << ", " << c << ")";
+        break;
+    case Op::ShrI:
+        out << dst << "cv_shr(" << b << ", " << c << ")";
+        break;
     case Op::NegI:
         out << dst << "cv_sub(cv_int(0), " << b << ")";
         break;

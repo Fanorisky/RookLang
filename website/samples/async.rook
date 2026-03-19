@@ -1,0 +1,12 @@
+async fn loadScore() -> Int {
+    return 21
+}
+
+async fn totalScore() -> Int {
+    let score = await loadScore()
+    return score * 2
+}
+
+async fn main() {
+    print(await totalScore())
+}
