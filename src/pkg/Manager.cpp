@@ -71,6 +71,17 @@ struct ChosenCandidate {
 
 } // namespace
 
+// Resolution can take a while, so an editor may have saved the manifest since it was read.
+static void requireUnchangedManifest(const fs::path& projectRoot, const std::string& source) {
+    const auto file = projectRoot / "rook.json";
+    std::ifstream in(file, std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (!in || text != source)
+        throw PkgError(ErrorCode::RPKG001,
+                       "rook.json changed while dependencies were resolved, run the command again",
+                       {{"path", file.string()}});
+}
+
 void atomicCommitProjectFiles(
     const fs::path& projectRoot,
     const std::vector<std::pair<std::string, std::string>>& filesToWrite,
@@ -1356,6 +1367,7 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
     if (solved.needsLock() || existingLock.has_value()) {
         writes.emplace_back("rook.lock", solved.lockfile.toJsonString());
     }
+    requireUnchangedManifest(canonicalProjectRoot, sourceText);
     atomicCommitProjectFiles(canonicalProjectRoot, writes);
 }
 
@@ -1421,6 +1433,7 @@ void PackageManager::removeDependency(const fs::path& projectRoot,
     } else if (existingLock.has_value()) {
         removals.emplace_back("rook.lock");
     }
+    requireUnchangedManifest(canonicalProjectRoot, sourceText);
     atomicCommitProjectFiles(canonicalProjectRoot, writes, removals);
 }
 

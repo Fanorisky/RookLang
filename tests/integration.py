@@ -171,16 +171,19 @@ if sys.argv[1] == "doctor":
 stage = pathlib.Path(sys.argv[2])
 project = json.loads((stage / "project.json").read_text())
 assert (stage / "game.rbc").stat().st_size > 0
+assert stage.stat().st_mode & 0o777 == 0o700
+assert project["offline"] == ("--abi" in sys.argv)
 print(json.dumps([sys.argv[1], sys.argv[3:], project["name"], project["release"], project["config"]]))
 """)
         tool.chmod(0o755)
-        built = run(rook, "build", "demo", "--target", "fake", "--release", "--", "--abi", "x")
+        built = run(rook, "build", "demo", "--target", "fake", "--release", "--offline",
+                    "--", "--abi", "x")
         assert json.loads(built.stdout) == ["build", ["--abi", "x"], "demo", True,
                                             {"id": "org.example.demo"}]
         assert json.loads(run(rook, "run", "demo", "--target", "fake").stdout)[:2] == ["run", []]
         assert "not supported" in run(rook, "run", "demo", "--target", "fake", "--watch", code=1).stderr
         assert run(rook, "doctor", "fake", code=3).stdout == "tools ready\n"
-        assert "tools ready" in run(rook, "doctor", code=3).stdout
+        assert "tools ready" in run(rook, "doctor", code=1).stdout
     del os.environ["ROOK_PLATFORM_TOOLS"]
     failed = run(rook, "new", "needs_engine", "--game", code=1)
     assert "Castrel Engine SDK" in failed.stderr and not Path("needs_engine").exists()
