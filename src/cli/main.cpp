@@ -1,3 +1,4 @@
+#include "platform.hpp"
 #include "plugins.hpp"
 #include "watch.hpp"
 #include <cstdlib>
@@ -34,6 +35,9 @@ void usage() {
   rook run [FILE | DIR] [options]      Compile and run (also accepts .rbc)
   rook debug [FILE | DIR] [options]    Open the line debugger
   rook build [FILE | DIR] [-o FILE] [--native] [--frozen] [--offline]
+  rook build [DIR] --target PLATFORM [--release] [-o FILE] [-- ARG...]
+  rook run [DIR] --target PLATFORM [--release] [-- ARG...]   Install and run on a device
+  rook doctor [PLATFORM]               Check the tools a platform needs
   rook bundle [FILE | DIR] -o DIR [--frozen] [--offline]
   rook emit-c [FILE | DIR] [-o FILE] [--frozen] [--offline]
   rook disasm [FILE | DIR] [--frozen] [--offline]
@@ -110,6 +114,11 @@ int execute(int argc, char** argv) {
     if (cmd == "host-target" && args.size() == 1) {
         std::cout << hostTarget() << "\n";
         return 0;
+    }
+    if (cmd == "doctor") {
+        if (args.size() > 2 || (args.size() == 2 && !isPlatform(args[1])))
+            throw std::runtime_error("usage: rook doctor [PLATFORM]");
+        return doctor(args.size() == 2 ? args[1] : "");
     }
     if (cmd == "api") {
         api();
@@ -239,7 +248,7 @@ int execute(int argc, char** argv) {
     NativeOptions nativeOptions;
     ProjectOptions projOpts;
     std::string nativeFlag;
-    bool native = bundle, watch = false;
+    bool native = bundle, watch = false, release = false;
     std::vector<std::string> runtime;
     for (size_t i = 1; i < args.size(); ++i) {
         auto& s = args[i];
@@ -247,7 +256,7 @@ int execute(int argc, char** argv) {
             if (++i >= args.size()) throw std::runtime_error("missing value for " + s);
             return args[i];
         };
-        if ((run || testing) && s == "--") {
+        if ((run || testing || build) && s == "--") {
             runtime.insert(runtime.end(), args.begin() + i, args.end());
             break;
         }
@@ -273,6 +282,8 @@ int execute(int argc, char** argv) {
             runtime.push_back(next());
         } else if (run && s == "--watch")
             watch = true;
+        else if ((run || build) && s == "--release")
+            release = true;
         else if (build && s == "--native")
             native = true;
         else if ((build || bundle) && (s == "--link" || s == "-O2" || s == "-O3" || s == "--lto" ||
@@ -299,10 +310,20 @@ int execute(int argc, char** argv) {
         else
             throw std::runtime_error("unexpected argument: " + s);
     }
+    const bool platform = isPlatform(plugins.target);
+    if (platform) {
+        if (cmd != "build" && cmd != "run")
+            throw std::runtime_error("--target " + plugins.target + " requires build or run");
+        if (native || watch || (!runtime.empty() && runtime[0] != "--"))
+            throw std::runtime_error("option not supported with --target " + plugins.target);
+    } else {
+        if (release) throw std::runtime_error("--release requires --target PLATFORM");
+        if (build && !runtime.empty()) throw std::runtime_error("unexpected argument: --");
+    }
     if (!nativeFlag.empty() && !native) throw std::runtime_error(nativeFlag + " requires --native");
     if (staging && (plugins.target.empty() || output.empty()))
         throw std::runtime_error("stage-plugins requires --target TUPLE and -o DIR");
-    if (!staging && !plugins.target.empty() && plugins.target != hostTarget() && cmd != "check")
+    if (!staging && !platform && !plugins.target.empty() && plugins.target != hostTarget() && cmd != "check")
         throw std::runtime_error("unsupported cross target for this command, use stage-plugins with Castrel");
     if (input.empty()) input = ".";
     Project proj = project(input, projOpts);
@@ -320,6 +341,11 @@ int execute(int argc, char** argv) {
         p = watcher->start();
     } else
         p = compile(proj.entry, proj.opts);
+    if (platform) {
+        PlatformOptions options{release, output, {}, projOpts.offline};
+        if (!runtime.empty()) options.args.assign(runtime.begin() + 1, runtime.end());
+        return runPlatform(cmd, plugins.target, proj, p, options);
+    }
     if (staging) {
         stagePlugins(selectedPlugins(proj, p, plugins, true), fs::absolute(output), plugins, true);
         return 0;

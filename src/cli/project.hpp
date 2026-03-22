@@ -1,12 +1,13 @@
 #pragma once
 #include "rook/compiler.hpp"
 #include "pkg/Native.hpp"
+#include <map>
 #include <optional>
 #include <vector>
 
 namespace rook::cli {
 struct Paths {
-    fs::path include, runtime, lib, platform, extraModules, gameTemplate;
+    fs::path include, runtime, lib, platform, extraModules, gameTemplate, platforms;
 };
 Paths paths();
 std::vector<fs::path> sdkRoots();
@@ -22,6 +23,8 @@ struct Project {
     std::string name;
     CompileOptions opts;
     pkg::NativeComponents plugins{};
+    std::string version{};
+    std::map<std::string, std::string> platforms{};
     fs::path assets() const { return root / "assets"; }
 };
 Project project(fs::path input);

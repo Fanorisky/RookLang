@@ -17,6 +17,7 @@ inline bool makeTempDir(std::string& pattern) {
         for (int i = 0; i < 6; ++i) candidate.push_back(char('a' + (random() % 26)));
         std::error_code error;
         if (fs::create_directory(candidate, error)) {
+            fs::permissions(candidate, fs::perms::owner_all, error);
             pattern = candidate;
             return true;
         }

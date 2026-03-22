@@ -71,14 +71,15 @@ struct ChosenCandidate {
 
 } // namespace
 
-static std::string readManifestText(const fs::path& projectRoot) {
+// Resolution can take a while, so an editor may have saved the manifest since it was read.
+static void requireUnchangedManifest(const fs::path& projectRoot, const std::string& source) {
     const auto file = projectRoot / "rook.json";
     std::ifstream in(file, std::ios::binary);
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (!in)
-        throw PkgError(ErrorCode::RPKG001, "Cannot read package manifest",
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (!in || text != source)
+        throw PkgError(ErrorCode::RPKG001,
+                       "rook.json changed while dependencies were resolved, run the command again",
                        {{"path", file.string()}});
-    return text;
 }
 
 void atomicCommitProjectFiles(
@@ -1222,8 +1223,9 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
                        {{"path", projectRoot.string()}});
     }
 
-    Manifest rootManifest =
-        Manifest::loadFromDir(canonicalProjectRoot, ManifestRole::RootProject, {}, false);
+    std::string sourceText;
+    Manifest rootManifest = Manifest::loadFromDir(canonicalProjectRoot, ManifestRole::RootProject,
+                                                  {}, false, &sourceText);
     std::optional<Lockfile> existingLock = Lockfile::tryLoadFromDir(canonicalProjectRoot);
 
     if (aliasOverride.has_value() && !isValidRookIdentifier(*aliasOverride)) {
@@ -1341,8 +1343,7 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
     Manifest candidateManifest = rootManifest;
     candidateManifest.dependencies.emplace(
         alias, DependencyDecl{alias, manifestSpec, std::move(loc)});
-    const std::string manifestText =
-        editDependency(readManifestText(canonicalProjectRoot), alias, manifestSpec);
+    const std::string manifestText = editDependency(sourceText, alias, manifestSpec);
 
     // Re-validate full candidate manifest schema (including duplicate identity checks)
     (void)Manifest::parseJson(manifestText, ManifestRole::RootProject, canonicalProjectRoot);
@@ -1366,6 +1367,7 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
     if (solved.needsLock() || existingLock.has_value()) {
         writes.emplace_back("rook.lock", solved.lockfile.toJsonString());
     }
+    requireUnchangedManifest(canonicalProjectRoot, sourceText);
     atomicCommitProjectFiles(canonicalProjectRoot, writes);
 }
 
@@ -1383,8 +1385,9 @@ void PackageManager::removeDependency(const fs::path& projectRoot,
                        {{"path", projectRoot.string()}});
     }
 
-    Manifest rootManifest =
-        Manifest::loadFromDir(canonicalProjectRoot, ManifestRole::RootProject, {}, false);
+    std::string sourceText;
+    Manifest rootManifest = Manifest::loadFromDir(canonicalProjectRoot, ManifestRole::RootProject,
+                                                  {}, false, &sourceText);
     std::optional<Lockfile> existingLock = Lockfile::tryLoadFromDir(canonicalProjectRoot);
 
     std::string keyToRemove;
@@ -1414,8 +1417,8 @@ void PackageManager::removeDependency(const fs::path& projectRoot,
 
     Manifest candidateManifest = rootManifest;
     candidateManifest.dependencies.erase(keyToRemove);
-    const std::string manifestText =
-        editDependency(readManifestText(canonicalProjectRoot), keyToRemove, std::nullopt);
+    const std::string manifestText = editDependency(sourceText, keyToRemove, std::nullopt);
+    (void)Manifest::parseJson(manifestText, ManifestRole::RootProject, canonicalProjectRoot);
 
     GraphSolver solver(cache_, opts_, existingLock, {}, /*updateAll=*/false,
                        /*runAdmission=*/true);
@@ -1430,6 +1433,7 @@ void PackageManager::removeDependency(const fs::path& projectRoot,
     } else if (existingLock.has_value()) {
         removals.emplace_back("rook.lock");
     }
+    requireUnchangedManifest(canonicalProjectRoot, sourceText);
     atomicCommitProjectFiles(canonicalProjectRoot, writes, removals);
 }
 
