@@ -1,0 +1,34 @@
+import collections as c
+
+enum Status {
+    Paid
+    Due(days: Int)
+}
+
+struct Invoice {
+    var client: String
+    var total: Float
+    var status: Status
+}
+
+fn describe(status: Status) -> String {
+    return match status {
+        Paid => "paid"
+        Due(days) => "due in ${days} days"
+    }
+}
+
+fn main() {
+    let invoices = [
+        Invoice("Harbor Books", 420.0, Status.Paid),
+        Invoice("Studio Lumen", 1250.5, Status.Due(12)),
+        Invoice("Kopi Senja", 310.0, Status.Due(3))
+    ]
+    for invoice in invoices {
+        print("${invoice.client}: ${describe(invoice.status)}")
+    }
+
+    let open = c.filter(invoices, fn(i: Invoice) -> Bool { return i.status != Status.Paid })
+    let owed = c.fold(open, 0.0, fn(sum: Float, i: Invoice) -> Float { return sum + i.total })
+    print("Still owed: ${owed}")
+}

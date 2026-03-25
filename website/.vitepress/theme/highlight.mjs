@@ -1,4 +1,4 @@
-const KEYWORDS = new Set(['import', 'as', 'namespace', 'class', 'extends', 'struct', 'enum', 'interface', 'trait', 'fn', 'constructor', 'async', 'await', 'yield', 'override', 'static', 'let', 'var', 'return', 'if', 'else', 'for', 'in', 'while', 'match', 'break', 'continue', 'new', 'test'])
+const KEYWORDS = new Set(['import', 'as', 'namespace', 'class', 'extends', 'implements', 'struct', 'enum', 'interface', 'trait', 'fn', 'constructor', 'operator', 'coroutine', 'comptime', 'extern', 'private', 'async', 'await', 'yield', 'override', 'static', 'const', 'let', 'var', 'return', 'if', 'else', 'for', 'in', 'while', 'match', 'break', 'continue', 'this', 'super', 'true', 'false', 'test'])
 const TYPES = new Set(['Int', 'Float', 'Float32', 'Bool', 'String', 'Bytes', 'Task', 'Void', 'Option'])
 const FUNCS = new Set(['print', 'str'])
 

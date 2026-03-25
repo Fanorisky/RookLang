@@ -1,0 +1,16 @@
+fn discounted(price: Float, percent: Int) -> Float {
+    assert(percent >= 0 && percent <= 100, "percent out of range")
+    return price * (100 - percent) / 100
+}
+
+fn main() {
+    print("You pay ${discounted(80.0, 25)}")
+}
+
+test "a quarter off" {
+    assert(discounted(80.0, 25) == 60.0, "25 percent of 80 is 20")
+}
+
+test "no discount keeps the price" {
+    assert(discounted(19.5, 0) == 19.5, "unchanged")
+}

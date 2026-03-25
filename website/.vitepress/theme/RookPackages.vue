@@ -15,7 +15,7 @@ const found = computed(() => {
 const record = `{
   "name": "noise",
   "version": "1.0.0",
-  "description": "Seeded 2D noise for terrain",
+  "description": "Seeded 2D noise",
   "source": "github:you/rook-noise",
   "commit": "<40-character commit>",
   "integrity": "sha256:<hash from verify>"
