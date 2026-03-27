@@ -1,12 +1,20 @@
-async fn loadScore() -> Int {
-    return 21
-}
-
-async fn totalScore() -> Int {
-    let score = await loadScore()
-    return score * 2
+async fn fetch(name: String, steps: Int) -> String {
+    for i in 0..steps {
+        print("${name}: step ${i + 1}")
+        yield
+    }
+    return "${name} is ready"
 }
 
 async fn main() {
-    print(await totalScore())
+    let report = fetch("report", 3)
+    let mail = fetch("mail", 2)
+    var busy = true
+    while busy {
+        let first = report.resume()
+        let second = mail.resume()
+        busy = first || second
+    }
+    print(await report)
+    print(await mail)
 }

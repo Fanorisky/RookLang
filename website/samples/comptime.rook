@@ -4,8 +4,8 @@ comptime fn triangular(n: Int) -> Int {
     return total
 }
 
-const SCORE: Int = triangular(5)
+const TOTAL: Int = triangular(5)
 
 fn main() {
-    print("Worked out by the compiler: ${SCORE}")
+    print("Worked out by the compiler: ${TOTAL}")
 }

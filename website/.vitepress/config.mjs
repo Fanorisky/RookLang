@@ -8,7 +8,7 @@ const siteUrl = 'https://fanorisky.github.io/RookLang/'
 export default defineConfig({
   title: 'Rook',
   titleTemplate: ':title · Rook',
-  description: 'A typed language for games and applications',
+  description: 'A general-purpose language with static types',
   base,
   lang: 'en-US',
   appearance: false,
@@ -20,7 +20,7 @@ export default defineConfig({
   srcExclude: ['README.md'],
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'rook.svg' }],
-    ['meta', { name: 'theme-color', content: '#121535' }],
+    ['meta', { name: 'theme-color', content: '#ffffff' }],
     ['style', {}, `
       @font-face { font-family: "Archivo"; src: url("${base}fonts/Archivo-Variable.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-style: normal; font-display: swap; }
       @font-face { font-family: "IBM Plex Sans"; src: url("${base}fonts/IBMPlexSans-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }

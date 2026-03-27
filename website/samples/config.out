@@ -1,0 +1,3 @@
+Listening on 8080
+Bad config: port is missing
+Bad config: expected a JSON value at token 4
