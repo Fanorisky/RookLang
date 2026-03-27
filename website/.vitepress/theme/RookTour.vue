@@ -1,22 +1,24 @@
 <script setup>
 import { withBase } from 'vitepress'
 import RookCode from './RookCode.vue'
-import { sample } from './samples.mjs'
+import { examples, sample } from './samples.mjs'
+
+const playable = new Set(examples.map((item) => item.name))
 
 const steps = [
   { id: 'bindings', title: 'Bindings and functions', text: 'Use let for a value that stays put and var for one that changes. Rook infers the type of both. A string can include any expression, as the last line shows.', ...sample('bindings') },
   { id: 'enums', title: 'Enums and matching', text: 'Each variant of an enum can carry its own data. A match takes it apart and must cover every variant.', ...sample('shapes') },
-  { id: 'missing', title: 'When a case is missing', text: 'Add a variant and forget to handle it, and the program no longer compiles. The error names the variant.', ...sample('missing'), mark: 'Triangle', error: true },
+  { id: 'missing', title: 'When a case is missing', text: 'Add a variant and forget to handle it, and the program no longer compiles. The error names the variant.', ...sample('overdue'), mark: 'Overdue', error: true },
   { id: 'structs', title: 'Structs and operators', text: 'Structs are values, so assigning one makes a copy. They can define operators such as +.', ...sample('structs') },
   { id: 'classes', title: 'Classes', text: 'Classes are shared by reference and support inheritance. An override has to say so.', ...sample('classes') },
   { id: 'generics', title: 'Generics', text: 'Functions and types can take type parameters. The compiler builds a version for each type you use.', ...sample('generics') },
   { id: 'closures', title: 'Closures', text: 'A function can return another function that remembers the variables around it.', ...sample('closures') },
-  { id: 'coroutines', title: 'Coroutines', text: 'A coroutine pauses at each yield and continues when you resume it. Games use them for scripted sequences.', ...sample('coroutines') },
-  { id: 'async', title: 'Async and await', text: 'Awaiting a task lets other tasks continue. Processes and HTTP requests work this way.', ...sample('async') },
-  { id: 'json', title: 'Errors are values', text: 'Work that can fail returns Ok or Err, and you match on the result. Rook has no null.', ...sample('parse') },
+  { id: 'coroutines', title: 'Coroutines', text: 'A coroutine pauses at each yield and continues when it is resumed. A for loop can read its values one at a time.', ...sample('coroutines') },
+  { id: 'async', title: 'Async and await', text: 'A task gives way to others at each yield or await. Here two tasks take turns. Processes and HTTP requests work this way too.', ...sample('async') },
+  { id: 'errors', title: 'Errors are values', text: 'Work that can fail returns Ok or Err, and you match on the result. Rook has no null.', ...sample('config') },
   { id: 'comptime', title: 'Work done at compile time', text: 'A comptime function runs inside the compiler. The finished program contains only the answer.', ...sample('comptime') },
-  { id: 'tests', title: 'Tests', text: 'Write tests beside the code they check. Each one runs in its own virtual machine.', ...sample('score', 'test') },
-  { id: 'server', title: 'An HTTP server', text: 'The http module answers requests from an ordinary async function. While this runs, open http://127.0.0.1:8080/score to see 42.', ...sample('server'), output: '' }
+  { id: 'tests', title: 'Tests', text: 'Write tests beside the code they check. Each one runs in its own virtual machine.', ...sample('discount', 'test') },
+  { id: 'server', title: 'An HTTP server', text: 'The http module answers requests from an ordinary async method. The output below comes from curl in a second terminal.', ...sample('notes'), command: 'curl -d "Call Rani" localhost:8080/notes' }
 ]
 </script>
 
@@ -36,6 +38,7 @@ const steps = [
         <div class="tour-text">
           <h2>{{ step.title }}</h2>
           <p>{{ step.text }}</p>
+          <p v-if="playable.has(step.name)"><a :href="withBase('/playground.html#' + step.name)">Open in the playground</a></p>
         </div>
         <RookCode :title="step.file" :source="step.source" :command="step.command" :output="step.output" :error="step.error" :mark="step.mark" />
       </div>

@@ -86,7 +86,7 @@ hello/out/hello" />
       <div class="wrap thirds">
         <div>
           <h2>Android and web</h2>
-          <p>Games reach both through Castrel Engine. See its <a href="https://github.com/Fanorisky/CastrelEngine/tree/main/android">Android</a> and <a href="https://github.com/Fanorisky/CastrelEngine/tree/main/web">web</a> build guides.</p>
+          <p>Rook reaches both through Castrel Engine. See its <a href="https://github.com/Fanorisky/CastrelEngine/tree/main/android">Android</a> and <a href="https://github.com/Fanorisky/CastrelEngine/tree/main/web">web</a> build guides.</p>
         </div>
         <div>
           <h2>macOS</h2>

@@ -1,0 +1,29 @@
+import core
+import json
+
+fn port(text: String) -> core.Result<Int, String> {
+    match json.parse(text) {
+        Ok(value) => {
+            match value {
+                Object(fields) => {
+                    match fields.get("port") {
+                        Some(number) => { return json.asInt(number) }
+                        None => { return core.Result<Int, String>.Err("port is missing") }
+                    }
+                }
+                _ => { return core.Result<Int, String>.Err("expected an object") }
+            }
+        }
+        Err(message) => { return core.Result<Int, String>.Err(message) }
+    }
+}
+
+fn main() {
+    let files = ["{\"port\": 8080}", "{\"host\": \"localhost\"}", "{\"port\": "]
+    for text in files {
+        match port(text) {
+            Ok(number) => print("Listening on ${number}")
+            Err(message) => print("Bad config: ${message}")
+        }
+    }
+}

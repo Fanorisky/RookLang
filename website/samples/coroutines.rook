@@ -1,12 +1,12 @@
-coroutine fn countdown(seconds: Int) -> Int {
-    var left = seconds
-    while left > 0 {
-        yield left
-        left -= 1
+coroutine fn pages(total: Int, size: Int) -> String {
+    var start = 0
+    while start < total {
+        let end = int(min(start + size, total))
+        yield "rows ${start + 1} to ${end}"
+        start = end
     }
 }
 
 fn main() {
-    let timer = countdown(3)
-    while timer.resume() { print(timer.value()) }
+    for page in pages(25, 10) { print(page) }
 }
