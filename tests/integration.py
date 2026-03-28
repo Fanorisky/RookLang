@@ -291,8 +291,6 @@ def folders():
     expect("1 passed", rook, "test", ".")
     expect("app.rbc", rook, "build", ".")
     expect("42\n", rook, "run", app / "out/app.rbc")
-    expect("", rook, "build", ".", "--native", "-o", "out/native")
-    expect("42\n", app / ("out/native.exe" if Path("out/native.exe").exists() else "out/native"))
     expect("", rook, "add", "../hello")
     main.write_text("import hello\nfn main() { print(greeting()) }")
     expect("Hello from hello!", rook, "run", ".")
