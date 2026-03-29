@@ -509,6 +509,36 @@ class Lower {
             emit(op, dst, -1, -1, index, std::move(args));
             return dst;
         };
+        // Default values run in the callee's scope, after the arguments given.
+        auto invokeFunction = [&](Op op, int index, int id) {
+            auto& fn = p.functions[id];
+            size_t receiver = args.size(), given = e.children.size() - 1;
+            size_t count = size_t(fn.params) - receiver;
+            auto it = c.argumentDefaults.find(id);
+            if (it == c.argumentDefaults.end())
+                return invoke(op, index, fn.result, paramTypes(fn, int(receiver)));
+            auto& helpers = it->second;
+            size_t required = count - helpers.size();
+            if (given < required || given > count)
+                error("'" + target.token.text + "' expects " + std::to_string(required) + " to " +
+                      std::to_string(count) + " arguments, got " + std::to_string(given));
+            for (size_t i = 0; i < count; ++i) {
+                auto& t = fn.regs[receiver + i].type;
+                if (i < given) {
+                    args.push_back(argument(i, t));
+                    continue;
+                }
+                std::vector<int> before(args.begin(), args.begin() + receiver);
+                for (size_t j = receiver; j < args.size(); ++j)
+                    before.push_back(copy(args[j]));
+                int r = reg(t);
+                emit(Op::Call, r, -1, -1, helpers[i - required], std::move(before));
+                args.push_back(r);
+            }
+            int dst = reg(fn.result);
+            emit(op, dst, -1, -1, index, std::move(args));
+            return dst;
+        };
         auto callback = [&](int obj) {
             auto t = type(obj);
             if (!t.starts_with("$Fn<")) error("value of type " + t + " is not callable");
@@ -554,8 +584,7 @@ class Lower {
                 int id = c.specializeMethod(declaring, name, loc);
                 methodAccess(id);
                 args.push_back(obj);
-                auto& fn = p.functions[id];
-                return invoke(Op::Call, id, fn.result, paramTypes(fn, 1));
+                return invokeFunction(Op::Call, id, id);
             }
             if (int field = c.field(cls, name); field >= 0)
                 return callback(readField(obj, cls, field));
@@ -563,11 +592,9 @@ class Lower {
             int id = p.classes[cls].methods[slot];
             methodAccess(id);
             args.push_back(obj);
-            const auto& fn = p.functions[id];
-            if (onSuper(target)) return invoke(Op::Call, id, fn.result, paramTypes(fn, 1));
-            if (p.classes[cls].abstract)
-                return invoke(Op::Dispatch, id, fn.result, paramTypes(fn, 1));
-            return invoke(Op::Virtual, slot, fn.result, paramTypes(fn, 1));
+            if (onSuper(target)) return invokeFunction(Op::Call, id, id);
+            if (p.classes[cls].abstract) return invokeFunction(Op::Dispatch, id, id);
+            return invokeFunction(Op::Virtual, slot, id);
         }
         if (target.kind != E::Name || (!parentConstructor && local(name)))
             return callback(value(target));
@@ -580,8 +607,7 @@ class Lower {
         c.specialize(name, loc);
         if (c.globals.contains(name)) {
             int i = c.globals.at(name);
-            auto& fn = p.functions[i];
-            return invoke(Op::Call, i, fn.result, paramTypes(fn));
+            return invokeFunction(Op::Call, i, i);
         }
         if (c.externals.contains(name)) {
             int i = c.externals.at(name);
@@ -596,7 +622,7 @@ class Lower {
             int ctor = c.constructors[cls];
             if (ctor >= 0) {
                 methodAccess(ctor);
-                return invoke(Op::Call, ctor, name, paramTypes(p.functions[ctor]));
+                return invokeFunction(Op::Call, ctor, ctor);
             }
             const auto& fields = p.classes[cls].fields;
             if (e.children.size() > fields.size() + 1) arity(e, fields.size());

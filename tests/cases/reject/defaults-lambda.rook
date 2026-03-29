@@ -1,0 +1,2 @@
+// default values require a function, method or constructor
+fn main() { let f = fn(a: Int = 1) {} }

@@ -350,11 +350,17 @@ class Parser {
         end();
         return s;
     }
-    void parameters(Fn& f) {
+    void parameters(Fn& f, bool defaults = false) {
         want("(");
         if (!is(")")) do {
                 auto name = id();
                 f.params.push_back({eat(":") ? type() : "", name.text});
+                if (is("=")) {
+                    if (!defaults) error("default values require a function, method or constructor");
+                    ++at;
+                    f.defaults.push_back(expression());
+                } else if (!f.defaults.empty())
+                    error("parameter '" + name.text + "' needs a default value too");
             } while (eat(",") && !is(")"));
         want(")");
     }
@@ -370,7 +376,7 @@ class Parser {
         if (!ext) f.generics = typeParams();
         f.overrideMethod = over;
         f.external = ext;
-        parameters(f);
+        parameters(f, !ext);
         if (eat("->")) f.result = type();
         if (f.coroutine) f.result = "Coroutine<" + f.result + ">";
         if (f.async) f.result = "Task<" + f.result + ">";
@@ -438,7 +444,7 @@ class Parser {
             want("fn");
             Fn fn{};
             fn.name = id();
-            parameters(fn);
+            parameters(fn, true);
             if (eat("->")) fn.result = type();
             if (is("{")) {
                 if (!trait) error("use trait for a default method");
@@ -488,7 +494,7 @@ class Parser {
                 f.name.text = "$new";
                 f.access = access;
                 f.result = obj.name.text;
-                parameters(f);
+                parameters(f, true);
                 f.body = block();
                 obj.constructor = std::move(f);
             } else if (eat("var")) {

@@ -41,8 +41,18 @@ class Infer {
     bool function(Fn& fn, const std::string& owner) {
         bool changed = false;
         std::map<std::string, std::string> locals;
-        for (auto& param : fn.params)
+        size_t first = fn.params.size() - fn.defaults.size();
+        for (size_t i = 0; i < fn.params.size(); ++i) {
+            auto& param = fn.params[i];
+            if (i >= first) {
+                auto type = expression(fn.defaults[i - first], fn, locals, param.type, changed);
+                if (param.type.empty() && !type.empty()) {
+                    param.type = type;
+                    changed = true;
+                }
+            }
             locals[param.name] = param.type;
+        }
         if (!owner.empty()) locals["this"] = owner;
         for (auto& stmt : fn.body)
             changed |= statement(stmt, fn, locals);

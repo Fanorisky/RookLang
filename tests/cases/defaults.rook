@@ -1,0 +1,111 @@
+import core
+
+const STEP = 5
+
+struct Point {
+    var x: Int
+    var y: Int
+    fn shift(n: Int = this.x) -> Int {
+        this.x += n
+        return this.x
+    }
+}
+
+class Counter {
+    private var calls = 0
+    fn next(step: Int = 1) -> Int {
+        this.calls += step
+        return this.calls
+    }
+    fn peek(offset: Int = this.calls) -> Int { return offset }
+}
+
+class Shape {
+    var size: Int
+    constructor(size: Int = 2, extra = 1) { this.size = size + extra }
+    fn area(scale: Int = this.size) -> Int { return this.size * scale }
+    fn pick<T>(value: T, n: Int = this.size) -> T {
+        assert(n == this.size, "generic method default")
+        return value
+    }
+}
+class Square extends Shape {
+    constructor(size: Int = 10) { super(size) }
+    override fn area(scale: Int) -> Int { return this.size * scale + 1000 }
+    fn parent() -> Int { return super.area() }
+}
+
+interface Logger { fn log(text: String, level: Int = 3) -> String }
+trait Named {
+    fn name() -> String
+    fn title(prefix = "Dr. ") -> String { return prefix + this.name() }
+}
+class Console implements Logger, Named {
+    fn log(text: String, level: Int = 1) -> String { return "${level} ${text}" }
+    fn name() -> String { return "Rani" }
+}
+
+fn area(width: Int, height: Int = width, label = "box") -> String {
+    return "${label} ${width}x${height}"
+}
+fn add(n: Int, step: Int = STEP * 2) -> Int { return n + step }
+fn scale(x: Float, by: Float = 2) -> Float { return x * by }
+fn gather(item: Int, items: [Int] = []) -> [Int] {
+    items.push(item)
+    return items
+}
+fn tick(counter: Counter, value: Int = counter.next()) -> Int { return value }
+fn move(point: Point, by: Int = point.shift(1)) -> Int { return point.x * 100 + by }
+fn repeat<T>(item: T, count: Int = 2, items: [T] = [item]) -> [T] {
+    for i in 1..count { items.push(item) }
+    return items
+}
+fn apply(n: Int, transform: fn(Int) -> Int = fn(x: Int) -> Int { return x + n }) -> Int {
+    return transform(n)
+}
+private fn hidden() -> Int { return 40 }
+fn visible(n: Int = hidden() + 2) -> Int { return n }
+comptime fn shifted(n: Int, by: Int = 3) -> Int { return n << by }
+const MASK = shifted(1)
+
+async fn wait(n: Int = 4) -> Int {
+    yield
+    return n
+}
+coroutine fn count(limit: Int = 3) -> Int {
+    for i in 0..limit { yield i }
+}
+
+async fn main() {
+    assert(area(2) == "box 2x2" && area(2, 3) == "box 2x3", "earlier parameter")
+    assert(area(2, 3, "tile") == "tile 2x3", "all arguments")
+    assert(add(1) == 11 && add(1, 1) == 2 && scale(1.5) == 3.0, "constant and conversion")
+    assert(gather(1).length == 1 && gather(2).length == 1, "fresh value for each call")
+
+    let counter = Counter()
+    assert(counter.next() == 1 && counter.next(4) == 5 && counter.peek() == 5, "method")
+    assert(tick(counter) == 6 && tick(counter, 0) == 0 && counter.peek() == 6, "one evaluation")
+
+    let point = Point(1, 2)
+    assert(move(point) == 102 && point.x == 1, "struct arguments are copied")
+
+    let shape: Shape = Square()
+    assert(shape.size == 11 && shape.area() == 1121 && Square(1).parent() == 4, "override")
+    assert(Shape().size == 3 && Shape(5).area(2) == 12 && Shape(5, 5).size == 10, "constructor")
+    assert(shape.pick("a") == "a", "generic method")
+
+    let console = Console()
+    let logger: Logger = console
+    let named: Named = console
+    assert(console.log("a") == "1 a" && logger.log("a") == "3 a", "static type picks the default")
+    assert(console.title() == "Dr. Rani" && named.title() == "Dr. Rani", "trait method")
+
+    assert(repeat("x").length == 2 && repeat(1, 4).length == 4, "generic function")
+    assert(apply(4) == 8 && visible() == 42 && MASK == 8, "lambda, private name, comptime")
+    let plain: fn(Int, Int) -> Int = add
+    assert(plain(1, 2) == 3, "function value")
+    var sum = 0
+    for i in count() { sum += i }
+    assert(await wait() == 4 && await wait(1) == 1 && sum == 3, "async and coroutine")
+    print("ok")
+}

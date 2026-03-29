@@ -66,6 +66,9 @@ struct Compilation {
         int owner = -1;
     };
     std::vector<Body> bodies;
+    // Function -> one helper per trailing default value. Each helper takes the
+    // receiver and the parameters before its own.
+    std::map<int, std::vector<int>> argumentDefaults;
 
     [[noreturn]] void fail(Loc loc, const std::string& message) const {
         throw Diagnostic(p.files.at(loc.file), loc, message);

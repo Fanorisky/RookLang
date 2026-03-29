@@ -23,8 +23,27 @@ The compiler infers a local binding's type from its initializer. A parameter typ
 
 - `let` fixes a binding. Use `var` to reassign it. Both need an initializer.
 - Parameters and loop variables have fixed bindings. A fixed binding to an object or array still permits changes to its contents.
+- Parameters can have [default values](#default-values).
 - Identifiers are case-sensitive. They contain ASCII letters, digits, or underscores and cannot start with a digit.
 - A newline or `;` ends a statement. The separator is optional before `}`. Use `//` for a line comment or `/* ... */` for nested block comments.
+
+### Default values
+
+```rook
+fn box(width: Int, height: Int = width, label = "box") -> String {
+    return "${label} ${width}x${height}"
+}
+
+fn main() {
+    assert(box(2) == "box 2x2", "both defaults")
+    assert(box(2, 3) == "box 2x3", "default label")
+    assert(box(2, 3, "tile") == "tile 2x3", "no defaults")
+}
+```
+
+A caller can leave out trailing arguments that have a default value. Every parameter after the first one with a default needs one too. Without a type annotation, the parameter takes the type of its default. The default runs for each call that needs it, in the scope of the function. It can read earlier parameters and, in a method, `this`.
+
+Functions, methods, and constructors accept default values. Extern functions, operators, enum payloads, and lambdas do not. A function stored in a variable takes all its arguments. An override inherits the defaults of the method it replaces. A call through an interface or trait uses the defaults declared there.
 
 ## Built-in types
 

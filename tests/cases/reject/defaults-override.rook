@@ -1,0 +1,4 @@
+// override inherits the default values of 'f'
+class A { fn f(a: Int = 1) {} }
+class B extends A { override fn f(a: Int = 2) {} }
+fn main() {}
