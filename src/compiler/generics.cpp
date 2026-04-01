@@ -25,6 +25,9 @@ std::string baseName(const std::string& t) {
 std::string optionItem(const std::string& t) {
     return t.starts_with("core::Option<") ? typeArguments(t).at(0) : "";
 }
+std::string successItem(const std::string& t) {
+    return t.starts_with("core::Result<") ? typeArguments(t).at(0) : optionItem(t);
+}
 namespace {
 using namespace ast;
 void unify(Compilation& c, Loc loc, std::map<std::string, std::string>& bindings,

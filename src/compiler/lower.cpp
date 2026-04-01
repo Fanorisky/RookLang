@@ -33,6 +33,8 @@ class Lower {
     int owner = -1, lexicalOwner = -1;
     CoroutineFrame* frame = nullptr;
     bool inConstructor = false;
+    // Field initializers, default values and constructors cannot return early.
+    bool returns = false;
     std::vector<int> initial;
     int parentReg = -1;
     bool initializing() const { return inConstructor && !scopes.front().contains("this"); }
@@ -312,13 +314,19 @@ class Lower {
             arity(*invocation, selected.params.size());
         else if (!selected.params.empty())
             error("missing payload for '" + name + "'");
+        std::vector<int> values;
+        for (size_t j = 0; j < selected.params.size(); ++j)
+            values.push_back(copy(value(invocation->children[j + 1], selected.params[j].type)));
+        return construct(cls, tag, values);
+    }
+    int construct(int cls, int tag, const std::vector<int>& values) {
+        auto& variants = c.objects[cls]->variants;
         std::vector<int> fields{literal("Int", Op::Int, tag)};
-        for (auto& item : c.objects[cls]->variants) {
-            size_t index = 1;
+        for (auto& item : variants) {
+            size_t index = 0;
             for (auto& param : item.params) {
                 std::vector<int> payload;
-                if (&item == &selected)
-                    payload.push_back(copy(value(invocation->children[index++], param.type)));
+                if (&item == &variants[tag]) payload.push_back(values[index++]);
                 int a = reg("[" + param.type + "]");
                 emit(Op::Array, a, -1, -1, 0, std::move(payload));
                 fields.push_back(a);
@@ -360,6 +368,49 @@ class Lower {
         emit(Op::Move, dst, copy(value(e.children[1], item)));
         patch(done);
         return dst;
+    }
+    // Continue with the success value, or return the failure to the caller.
+    int propagate(const Expr& e) {
+        int subject = value(e.children[0]);
+        auto from = type(subject), item = successItem(from);
+        if (item.empty())
+            error("operator '?' expects a core.Result or core.Option value, got " +
+                  displayType(from) + (from.starts_with("Task<") ? ". " + taskHint(from) : ""));
+        if (!returns || (frame && !frame->task))
+            error("operator '?' requires a function that can return the failure");
+        auto to = frame ? frame->item : f.result;
+        bool option = !optionItem(from).empty();
+        if (baseName(to) != baseName(from))
+            error(std::string("operator '?' requires a function that returns ") +
+                  (option ? "core.Option" : "core.Result") + ", this one returns " +
+                  displayType(to));
+        int cls = p.classId(from), target = p.classId(to);
+        auto& variants = c.objects[cls]->variants;
+        auto find = [&](const char* name) {
+            return std::ranges::find(variants, name, [](auto& v) { return v.name.text; });
+        };
+        auto success = find(option ? "Some" : "Ok"), failure = find(option ? "None" : "Err");
+        int tag = int(failure - variants.begin());
+        int skip = emit(Op::Unless, binary("==", tagOf(subject), literal("Int", Op::Int, tag)));
+        int result = subject;
+        if (from != to) {
+            std::vector<int> values;
+            for (size_t j = 0; j < failure->params.size(); ++j)
+                values.push_back(copy(coerce(payload(subject, *failure, j),
+                                             c.objects[target]->variants[tag].params[j].type)));
+            result = construct(target, tag, values);
+        }
+        leave(result);
+        patch(skip);
+        return payload(subject, *success, 0);
+    }
+    void leave(int result) {
+        if (!frame) {
+            emit(Op::Return, copy(result));
+            return;
+        }
+        taskResult(result);
+        finish();
     }
     void enumEquality() {
         int tag = tagOf(0), other = tagOf(1);
@@ -756,7 +807,7 @@ class Lower {
                     terminal = block(branch.body, false);
                 else if (branch.kind == E::Match)
                     terminal = match(branch, {}, true).second;
-                else if (branch.kind == E::Call)
+                else if (branch.kind == E::Call || branch.kind == E::Try)
                     expr(branch);
                 else
                     error("statement arm requires a call or block");
@@ -861,6 +912,8 @@ class Lower {
             return call(e, expected);
         case E::Await:
             return awaitTask(e);
+        case E::Try:
+            return propagate(e);
         case E::Unary: {
             if (s == "-" && x[0].kind == E::Int && x[0].token.text == "9223372036854775808")
                 return literal("Int", Op::Int, INT64_MIN);
@@ -1201,6 +1254,7 @@ class Lower {
         auto source = c.bodies[frame->factory];
         lexicalOwner = source.owner;
         captures = analyzeCaptures(source.fn, nullptr);
+        returns = true;
         int dispatch = emit(Op::Jump);
         frame->entries.push_back(pc());
         int first = frame->item == "Void" ? 1 : 2;
@@ -1378,7 +1432,7 @@ class Lower {
             break;
         case S::Eval:
             if (x[0].kind == E::Match) return match(x[0], {}, true).second;
-            if (x[0].kind != E::Call && x[0].kind != E::Await)
+            if (x[0].kind != E::Call && x[0].kind != E::Await && x[0].kind != E::Try)
                 error("only calls and await expressions can be used as expression statements");
             expr(x[0]);
             break;
@@ -1535,6 +1589,7 @@ class Lower {
             return;
         }
         captures = analyzeCaptures(body.fn, body.init);
+        returns = body.fn && (owner < 0 || c.constructors[owner] != i);
         int first = 0;
         if (auto it = c.environments.find(owner); it != c.environments.end()) {
             auto& env = it->second;

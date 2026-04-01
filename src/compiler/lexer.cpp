@@ -152,7 +152,7 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s) 
                 if (c == '{') ++splices.back().depth;
                 if (c == '}') --splices.back().depth;
             }
-            if (symbols.find(c) == symbols.npos || (c == '?' && peek() != '?'))
+            if (symbols.find(c) == symbols.npos)
                 throw Diagnostic(path, start, "unexpected character");
             // The parser joins '>>' because nested type arguments also end with it.
             if (c == '<' && peek() == '<') {

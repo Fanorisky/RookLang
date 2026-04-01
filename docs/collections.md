@@ -37,6 +37,37 @@ The fallback has type `T` and runs only when the option is empty. In a chain suc
 
 When a caller needs a reason for failure, return `core.Result<T, E>`. Its variants are `Ok(value)` and `Err(error)`. The function `core.mapResult(result, transform)` transforms a successful value and passes an error through unchanged.
 
+### Pass errors to the caller
+
+Write `?` after a result to read its value. On `Err`, the current function returns that error immediately.
+
+```rook
+import core
+
+fn parseDigit(text: String) -> core.Result<Int, String> {
+    for i in 0..10 {
+        if str(i) == text { return core.Result<Int, String>.Ok(i) }
+    }
+    return core.Result<Int, String>.Err("'${text}' is not a digit")
+}
+
+fn add(a: String, b: String) -> core.Result<Int, String> {
+    let total = parseDigit(a)? + parseDigit(b)?
+    return core.Result<Int, String>.Ok(total)
+}
+
+fn main() {
+    match add("4", "x") {
+        Ok(total) => print(total)
+        Err(error) => print(error)
+    }
+}
+```
+
+This prints `'x' is not a digit`. The function must return a `core.Result` whose error type accepts the original error. The success types can differ. On a `core.Option<T>`, `?` reads the value or returns `None` from a function that returns an option.
+
+The operator binds as tightly as a call, so `load()?.name` reads a field of the value. In an async function, `await fetch()?` awaits the task and then checks its result. Two adjacent question marks form the `??` operator. Write `(nested()?)?` to unwrap a nested result. Constructors, coroutines, default values, and field initializers cannot use `?`.
+
 ## Array operations
 
 ```rook

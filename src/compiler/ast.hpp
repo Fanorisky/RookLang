@@ -36,7 +36,8 @@ enum class E {
     Lambda,
     Arm,
     Block,
-    Await
+    Await,
+    Try
 };
 struct Stmt;
 struct Expr {

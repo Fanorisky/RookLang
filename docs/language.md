@@ -102,7 +102,7 @@ This prints `12`, `8`, and `4`. The range `a..b` evaluates both bounds once. It 
 
 Operators bind in this order, from highest precedence to lowest.
 
-1. Member access, indexing, and calls
+1. Member access, indexing, calls, and [`?`](collections.md#pass-errors-to-the-caller)
 2. Unary `!`, `-`, and `~`
 3. `*`, `/`, `%`
 4. `+`, `-`
