@@ -1,0 +1,5 @@
+// JSON cannot represent Shape, variant 'Circle' has a payload
+import json
+enum Shape { Dot, Circle(radius: Float) }
+struct Item { var shape: Shape }
+fn main() { json.encode(Item(Shape.Dot)) }

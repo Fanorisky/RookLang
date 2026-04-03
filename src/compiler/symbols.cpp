@@ -9,7 +9,7 @@ std::string parameters(const std::vector<Slot>& slots, bool generic = false) {
     for (auto& slot : slots) {
         if (!out.empty()) out += ", ";
         out += slot.name;
-        if (!slot.type.empty()) out += ": " + displayType(slot.type);
+        if (!slot.type.empty() && !slot.type.starts_with("__rook_")) out += ": " + displayType(slot.type);
     }
     if (generic) return out.empty() ? "" : "<" + out + ">";
     return "(" + out + ")";
