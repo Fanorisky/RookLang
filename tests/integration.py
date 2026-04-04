@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -299,6 +300,107 @@ def folders():
         raise AssertionError("\n".join(failures))
 
 
+def formatter():
+    given = (repo / "tests/format/layout.txt").read_bytes().replace(b"\r\n", b"\n")
+    expected = (repo / "tests/format/layout.expected.txt").read_bytes().replace(b"\r\n", b"\n")
+    path = Path("layout.rook")
+    path.write_bytes(given)
+    assert run(rook, "fmt", "--check", path, code=1).stdout == "layout.rook\n"
+    assert path.read_bytes() == given
+    run(rook, "fmt", path)
+    assert path.read_bytes() == expected, path.read_text(encoding="utf-8")
+    assert run(rook, "fmt", "--check", path).stdout == ""
+    path.write_bytes(given.replace(b"\n", b"\r\n"))
+    run(rook, "fmt", path)
+    assert path.read_bytes() == expected.replace(b"\n", b"\r\n")
+
+    # Real programs keep their meaning, and lost indentation comes back.
+    sources = [*(repo / "lib").glob("*.rook"), *(repo / "tests/cases").glob("*.rook"),
+               *(repo / "examples").rglob("*.rook")]
+    for i, sample in enumerate(sources):
+        for tree in ("one", "two"):
+            Path(tree).mkdir(exist_ok=True)
+        text = sample.read_text(encoding="utf-8")
+        Path(f"one/{i}.rook").write_text(text, encoding="utf-8", newline="\n")
+        flat = text if "/*" in text else re.sub(r"(?m)^[ \t]+", "", text)
+        Path(f"two/{i}.rook").write_text(flat, encoding="utf-8", newline="\n")
+    run(rook, "fmt", "one", "two")
+    assert run(rook, "fmt", "--check", "one", "two").stdout == ""
+    for i, sample in enumerate(sources):
+        assert Path(f"one/{i}.rook").read_bytes() == Path(f"two/{i}.rook").read_bytes(), sample
+
+    Path("out").mkdir()
+    Path("out/skip.rook").write_text("fn  a(){}")
+    Path("bad.rook").write_text("fn main( {")
+    Path("good.rook").write_text("fn  main( ){}")
+    p = run(rook, "fmt", code=1)
+    assert "bad.rook:1:" in p.stderr and p.stdout == "./good.rook\n", p
+    assert Path("bad.rook").read_text() == "fn main( {"
+    assert Path("good.rook").read_text() == "fn main() {}\n"
+    assert Path("out/skip.rook").read_text() == "fn  a(){}"
+    assert "not a Rook source" in run(rook, "fmt", "missing", code=1).stderr
+
+
+def docs():
+    root = Path("shapes")
+    (root / "src").mkdir(parents=True)
+    (root / "rook.json").write_text(json.dumps(
+        {"name": "shapes", "version": "1.2.0", "type": "library", "entry": "src/lib.rook"}))
+    (root / "src/lib.rook").write_text("""//! Shapes <here>.
+import detail
+
+/// A point with `x`.
+///
+/// - one
+/// - two
+///
+/// ```
+/// let p = Point(1) < 2
+/// ```
+struct Point {
+    /// Across.
+    var x: Int = 0
+    private var secret = 1
+    operator +(o: Point) -> Point { return Point(this.x + o.x) }
+    private fn hidden() {}
+}
+/// Not attached.
+
+const LIMIT: Int = 4 * 2 // trailing
+enum Kind { Dot, Box(at: Point, w: Int) }
+fn move(p: Point,
+        by: Widget<Int>,
+) -> Point { return p }
+macro fn twice(x) => x + x
+private fn nope() {}
+fn main() {}
+""")
+    (root / "src/detail.rook").write_text("""class Widget<T> {
+    var v: T
+    constructor(v: T) { this.v = v }
+}
+""")
+    assert run(rook, "doc", root).stdout.strip().endswith("index.html")
+    index = (root / "out/doc/index.html").read_text(encoding="utf-8")
+    assert "shapes 1.2.0" in index and 'href="modules/lib.html#Point"' in index
+    page = (root / "out/doc/modules/lib.html").read_text(encoding="utf-8")
+    link = '<a href="lib.html#Point">Point</a>'
+    for text in ["Shapes &lt;here&gt;.", "<p>A point with <code>x</code>.</p>",
+                 "<ul><li>one</li>\n<li>two</li></ul>", "let p = Point(1) &lt; 2", "Across.",
+                 "<code>var x: Int = 0</code>", "<code>const LIMIT: Int = 4 * 2</code>",
+                 f"<code>operator +(o: {link}) -&gt; {link}</code>", 'id="Point.operator-+"',
+                 f"<code>Box(at: {link}, w: Int)</code>", "<code>macro fn twice(x)</code>",
+                 f'<code>fn move(p: {link}, by: <a href="detail.html#Widget">Widget</a>&lt;Int&gt;)'
+                 f" -&gt; {link}</code>"]:
+        assert text in page, (text, page)
+    for text in ["secret", "hidden", "nope", "Not attached", ">main<", "trailing"]:
+        assert text not in page, text
+    run(rook, "doc", root / "src/detail.rook", "-o", "site")
+    assert "constructor(v: T)" in Path("site/modules/detail.html").read_text(encoding="utf-8")
+    Path("empty.rook").write_text("fn main() {}")
+    assert "no public declarations" in run(rook, "doc", "empty.rook", code=1).stderr
+
+
 def lsp():
     uri = (Path.cwd() / "new file.rook").as_uri()
     doc = {"uri": uri, "version": 1, "languageId": "rook"}
@@ -312,7 +414,7 @@ const Base: Int = 2
 macro fn twice(x) => x + x
 fn transform<T>(x: T, f: fn(T) -> T) -> T { return f(x) }
 coroutine fn hits() -> Int { yield twice(Base) }
-fn main() { let x = t.Rank(4); print(x.amount) }
+fn main() { let x = t.Rank(4);  print(x.amount) }
 """
     messages = [
         {"id": 1, "method": "initialize", "params": {}},
@@ -325,6 +427,7 @@ fn main() { let x = t.Rank(4); print(x.amount) }
         {"id": 6, "method": "textDocument/completion", "params": position},
         {"id": 7, "method": "textDocument/documentSymbol", "params": {"textDocument": doc}},
         {"id": 8, "method": "textDocument/definition", "params": {"textDocument": doc, "position": {"line": 7, "character": 24}}},
+        {"id": 9, "method": "textDocument/formatting", "params": {"textDocument": doc, "options": {}}},
         {"id": 5, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -357,7 +460,10 @@ fn main() { let x = t.Rank(4); print(x.amount) }
     assert {"Wait", "Hit", "Action", "twice", "Rated", "transform"} <= outline
     assert "Rank" not in outline
     assert results[9]["result"]["uri"] == (Path.cwd() / "types.rook").as_uri(), results[9]
-    assert results[10]["result"] is None
+    edit = results[10]["result"][0]
+    assert "\nfn main() { let x = t.Rank(4); print(x.amount) }\n" in edit["newText"]
+    assert "enum Action { Wait, Hit(amount: Int) }" in edit["newText"]
+    assert results[11]["result"] is None
 
 
 def native():

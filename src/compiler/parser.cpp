@@ -13,6 +13,10 @@ class Parser {
     std::vector<Constant> constants;
     size_t at = 0;
     int depth = 0;
+    Roles* roles;
+    void mark(Loc loc, Role role) {
+        if (roles) (*roles)[{loc.line, loc.column}] = role;
+    }
     struct Nest {
         Parser& p;
         explicit Nest(Parser& p) : p(p) {
@@ -50,6 +54,7 @@ class Parser {
         return name;
     }
     void closeAngles() {
+        mark(cur().loc, Role::Angle);
         if (is(">=")) {
             ts[at].text = "=";
             ++ts[at].loc.column;
@@ -58,7 +63,8 @@ class Parser {
     }
     std::vector<Slot> typeParams() {
         std::vector<Slot> params;
-        if (!eat("<")) return params;
+        if (!is("<")) return params;
+        mark(ts[at++].loc, Role::Angle);
         do {
             auto token = id();
             for (auto& p : params)
@@ -69,6 +75,7 @@ class Parser {
         return params;
     }
     std::string typeArgs() {
+        mark(cur().loc, Role::Angle);
         want("<");
         std::string suffix = "<";
         do {
@@ -218,7 +225,10 @@ class Parser {
             list(e, "]");
             return e;
         }
-        if (eat("-") || eat("!") || eat("~")) return {E::Unary, t, {expression(unaryLevel)}};
+        if (eat("-") || eat("!") || eat("~")) {
+            mark(t.loc, Role::Unary);
+            return {E::Unary, t, {expression(unaryLevel)}};
+        }
         if (eat("true") || eat("false")) return {E::Bool, t, {}};
         if (t.kind == Kind::Number) {
             ++at;
@@ -257,6 +267,7 @@ class Parser {
                 kind = E::Binary;
             else
                 break;
+            if (kind != E::Member) mark(t.loc, kind == E::Binary ? Role::Binary : Role::Postfix);
             Expr parent{kind, t, {}};
             parent.children.push_back(std::move(e));
             if (kind == E::Call)
@@ -400,6 +411,7 @@ class Parser {
     Fn operatorMethod(bool over) {
         Fn f{};
         f.name = symbol();
+        mark(f.name.loc, Role::Operator);
         f.overrideMethod = over;
         int level = prec();
         bool logical = is("!"), complement = is("~");
@@ -517,8 +529,8 @@ class Parser {
     }
 
   public:
-    Parser(const std::string& path, int file, const std::string& s)
-        : path(path), ts(lex(path, file, s)) {}
+    Parser(const std::string& path, int file, const std::string& s, Roles* roles)
+        : path(path), ts(lex(path, file, s)), roles(roles) {}
     Module module(bool includeTests) {
         Module m;
         std::set<std::string> tests;
@@ -613,7 +625,8 @@ class Parser {
     }
 };
 } // namespace
-Module parse(const std::string& path, int file, const std::string& source, bool includeTests) {
-    return Parser(path, file, source).module(includeTests);
+Module parse(const std::string& path, int file, const std::string& source, bool includeTests,
+             Roles* roles) {
+    return Parser(path, file, source, roles).module(includeTests);
 }
 } // namespace rook::ast
