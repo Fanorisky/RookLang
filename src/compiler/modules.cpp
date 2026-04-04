@@ -112,6 +112,9 @@ struct Resolver {
             expression(e.children[0], scope);
             for (size_t j = 1; j < e.children.size(); ++j)
                 pattern(e.children[j], scope);
+        } else if (e.kind == E::Tuple) {
+            for (auto& item : e.children)
+                pattern(item, scope);
         } else
             expression(e, scope);
     }

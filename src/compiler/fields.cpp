@@ -123,6 +123,14 @@ class Fields {
             auto item = infer(e.children[0]);
             return item.empty() ? "" : "[" + item + "]";
         }
+        case E::Tuple: {
+            std::vector<std::string> items;
+            for (auto& item : e.children) {
+                items.push_back(infer(item));
+                if (items.back().empty()) return {};
+            }
+            return tupleType(items);
+        }
         case E::Lambda:
             if (std::ranges::any_of(e.params, [](auto& p) { return p.type.empty(); })) return {};
             return functionType(e.result, e.params);

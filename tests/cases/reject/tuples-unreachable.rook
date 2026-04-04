@@ -1,0 +1,7 @@
+// unreachable match arm
+fn main() {
+    match (1, 2) {
+        (a, b) => print(a)
+        (1, 2) => print(2)
+    }
+}

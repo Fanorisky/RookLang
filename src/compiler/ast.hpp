@@ -19,6 +19,13 @@ inline std::string functionType(const std::string& result, const std::vector<Slo
     return t + ">";
 }
 
+inline std::string tupleType(const std::vector<std::string>& items) {
+    std::string t = "$Tuple<";
+    for (size_t i = 0; i < items.size(); ++i)
+        t += (i ? "," : "") + items[i];
+    return t + ">";
+}
+
 enum class E {
     Int,
     Float,
@@ -37,7 +44,10 @@ enum class E {
     Arm,
     Block,
     Await,
-    Try
+    Try,
+    Tuple,
+    // A destructured value. The token holds the number of elements it must have.
+    Unpack
 };
 struct Stmt;
 struct Expr {
