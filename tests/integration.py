@@ -400,6 +400,18 @@ fn main() {}
         assert text in page, (text, page)
     for text in ["secret", "hidden", "nope", "Not attached", ">main<", "trailing"]:
         assert text not in page, text
+    modules = root / "out/doc/modules"
+    (modules / "gone.html").write_bytes((modules / "lib.html").read_bytes())
+    (modules / "mine.html").write_text("mine")
+    run(rook, "doc", root)
+    assert {p.name for p in modules.iterdir()} == {"lib.html", "detail.html", "mine.html"}
+    if os.name == "posix":
+        victim = Path("victim.txt")
+        victim.write_text("keep")
+        (root / "out/doc/index.html").unlink()
+        (root / "out/doc/index.html").symlink_to(victim.resolve())
+        assert "refusing to write through a link" in run(rook, "doc", root, code=1).stderr
+        assert victim.read_text() == "keep"
     run(rook, "doc", root / "src/detail.rook", "-o", "site")
     assert "constructor(v: T)" in Path("site/modules/detail.html").read_text(encoding="utf-8")
     Path("lib.rook").write_text("fn outer\n<T>\n(x: T) -> T { return x }")

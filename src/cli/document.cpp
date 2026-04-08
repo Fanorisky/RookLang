@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include "../links.hpp"
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -127,15 +128,36 @@ std::string prose(const std::string& text, const std::string& base = {}) {
     return out;
 }
 
+constexpr std::string_view generator = "<meta name=\"generator\" content=\"rook doc\">";
 std::string page(const std::string& title, const std::string& body) {
     return "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n"
-           "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>" +
-           escape(title) + "</title>\n<style>" + std::string(style) + "</style>\n<body>\n" + body +
+           "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
+           std::string(generator) + "\n<title>" + escape(title) + "</title>\n<style>" + std::string(style) + "</style>\n<body>\n" + body +
            "</body>\n</html>\n";
 }
+void rejectLink(const fs::path& path) {
+    if (isLink(path))
+        throw std::runtime_error("refusing to write through a link: " + path.string());
+}
 void write(const fs::path& path, const std::string& text) {
+    rejectLink(path);
     std::ofstream out(path, std::ios::binary);
     if (!(out << text).flush()) throw std::runtime_error("cannot write " + path.string());
+}
+
+// Remove pages of modules that no longer exist, and only pages that Rook wrote.
+void removeOldPages(const fs::path& dir) {
+    std::vector<fs::path> old;
+    for (auto& file : fs::directory_iterator(dir)) {
+        if (file.path().extension() != ".html" || isLink(file.path()) || !file.is_regular_file())
+            continue;
+        std::ifstream in(file.path(), std::ios::binary);
+        std::string head(512, 0);
+        in.read(head.data(), std::streamsize(head.size()));
+        if (head.find(generator) != head.npos) old.push_back(file.path());
+    }
+    for (auto& path : old)
+        fs::remove(path);
 }
 
 struct Page {
@@ -249,7 +271,13 @@ int writeDocs(const Project& proj, const fs::path& output) {
         links.erase(name);
 
     auto out = output.empty() ? proj.root / "out" / "doc" : output;
+    if (output.empty()) {
+        rejectLink(proj.root / "out");
+        rejectLink(out);
+    }
+    rejectLink(out / "modules");
     fs::create_directories(out / "modules");
+    removeOldPages(out / "modules");
     auto title = proj.name + (proj.version.empty() ? "" : " " + proj.version);
     std::string index = "<h1>" + escape(title) + "</h1>\n";
     for (auto& p : pages) {
