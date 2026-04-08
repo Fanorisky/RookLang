@@ -314,6 +314,11 @@ def formatter():
     run(rook, "fmt", path)
     assert path.read_bytes() == expected.replace(b"\n", b"\r\n")
 
+    path.write_bytes(b"/*\n*/ /*\n*/\n")
+    run(rook, "fmt", path)
+    run(rook, "fmt", "--check", path)
+    assert not list(Path.cwd().glob("*.tmp"))
+
     # Real programs keep their meaning, and lost indentation comes back.
     sources = [*(repo / "lib").glob("*.rook"), *(repo / "tests/cases").glob("*.rook"),
                *(repo / "examples").rglob("*.rook")]
@@ -321,9 +326,9 @@ def formatter():
         for tree in ("one", "two"):
             Path(tree).mkdir(exist_ok=True)
         text = sample.read_text(encoding="utf-8")
-        Path(f"one/{i}.rook").write_text(text, encoding="utf-8", newline="\n")
+        Path(f"one/{i}.rook").write_bytes(text.encode("utf-8"))
         flat = text if "/*" in text else re.sub(r"(?m)^[ \t]+", "", text)
-        Path(f"two/{i}.rook").write_text(flat, encoding="utf-8", newline="\n")
+        Path(f"two/{i}.rook").write_bytes(flat.encode("utf-8"))
     run(rook, "fmt", "one", "two")
     assert run(rook, "fmt", "--check", "one", "two").stdout == ""
     for i, sample in enumerate(sources):
@@ -346,7 +351,7 @@ def docs():
     (root / "src").mkdir(parents=True)
     (root / "rook.json").write_text(json.dumps(
         {"name": "shapes", "version": "1.2.0", "type": "library", "entry": "src/lib.rook"}))
-    (root / "src/lib.rook").write_text("""//! Shapes <here>.
+    (root / "src/lib.rook").write_text("""//! Shapes <here>. See [it](#Point).
 import detail
 
 /// A point with `x`.
@@ -382,10 +387,10 @@ fn main() {}
 """)
     assert run(rook, "doc", root).stdout.strip().endswith("index.html")
     index = (root / "out/doc/index.html").read_text(encoding="utf-8")
-    assert "shapes 1.2.0" in index and 'href="modules/lib.html#Point"' in index
+    assert "shapes 1.2.0" in index and '<a href="modules/lib.html#Point">it</a>' in index
     page = (root / "out/doc/modules/lib.html").read_text(encoding="utf-8")
     link = '<a href="lib.html#Point">Point</a>'
-    for text in ["Shapes &lt;here&gt;.", "<p>A point with <code>x</code>.</p>",
+    for text in ['Shapes &lt;here&gt;. See <a href="#Point">it</a>.', "<p>A point with <code>x</code>.</p>",
                  "<ul><li>one</li>\n<li>two</li></ul>", "let p = Point(1) &lt; 2", "Across.",
                  "<code>var x: Int = 0</code>", "<code>const LIMIT: Int = 4 * 2</code>",
                  f"<code>operator +(o: {link}) -&gt; {link}</code>", 'id="Point.operator-+"',
@@ -397,6 +402,15 @@ fn main() {}
         assert text not in page, text
     run(rook, "doc", root / "src/detail.rook", "-o", "site")
     assert "constructor(v: T)" in Path("site/modules/detail.html").read_text(encoding="utf-8")
+    Path("lib.rook").write_text("fn outer\n<T>\n(x: T) -> T { return x }")
+    Path("src").mkdir()
+    Path("src/lib.rook").write_text("fn inner() {}")
+    Path("a#b.rook").write_text("import src.lib as i\nimport lib as o\nstruct S { var x: Int }")
+    run(rook, "doc", "a#b.rook", "-o", "names")
+    assert "modules/a%23b.html#S" in Path("names/index.html").read_text(encoding="utf-8")
+    pages = [p.read_text(encoding="utf-8") for p in Path("names/modules").glob("lib*.html")]
+    assert any("fn outer&lt;T&gt;(x: T) -&gt; T" in p for p in pages), pages
+    assert any("fn inner()" in p for p in pages)
     Path("empty.rook").write_text("fn main() {}")
     assert "no public declarations" in run(rook, "doc", "empty.rook", code=1).stderr
 

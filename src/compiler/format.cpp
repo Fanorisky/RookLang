@@ -72,17 +72,16 @@ std::string print(const std::vector<Piece>& ps) {
     std::vector<Frame> frames{{'{', -1}};
     std::string out;
     int indent = 0;
-    size_t lineStart = 0;
+    size_t code = 0; // The next piece that is not a comment.
     const Piece* last = nullptr;
     for (size_t i = 0; i < ps.size(); ++i) {
         auto& p = ps[i];
         bool fresh = !last || frames.back().head.empty();
         if (!i || p.breaks) {
             if (i) out.append(p.breaks, '\n');
-            lineStart = out.size();
-            size_t next = i;
-            while (next < ps.size() && ps[next].comment)
-                ++next;
+            code = std::max(code, i);
+            while (code < ps.size() && ps[code].comment)
+                ++code;
             if (closes(p)) {
                 size_t depth = 0;
                 while (i + depth < ps.size() && closes(ps[i + depth]) &&
@@ -90,8 +89,8 @@ std::string print(const std::vector<Piece>& ps) {
                     ++depth;
                 indent = frames[frames.size() - depth].indent;
             } else {
-                bool more = last && next < ps.size() && !opens(*last) && !closes(ps[next]) &&
-                            (continues(*last, ps[next]) ||
+                bool more = last && code < ps.size() && !opens(*last) && !closes(ps[code]) &&
+                            (continues(*last, ps[code]) ||
                              (last->text == "," && frames.back().implements));
                 indent = frames.back().indent + 1 + (more && frames.back().hanging);
                 fresh |= !more;
@@ -102,7 +101,7 @@ std::string print(const std::vector<Piece>& ps) {
 
         if (p.comment) {
             // Move the later lines of a block comment along with its first one.
-            int shift = int(out.size() - lineStart) - (p.loc.column - 1);
+            int shift = int(out.size() - (out.rfind('\n') + 1)) - (p.loc.column - 1);
             size_t at = 0;
             for (;;) {
                 auto end = p.text.find('\n', at);
