@@ -1,0 +1,108 @@
+namespace regex
+
+import core
+
+// Positions count Unicode scalar values, as in String.length and substring.
+class Match {
+    var text: String
+    var start: Int
+    var end: Int
+    // Group zero is the whole match. An unused group is None.
+    var groups: [core.Option<String>]
+    // Name of each group, empty for unnamed groups.
+    var names: [String]
+
+    fn group(index: Int) -> core.Option<String> {
+        if index < 0 || index >= this.groups.length { return None }
+        return this.groups[index]
+    }
+
+    fn named(name: String) -> core.Option<String> {
+        if name == "" { return None }
+        for i in 0..this.names.length {
+            if this.names[i] == name { return this.groups[i] }
+        }
+        return None
+    }
+}
+
+class Regex {
+    var pattern: String
+    var flags: String
+    // Name of each group, empty for unnamed groups.
+    var names: [String]
+
+    private fn matches(text: String, limit: Int) -> [Match] {
+        let reply = __rook_regex_find(this.pattern, this.flags, text, limit)
+        let output: [Match] = []
+        var i = 1
+        while i < reply.length {
+            let groups: [core.Option<String>] = []
+            var field = i + 2
+            for group in 0..this.names.length {
+                if reply[field] == "1" {
+                    groups.push(core.Option<String>.Some(reply[field + 1]))
+                } else {
+                    groups.push(core.Option<String>.None)
+                }
+                field += 2
+            }
+            output.push(Match(reply[i + 3], __rook_parse_int(reply[i])[0],
+                              __rook_parse_int(reply[i + 1])[0], groups, this.names))
+            i = field
+        }
+        return output
+    }
+
+    fn test(text: String) -> Bool {
+        return __rook_regex_find(this.pattern, this.flags, text, 1).length > 1
+    }
+
+    fn find(text: String) -> core.Option<Match> {
+        let found = this.matches(text, 1)
+        if found.length == 0 { return None }
+        return Some(found[0])
+    }
+
+    fn findAll(text: String) -> [Match] { return this.matches(text, 0) }
+
+    fn split(text: String) -> [String] {
+        let parts = __rook_regex_split(this.pattern, this.flags, text, 0)
+        parts.remove(0)
+        return parts
+    }
+
+    // The template reads groups with $1, $<1> or $<name>. $$ is a dollar sign.
+    fn replace(text: String, template: String) -> core.Result<String, String> {
+        let reply = __rook_regex_replace(this.pattern, this.flags, text, template, 0)
+        if reply[0] == "error" { return Err(reply[1]) }
+        return Ok(reply[1])
+    }
+
+    fn replaceWith(text: String, transform: fn(Match) -> String) -> String {
+        let parts = this.split(text)
+        let found = this.findAll(text)
+        let output = [parts[0]]
+        for i in 0..found.length {
+            output.push(transform(found[i]))
+            output.push(parts[i + 1])
+        }
+        return __rook_json_join(output)
+    }
+}
+
+// Flags combine i (ignore ASCII case), m (^ and $ match at lines) and s (. matches newlines).
+fn compileWith(pattern: String, flags: String) -> core.Result<Regex, String> {
+    let reply = __rook_regex_compile(pattern, flags)
+    if reply[0] == "error" { return Err(reply[1]) }
+    reply.remove(0)
+    return Ok(Regex(pattern, flags, reply))
+}
+
+fn compile(pattern: String) -> core.Result<Regex, String> {
+    return compileWith(pattern, "")
+}
+
+fn escape(text: String) -> String {
+    return __rook_regex_replace("[\\\\^$.|?*+()\\[\\]{}-]", "", text, "\\$0", 0)[1]
+}

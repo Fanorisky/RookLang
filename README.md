@@ -21,7 +21,7 @@ Rook is an open source, general-purpose programming language with static types. 
 
 - **The Rook programming language**, with type inference, enums and exhaustive pattern matching, generics, traits, closures, and `async`/`await`
 - **The Rook compiler**, which produces portable bytecode and native executables through C11
-- **The Rook standard library**, with collections, JSON, files, processes, and HTTP clients and servers with TLS
+- **The Rook standard library**, with collections, JSON, regular expressions, files, processes, and HTTP, TCP and WebSocket clients and servers with TLS
 - **The `rook` command**, which creates projects, manages packages, runs tests, debugs, profiles, and serves editors over LSP
 
 ```rook
@@ -97,7 +97,7 @@ A new project contains a manifest, an entry file, and a test. Run `rook --help` 
 - [Language guide](docs/language.md): types, functions, control flow, classes, and imports
 - [Advanced features](docs/advanced.md): pattern matching, generics, traits, coroutines, async tasks, and compile-time evaluation
 - [Standard library](docs/collections.md): `Option`, `Result`, arrays, queues, and maps
-- [Application library](docs/application.md): JSON, files, processes, and HTTP
+- [Application library](docs/application.md): JSON, regular expressions, files, processes, HTTP, TCP, and WebSocket
 - [Projects and command-line tools](docs/toolchain.md): packages, tests, debugging, native builds, and editor setup
 - [Native plugins](docs/plugins.md): typed Rook bindings for C and C++ code
 - [Embedding](docs/embedding.md): host the compiler or CastleVM in a C or C++ application
