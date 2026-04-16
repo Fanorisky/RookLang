@@ -26,6 +26,8 @@ void replace(const fs::path& path, const std::string& text) {
     auto target = fs::canonical(path);
     auto temporary = target;
     temporary += ".fmt.tmp";
+    // A leftover link here would redirect the write.
+    fs::remove(temporary);
     try {
         std::ofstream out(temporary, std::ios::binary);
         out << text;
