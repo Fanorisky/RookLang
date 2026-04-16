@@ -317,14 +317,12 @@ def formatter():
     path.write_bytes(b"/*\n*/ /*\n*/\n")
     run(rook, "fmt", path)
     run(rook, "fmt", "--check", path)
-    if os.name == "posix":
-        victim = Path("victim.txt")
-        victim.write_text("keep")
-        path.write_bytes(given)
-        Path("layout.rook.fmt.tmp").symlink_to(victim.resolve())
-        run(rook, "fmt", path)
-        assert victim.read_text() == "keep" and not path.is_symlink()
-        assert path.read_bytes() == expected
+    path.write_bytes(given)
+    jobs = [subprocess.Popen([rook, "fmt", path], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL) for _ in range(8)]
+    for job in jobs:
+        job.wait(timeout=60)
+    assert path.read_bytes() == expected
     assert not list(Path.cwd().glob("*.tmp"))
 
     # Real programs keep their meaning, and lost indentation comes back.

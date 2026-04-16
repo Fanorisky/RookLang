@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <random>
 
 namespace rook::cli {
 namespace {
@@ -25,9 +26,9 @@ void collect(const fs::path& dir, std::vector<fs::path>& files) {
 void replace(const fs::path& path, const std::string& text) {
     auto target = fs::canonical(path);
     auto temporary = target;
-    temporary += ".fmt.tmp";
-    // A leftover link here would redirect the write.
-    fs::remove(temporary);
+    // Two formatters may run at once, so each needs its own file.
+    std::random_device random;
+    temporary += "." + std::to_string(random()) + std::to_string(random()) + ".tmp";
     try {
         std::ofstream out(temporary, std::ios::binary);
         out << text;
