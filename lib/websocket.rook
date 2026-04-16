@@ -71,12 +71,15 @@ class Connection {
         return this.transmit(9, __rook_bytes_from_raw_string(""))
     }
 
-    // Sends a close request, then waits up to five seconds for the peer to confirm it.
+    // The reason holds up to 123 bytes. Sends a close request, then waits up to five seconds for the peer to confirm it.
     async fn closeWith(code: Int, reason: String) {
         if this.stream.closed { return }
         let status = __rook_bytes_from_array([code / 256 % 256, code % 256])
         let started = __rook_monotonic_millis()
-        await this.transmit(8, __rook_bytes_concat(status, __rook_encode_utf8(reason)))
+        match await this.transmit(8, __rook_bytes_concat(status, __rook_encode_utf8(reason))) {
+            Ok(_) => {}
+            Err(_) => { this.stream.close(); return }
+        }
         while !this.stream.closed && __rook_monotonic_millis() - started < 5000 {
             let reply = __rook_ws_receive(this.stream.handle)
             if reply[0] == "close" || reply[0] == "error" { break }

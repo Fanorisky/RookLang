@@ -247,7 +247,7 @@ Run the [chat server](../examples/chat_server.rook) with `rook run examples/chat
 | --- | --- |
 | `receive()` | Task with `core.Result<websocket.Message, String>`. A message is `Text(value)`, `Binary(data)`, or `Closed(code, reason)`. |
 | `send(text)`, `sendBytes(data)`, `ping()` | Task with `core.Result<Int, String>` |
-| `close()`, `closeWith(code, reason)` | Task that sends a close request and waits up to five seconds for the reply |
+| `close()`, `closeWith(code, reason)` | Task that sends a close request and waits up to five seconds for the reply. The reason holds up to 123 bytes. |
 | `target`, `headers`, `protocol` | Request target on the server, headers from the other side with lowercase names, and the chosen subprotocol |
 | `timeoutMillis` | Limit for one `receive`. Zero waits forever. |
 
