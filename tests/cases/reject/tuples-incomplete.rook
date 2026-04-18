@@ -1,0 +1,2 @@
+// non-exhaustive match, missing '_'
+fn main() { match (1, 2) { (a, b) if a > b => print(a) } }

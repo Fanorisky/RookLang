@@ -53,7 +53,7 @@ void Compilation::checkJson(const std::string& type, bool decode, Loc loc,
     }
     if (id < 0 || objects[id]->flavor != Flavor::Struct)
         fail(loc, "JSON cannot represent " + name +
-                      ", use a struct, enum, array, Option, Map<String, T> or basic type");
+                      ", use a struct, enum, array, tuple, Option, Map<String, T> or basic type");
     auto& obj = *objects[id];
     if (decode && obj.constructor)
         fail(obj.constructor->name.loc,
@@ -162,6 +162,27 @@ void Compilation::deriveJson(Fn& fn, const std::string& type, Loc loc) {
             code += "return Err(\": unknown " + displayType(type) + " variant '\" + text + \"'\")\n}\n" +
                     "_ => { return Err(\": expected a JSON string\") }\n";
         code += "}";
+    } else if (tuple(type)) {
+        auto count = std::to_string(obj.fields.size());
+        std::string steps, args;
+        for (size_t i = 0; i < obj.fields.size(); ++i) {
+            auto n = std::to_string(i);
+            auto& item = obj.fields[i].type;
+            auto path = "\"[" + n + "]\" + ";
+            if (decode)
+                steps += "let slot" + n + ": [" + use(item) + "] = []\n" +
+                         child(item, "items[" + n + "]", path, "slot" + n + ".push(");
+            else
+                steps += child(item, "value." + n, path, "output.push(");
+            args += (i ? ", slot" : "slot") + n + "[0]";
+        }
+        if (decode)
+            code = guard + "match value {\nArray(items) => {\nif items.length != " + count +
+                   " { return Err(\": expected a JSON array of " + count + " values\") }\n" + steps +
+                   "return Ok((" + args + "))\n}\n_ => { return Err(\": expected a JSON array\") }\n}";
+        else
+            code = guard + "let output: [" + value + "] = []\n" + steps + "return Ok(" + value +
+                   ".Array(output))";
     } else if (decode) {
         std::string args;
         code = "match " + helper("decodeObject") + "(value, depth) {\nOk(fields) => {\n";

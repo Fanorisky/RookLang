@@ -1,0 +1,2 @@
+// a tuple pattern must bind a name
+fn main() { let (_, _) = (1, 2) }

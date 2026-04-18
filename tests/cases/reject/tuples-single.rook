@@ -1,0 +1,2 @@
+// a tuple needs at least two values
+fn main() { let p = (1,) }

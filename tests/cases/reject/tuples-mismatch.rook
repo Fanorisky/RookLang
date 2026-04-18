@@ -1,0 +1,3 @@
+// expected (Int, String), got (Int, Int)
+fn f(p: (Int, String)) {}
+fn main() { let p = (1, 2); f(p) }

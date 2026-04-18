@@ -1,0 +1,139 @@
+import core
+import collections as c
+
+struct Point { var x: Int; var y: Int }
+class Actor { fn name() -> String { return "actor" } }
+class Hero extends Actor { override fn name() -> String { return "hero" } }
+class Stats {
+    var range = (1, 9)
+    var best: (String, Int) = ("none", 0)
+    fn spread() -> Int { return this.range.1 - this.range.0 }
+}
+enum Shape { Dot, Line(ends: (Int, Int)) }
+
+fn divide(a: Int, b: Int) -> (Int, Int) { return (a / b, a % b) }
+fn swap<A, B>(pair: (A, B)) -> (B, A) { return (pair.1, pair.0) }
+fn pairs<K, V>(keys: [K], values: [V]) -> [(K, V)] {
+    let result: [(K, V)] = []
+    for i in 0..keys.length { result.push((keys[i], values[i])) }
+    return result
+}
+fn total(items: [(String, Int)]) -> Int {
+    var sum = 0
+    for (_, count) in items { sum += count }
+    return sum
+}
+fn classify(pair: (Int, Bool)) -> String {
+    return match pair {
+        (0, _) => "zero"
+        (n, true) if n > 10 => "big ${n}"
+        (n, true) => "on ${n}"
+        (_, false) => "off"
+        _ => "never"
+    }
+}
+fn both(a: core.Option<Int>, b: core.Option<Int>) -> Int {
+    return match (a, b) {
+        (Some(x), Some(y)) => x + y
+        (Some(x), _) => x
+        (_, other) => other ?? 0
+    }
+}
+fn length(shape: Shape) -> Int {
+    return match shape {
+        Line((from, to)) => to - from
+        Dot => 0
+    }
+}
+fn load(ok: Bool) -> core.Result<(Int, String), String> {
+    if ok { return core.Result<(Int, String), String>.Ok((7, "seven")) }
+    return core.Result<(Int, String), String>.Err("missing")
+}
+fn use(ok: Bool) -> core.Result<Int, String> {
+    let (n, text) = load(ok)?
+    return core.Result<Int, String>.Ok(n + text.length)
+}
+fn origin(at: (Int, Int) = (3, 4)) -> Int { return at.0 * 10 + at.1 }
+
+async fn slow() -> (Int, String) {
+    yield
+    return (1, "one")
+}
+coroutine fn steps() -> (Int, Int) {
+    let (start, end) = (1, 4)
+    for i in start..end { yield (i, i * i) }
+}
+
+async fn main() {
+    let (quotient, rest) = divide(17, 5)
+    assert(quotient == 3 && rest == 2, "return values")
+    let pair = (1, "a")
+    assert(pair.0 == 1 && pair.1 == "a" && pair == (1, "a") && pair != (2, "a"), "elements")
+    assert(swap(pair) == ("a", 1), "generic elements")
+    let deep = ((1, 2), (3, (4, 5)))
+    assert(deep.0.1 == 2 && deep.1.1.0 == 4, "nested elements")
+    let ((a, _), (b, (_, d))) = deep
+    assert(a == 1 && b == 3 && d == 5, "nested pattern")
+
+    var (low, high) = (1, 2.5)
+    low += 4
+    high = 1
+    assert(low == 5 && high == 1.0, "mutable names")
+    let (wide, count): (Float, Int) = (2, 3,)
+    assert(wide / 4 == 0.5 && count == 3, "annotation")
+    let (x, y) = (count, a)
+    let (p, q) = (y, x)
+    assert(p == 1 && q == 3, "two patterns in one block")
+
+    var copy = pair
+    copy.0 = 9
+    assert(pair.0 == 1 && copy.0 == 9, "values are copied")
+    let points = (Point(1, 2), [1])
+    var (point, list) = points
+    point.x = 8
+    list.push(2)
+    assert(points.0.x == 1 && points.1.length == 2, "struct and array elements")
+    let actor: (Actor, Int) = (Hero(), 1)
+    assert(actor.0.name() == "hero", "base class element")
+
+    var sum = 0
+    for (name, score) in pairs(["a", "bb"], [10, 20]) { sum += name.length * score }
+    for (i, (left, right)) in [(1, (2, 3)), (4, (5, 6))] { sum += i * (right - left) }
+    for (i, square) in steps() { sum += square - i }
+    assert(sum == 50 + 5 + 8 && total([("a", 1), ("b", 2)]) == 3, "loops")
+
+    assert(classify((0, true)) == "zero" && classify((11, true)) == "big 11", "match")
+    assert(classify((2, true)) == "on 2" && classify((2, false)) == "off", "match")
+    let none = core.Option<Int>.None
+    let some = core.Option<Int>.Some(4)
+    assert(both(some, some) == 8 && both(some, none) == 4 && both(none, some) == 4, "option pair")
+    assert(length(Line((2, 7))) == 5 && length(Dot) == 0, "enum payload")
+    match pair {
+        (1, text) => { assert(text == "a", "statement") }
+        _ => assert(false, "")
+    }
+
+    let grid = c.Map<(Int, Int), String>()
+    grid.set((1, 2), "tree")
+    assert(grid.get((1, 2)) ?? "" == "tree" && grid.get((2, 1)) ?? "none" == "none", "map key")
+    let stats = Stats()
+    stats.best = ("rani", 4)
+    assert(stats.spread() == 8 && stats.best.0 == "rani", "fields")
+    match use(true) { Ok(n) => assert(n == 12, "result"), Err(_) => assert(false, "") }
+    match use(false) { Ok(_) => assert(false, ""), Err(error) => assert(error == "missing", "") }
+    assert(origin() == 34 && origin((1, 1)) == 11, "default value")
+
+    var (hits, label) = (0, "hits")
+    let hit = fn(step: (Int, Int)) -> (String, Int) {
+        let (n, times) = step
+        hits += n * times
+        return (label, hits)
+    }
+    hit((2, 3))
+    assert(hit((1, 1)) == ("hits", 7) && hits == 7, "captured names")
+    let (number, word) = await slow()
+    assert(number == 1 && word == "one", "async")
+    let single: (Int) = (5)
+    assert(single == 5, "grouping")
+    print("ok")
+}

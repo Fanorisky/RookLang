@@ -1,0 +1,2 @@
+// operator '?' expects a core.Result or core.Option value, got Int
+fn main() { let x = 1? }

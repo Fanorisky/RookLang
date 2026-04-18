@@ -105,6 +105,15 @@ int Compilation::declare(const ast::Fn& f, int owner) {
     if (owner < 0) globals.emplace(fn.name, index);
     p.functions.push_back(std::move(fn));
     bodies.push_back({&f, nullptr, owner});
+    if (f.defaults.empty()) return index;
+    auto& helpers = argumentDefaults[index];
+    const auto& regs = p.functions[index].regs;
+    for (size_t i = regs.size() - f.defaults.size(); i < regs.size(); ++i) {
+        helpers.push_back(int(p.functions.size()));
+        p.functions.push_back({p.functions[index].name + ".$" + regs[i].name, regs[i].type, int(i),
+                               {regs.begin(), regs.begin() + i}, {}, f.name.loc});
+        bodies.push_back({nullptr, f.fallback(i - (regs.size() - f.params.size())), owner});
+    }
     return index;
 }
 void Compilation::contracts(int id, int depth) {
@@ -256,6 +265,10 @@ void Compilation::layout(int i, int depth) {
             for (int j = 1; match && j < sub.params; ++j)
                 match = base.regs[j].type == sub.regs[j].type;
             if (!match) fail(loc, "override signature mismatch for '" + name + "'");
+            if (!f.defaults.empty())
+                fail(loc, "override inherits the default values of '" + name + "'");
+            if (auto it = argumentDefaults.find(cls.methods[slot]); it != argumentDefaults.end())
+                argumentDefaults[func] = it->second;
             cls.methods[slot] = func;
         } else {
             if (f.overrideMethod) fail(loc, "no inherited method '" + name + "' to override");
@@ -271,7 +284,7 @@ void Compilation::structHelpers(int id, int depth) {
     if (id < 0 || objects[id]->flavor != ast::Flavor::Struct || copies[id] >= 0) return;
     auto& cls = p.classes[id];
     auto loc = objects[id]->name.loc;
-    if (copies[id] == -2) fail(loc, "recursive struct layout for '" + cls.name + "'");
+    if (copies[id] == -2) fail(loc, "recursive struct layout for '" + displayType(cls.name) + "'");
     if (depth > 128) fail(loc, "struct nesting too deep");
     copies[id] = -2;
     for (auto& field : cls.fields)
@@ -334,7 +347,7 @@ void Compilation::link(bool requireMain) {
         fail({}, "expected entry point 'fn main()'");
     for (size_t i = 0; i < p.functions.size(); ++i)
         if (p.functions[i].code.empty() &&
-            (bodies[i].owner < 0 || !p.classes[bodies[i].owner].abstract))
+            (bodies[i].init || bodies[i].owner < 0 || !p.classes[bodies[i].owner].abstract))
             lower(int(i));
     if (p.entry >= 0 && bodies[p.entry].fn && bodies[p.entry].fn->async) {
         const int asyncEntry = p.entry;

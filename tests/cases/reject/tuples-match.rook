@@ -1,0 +1,2 @@
+// non-exhaustive match, missing '_'
+fn main() { match (1, 2) { (1, x) => print(x) } }

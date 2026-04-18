@@ -446,7 +446,7 @@ trait Rated { fn rating() -> Int }
 const Base: Int = 2
 macro fn twice(x) => x + x
 fn transform<T>(x: T, f: fn(T) -> T) -> T { return f(x) }
-coroutine fn hits() -> Int { yield twice(Base) }
+coroutine fn hits(n: Int = -1, tag = "a") -> Int { yield twice(Base) }
 fn main() { let x = t.Rank(4);  print(x.amount) }
 """
     messages = [
@@ -487,7 +487,7 @@ fn main() { let x = t.Rank(4);  print(x.amount) }
     assert {"Float32", "float32"} <= items.keys()
     assert {"namespace", "coroutine", "comptime", "match", "trait", "yield", "Action.Hit", "Base", "t.Rank"} <= items.keys()
     assert items["transform"] == "fn transform<T>(x: T, f: fn(T) -> T) -> T", items["transform"]
-    assert items["hits"] == "coroutine fn hits() -> Int"
+    assert items["hits"] == 'coroutine fn hits(n: Int = -1, tag = "a") -> Int', items["hits"]
     assert not any("$" in name or name.startswith("__rook_") or "Secret" in name for name in items)
     outline = {s["name"] for s in results[8]["result"]}
     assert {"Wait", "Hit", "Action", "twice", "Rated", "transform"} <= outline

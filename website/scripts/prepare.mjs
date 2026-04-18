@@ -9,7 +9,7 @@ const pages = {
   'docs/language.md': ['language', 'Bindings, types, functions, and matching in Rook.'],
   'docs/collections.md': ['collections', 'Arrays, maps, and optional values in Rook.'],
   'docs/advanced.md': ['advanced', 'Classes, generics, modules, and other advanced Rook features.'],
-  'docs/application.md': ['application', 'Rook libraries for files, JSON, HTTP, and processes.'],
+  'docs/application.md': ['application', 'Rook libraries for files, JSON, regular expressions, HTTP, TCP, WebSocket, and processes.'],
   'docs/toolchain.md': ['toolchain', 'Create, test, run, and compile a Rook project.'],
   'docs/plugins.md': ['plugins', 'Typed native plugins and the Rook registry.'],
   'docs/embedding.md': ['embedding', 'Host the Rook compiler or CastleVM from C and C++.'],
