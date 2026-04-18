@@ -1,0 +1,227 @@
+#include "compiler.hpp"
+
+namespace rook {
+namespace {
+using namespace ast;
+
+bool scalar(const std::string& t) {
+    return t == "Int" || t == "Float" || t == "Float32" || t == "Bool" || t == "String";
+}
+std::string mapItem(const std::string& t) {
+    if (baseName(t) != "collections::Map") return {};
+    auto args = typeArguments(t);
+    return args.size() == 2 && args[0] == "String" ? args[1] : "";
+}
+
+// Generated code has no source of its own, so diagnostics point to the caller.
+void relocate(std::vector<Stmt>& body, Loc loc);
+void relocate(Expr& e, Loc loc) {
+    e.token.loc = loc;
+    for (auto& child : e.children)
+        relocate(child, loc);
+    relocate(e.body, loc);
+}
+void relocate(std::vector<Stmt>& body, Loc loc) {
+    for (auto& s : body) {
+        s.token.loc = loc;
+        for (auto& e : s.exprs)
+            relocate(e, loc);
+        relocate(s.body, loc);
+        relocate(s.other, loc);
+    }
+}
+} // namespace
+
+void Compilation::checkJson(const std::string& type, bool decode, Loc loc,
+                            std::set<std::string>& seen) {
+    if (scalar(type) || type == "json::Value" || !seen.insert(type).second) return;
+    if (arrayType(type)) return checkJson(element(type), decode, loc, seen);
+    if (auto item = optionItem(type); !item.empty()) {
+        if (!optionItem(item).empty())
+            fail(loc, "JSON cannot represent the nested option " + displayType(type));
+        return checkJson(item, decode, loc, seen);
+    }
+    if (auto item = mapItem(type); !item.empty()) return checkJson(item, decode, loc, seen);
+    int id = p.classId(type);
+    auto name = displayType(type);
+    if (id >= 0 && objects[id]->flavor == Flavor::Enum) {
+        for (auto& variant : objects[id]->variants)
+            if (!variant.params.empty())
+                fail(loc, "JSON cannot represent " + name + ", variant '" + variant.name.text +
+                              "' has a payload");
+        return;
+    }
+    if (id < 0 || objects[id]->flavor != Flavor::Struct)
+        fail(loc, "JSON cannot represent " + name +
+                      ", use a struct, enum, array, tuple, Option, Map<String, T> or basic type");
+    auto& obj = *objects[id];
+    if (decode && obj.constructor)
+        fail(obj.constructor->name.loc,
+             "JSON cannot create " + name + " because it defines a constructor");
+    for (auto& field : obj.fields) {
+        if (field.access != Access::Public)
+            fail(field.name.loc,
+                 "JSON cannot access private field '" + name + "." + field.name.text + "'");
+        checkJson(field.type, decode, field.name.loc, seen);
+    }
+}
+
+// The library marks a generic function by returning a call to one of two
+// reserved names. Replace that body with code for the concrete type.
+void Compilation::deriveJson(Fn& fn, const std::string& type, Loc loc) {
+    if (fn.body.size() != 1 || fn.body[0].kind != S::Return || fn.body[0].exprs.empty()) return;
+    auto& call = fn.body[0].exprs[0];
+    if (call.kind != E::Call || call.children[0].kind != E::Name) return;
+    auto marker = call.children[0].token.text;
+    bool decode = marker == "__rook_json_decode";
+    if (!decode && marker != "__rook_json_encode") return;
+
+    // The source spells every type and helper as a placeholder name. The final
+    // substitution inserts the resolved names, which source cannot express.
+    std::map<std::string, std::string> names;
+    auto use = [&](const std::string& resolved) {
+        for (auto& [placeholder, known] : names)
+            if (known == resolved) return placeholder;
+        auto placeholder = "J" + std::to_string(names.size()) + "_";
+        names.emplace(placeholder, resolved);
+        return placeholder;
+    };
+    auto scope = baseName(fn.name.text);
+    scope.erase(scope.rfind("::") + 2);
+    auto helper = [&](const std::string& name) { return use(scope + name); };
+    const auto target = use(type), value = use("json::Value");
+    const auto map = use("collections::Map") + "<String, ";
+    const std::string rethrow = "Err(problem) => { return Err(problem) }\n";
+    const std::string guard = "if " + helper("tooDeep") +
+                              "(depth) { return Err(\": JSON nesting exceeds 128 levels\") }\n";
+
+    // Convert one child in place. Options add no call, so every JSON level costs
+    // one frame and the nesting limit is reached before the stack limit.
+    auto child = [&](const std::string& item, const std::string& source, const std::string& path,
+                     const std::string& sink, const std::string& depth = "depth + 1") {
+        auto option = optionItem(item);
+        auto convert = [&](const std::string& t, const std::string& from, const std::string& done) {
+            return "match " + helper(decode ? "decodeAt" : "encodeAt") + "<" + use(t) + ">(" +
+                   from + ", " + depth + ") {\nOk(item) => { " + sink + done +
+                   ") }\nErr(problem) => { return Err(" + path + "problem) }\n}\n";
+        };
+        if (option.empty()) return convert(item, source, "item");
+        if (decode)
+            return "match " + source + " {\nNull => { " + sink + use(item) + ".None) }\n_ => {\n" +
+                   convert(option, source, use(item) + ".Some(item)") + "}\n}\n";
+        return "match " + source + " {\nNone => { " + sink + value + ".Null) }\nSome(some) => {\n" +
+               convert(option, "some", "item") + "}\n}\n";
+    };
+
+    std::string code;
+    if (type == "json::Value")
+        code = "return Ok(value)";
+    else if (scalar(type)) {
+        if (decode)
+            code = "return " + helper("decode" + type) + "(value)";
+        else if (type == "Bool")
+            code = "return Ok(" + value + ".Boolean(value))";
+        else if (type == "String")
+            code = "return Ok(" + value + ".Text(value))";
+        else if (type == "Int")
+            code = "return Ok(" + value + ".Number(str(value)))";
+        else
+            code = "return " + helper("encodeFloat") + "(str(value))";
+    } else if (arrayType(type)) {
+        auto loop = "for i in 0..items.length {\n" +
+                    child(element(type), "items[i]", "\"[\" + str(i) + \"]\" + ", "output.push(") +
+                    "}\n";
+        if (decode)
+            code = guard + "match value {\nArray(items) => {\nlet output: " + target + " = []\n" +
+                   loop + "return Ok(output)\n}\n_ => { return Err(\": expected a JSON array\") }\n}";
+        else
+            code = guard + "let items = value\nlet output: [" + value + "] = []\n" + loop +
+                   "return Ok(" + value + ".Array(output))";
+    } else if (!optionItem(type).empty())
+        code = child(type, "value", "", "return Ok(", "depth");
+    else if (auto item = mapItem(type); !item.empty()) {
+        auto loop = "for key in fields.keys() {\nmatch fields.get(key) {\nSome(field) => {\n" +
+                    child(item, "field", "\"[\\\"\" + key + \"\\\"]\" + ", "output.set(key, ") +
+                    "}\nNone => {}\n}\n}\n";
+        if (decode)
+            code = "match " + helper("decodeObject") + "(value, depth) {\nOk(fields) => {\n" +
+                   "let output = " + map + use(item) + ">()\n" + loop + "return Ok(output)\n}\n" +
+                   rethrow + "}";
+        else
+            code = guard + "let fields = value\nlet output = " + map + value + ">()\n" + loop +
+                   "return Ok(" + value + ".Object(output))";
+    } else if (auto& obj = *objects[p.classId(type)]; obj.flavor == Flavor::Enum) {
+        code = "match value {\n";
+        if (decode) code += "Text(text) => {\n";
+        for (auto& variant : obj.variants) {
+            auto& name = variant.name.text;
+            code += decode ? "if text == \"" + name + "\" { return Ok(" + target + "." + name + ") }\n"
+                           : name + " => { return Ok(" + value + ".Text(\"" + name + "\")) }\n";
+        }
+        if (decode)
+            code += "return Err(\": unknown " + displayType(type) + " variant '\" + text + \"'\")\n}\n" +
+                    "_ => { return Err(\": expected a JSON string\") }\n";
+        code += "}";
+    } else if (tuple(type)) {
+        auto count = std::to_string(obj.fields.size());
+        std::string steps, args;
+        for (size_t i = 0; i < obj.fields.size(); ++i) {
+            auto n = std::to_string(i);
+            auto& item = obj.fields[i].type;
+            auto path = "\"[" + n + "]\" + ";
+            if (decode)
+                steps += "let slot" + n + ": [" + use(item) + "] = []\n" +
+                         child(item, "items[" + n + "]", path, "slot" + n + ".push(");
+            else
+                steps += child(item, "value." + n, path, "output.push(");
+            args += (i ? ", slot" : "slot") + n + "[0]";
+        }
+        if (decode)
+            code = guard + "match value {\nArray(items) => {\nif items.length != " + count +
+                   " { return Err(\": expected a JSON array of " + count + " values\") }\n" + steps +
+                   "return Ok((" + args + "))\n}\n_ => { return Err(\": expected a JSON array\") }\n}";
+        else
+            code = guard + "let output: [" + value + "] = []\n" + steps + "return Ok(" + value +
+                   ".Array(output))";
+    } else if (decode) {
+        std::string args;
+        code = "match " + helper("decodeObject") + "(value, depth) {\nOk(fields) => {\n";
+        for (size_t i = 0; i < obj.fields.size(); ++i) {
+            auto& field = obj.fields[i];
+            auto& name = field.name.text;
+            auto slot = "slot" + std::to_string(i);
+            code += "let " + slot + ": [" + use(field.type) + "] = []\nmatch fields.get(\"" + name +
+                    "\") {\nSome(field) => {\n" +
+                    child(field.type, "field", "\"." + name + "\" + ", slot + ".push(") +
+                    "}\nNone => { ";
+            if (field.init) {
+                // The layout already declares a function for each initial value.
+                auto initial = type + ".$" + name;
+                globals.emplace(initial, defaults[p.classId(type)][i]);
+                code += slot + ".push(" + use(initial) + "())";
+            } else if (!optionItem(field.type).empty())
+                code += slot + ".push(" + use(field.type) + ".None)";
+            else
+                code += "return Err(\"." + name + ": missing field\")";
+            code += " }\n}\n";
+            args += (i ? ", " : "") + slot + "[0]";
+        }
+        code += "return Ok(" + target + "(" + args + "))\n}\n" + rethrow + "}";
+    } else {
+        code = guard + "let fields = " + map + value + ">()\n";
+        for (auto& field : obj.fields) {
+            auto& name = field.name.text;
+            code += child(field.type, "value." + name, "\"." + name + "\" + ",
+                          "fields.set(\"" + name + "\", ");
+        }
+        code += "return Ok(" + value + ".Object(fields))";
+    }
+    auto module =
+        ast::parse(p.files.at(loc.file), loc.file, "fn derived() {\n" + code + "\n}", false);
+    auto& derived = module.functions.front();
+    derived.params = fn.params;
+    substitute(derived, names);
+    relocate(derived.body, loc);
+    fn.body = std::move(derived.body);
+}
+} // namespace rook

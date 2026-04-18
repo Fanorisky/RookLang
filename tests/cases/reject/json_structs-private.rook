@@ -1,0 +1,7 @@
+// JSON cannot access private field 'Account.secret'
+import json
+struct Account {
+    var name: String
+    private var secret: String = ""
+}
+fn main() { json.encode(Account("a")) }

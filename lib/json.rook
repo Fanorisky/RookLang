@@ -174,3 +174,74 @@ fn stringify(value: Value) -> core.Result<String, String> {
     if problem != "" { return Err(problem) }
     return Ok(__rook_json_join(parts))
 }
+
+// The compiler writes the body of encodeAt and decodeAt for each type. An error
+// starts with the path below the current value, such as ".items[2]: message".
+private fn encodeAt<T>(value: T, depth: Int) -> core.Result<Value, String> {
+    return __rook_json_encode(value, depth)
+}
+
+private fn decodeAt<T>(value: Value, depth: Int) -> core.Result<T, String> {
+    return __rook_json_decode(value, depth)
+}
+
+private fn tooDeep(depth: Int) -> Bool { return depth >= MaxDepth }
+
+private fn encodeFloat(lexeme: String) -> core.Result<Value, String> {
+    if !__rook_json_number(lexeme) { return Err(": expected a finite number") }
+    return Ok(Value.Number(lexeme))
+}
+
+private fn decodeBool(value: Value) -> core.Result<Bool, String> {
+    return match value { Boolean(flag) => Ok(flag), _ => Err(": expected a JSON boolean") }
+}
+
+private fn decodeInt(value: Value) -> core.Result<Int, String> {
+    return match asInt(value) { Ok(number) => Ok(number), Err(problem) => Err(": " + problem) }
+}
+
+private fn decodeFloat(value: Value) -> core.Result<Float, String> {
+    return match asFloat(value) { Ok(number) => Ok(number), Err(problem) => Err(": " + problem) }
+}
+
+private fn decodeFloat32(value: Value) -> core.Result<Float32, String> {
+    match decodeFloat(value) {
+        Ok(number) => {
+            let narrow = float32(number)
+            if !__rook_json_number(str(narrow)) { return Err(": JSON number outside Float32 range") }
+            return Ok(narrow)
+        }
+        Err(problem) => { return Err(problem) }
+    }
+}
+
+private fn decodeString(value: Value) -> core.Result<String, String> {
+    return match value { Text(text) => Ok(text), _ => Err(": expected a JSON string") }
+}
+
+private fn decodeObject(value: Value, depth: Int) -> core.Result<collections.Map<String, Value>, String> {
+    if tooDeep(depth) { return Err(": JSON nesting exceeds 128 levels") }
+    return match value { Object(fields) => Ok(fields), _ => Err(": expected a JSON object") }
+}
+
+fn toValue<T: __rook_json_encode>(value: T) -> core.Result<Value, String> {
+    return match encodeAt<T>(value, 0) { Ok(item) => Ok(item), Err(problem) => Err("$" + problem) }
+}
+
+fn fromValue<T: __rook_json_decode>(value: Value) -> core.Result<T, String> {
+    return match decodeAt<T>(value, 0) { Ok(item) => Ok(item), Err(problem) => Err("$" + problem) }
+}
+
+fn encode<T: __rook_json_encode>(value: T) -> core.Result<String, String> {
+    match toValue<T>(value) {
+        Ok(item) => { return stringify(item) }
+        Err(problem) => { return Err(problem) }
+    }
+}
+
+fn decode<T: __rook_json_decode>(text: String) -> core.Result<T, String> {
+    match parse(text) {
+        Ok(value) => { return fromValue<T>(value) }
+        Err(problem) => { return Err(problem) }
+    }
+}

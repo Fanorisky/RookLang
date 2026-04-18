@@ -40,6 +40,10 @@ class Collector {
         for (size_t i = begin; i < ps.size(); ++i) {
             auto& p = ps[i];
             if (p.comment) continue;
+            // A bound on a reserved name is a compiler check, not part of the API.
+            if (p.text.starts_with("__rook_") ||
+                (p.text == ":" && i + 1 < ps.size() && ps[i + 1].text.starts_with("__rook_")))
+                continue;
             bool angle = p.role == Role::Angle;
             if (!depth && i > at) {
                 if (p.text == ";" || p.text == "}" || (until == Until::Variant && p.text == ","))
