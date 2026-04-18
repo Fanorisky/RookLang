@@ -1,0 +1,230 @@
+namespace tcp
+
+import core
+
+class Connection {
+    var handle: String
+    // Address and port of the other side.
+    var peer: String
+    var closed: Bool = false
+    // Limits how long one read or write may wait. Zero waits forever.
+    var timeoutMillis: Int = 0
+
+    private async fn receive(count: Int, mode: Int) -> core.Result<[String], String> {
+        let started = __rook_monotonic_millis()
+        while !this.closed {
+            let reply = __rook_tcp_read(this.handle, count, mode)
+            if reply[0] == "pending" {
+                if this.timeoutMillis > 0 && __rook_monotonic_millis() - started >= this.timeoutMillis {
+                    return Err("TCP: timeout")
+                }
+                yield
+                continue
+            }
+            if reply[0] == "error" {
+                this.close()
+                return Err(reply[1])
+            }
+            return Ok(reply)
+        }
+        return Err("TCP: connection closed")
+    }
+
+    // Returns between 1 and count bytes, or empty Bytes after the peer stops sending.
+    async fn read(count: Int) -> core.Result<Bytes, String> {
+        if count < 1 { return Err("TCP: read size must be positive") }
+        match await this.receive(count, 0) {
+            Ok(reply) => { return Ok(__rook_bytes_from_raw_string(reply[1])) }
+            Err(message) => { return Err(message) }
+        }
+    }
+
+    async fn readExact(count: Int) -> core.Result<Bytes, String> {
+        if count < 1 { return Err("TCP: read size must be positive") }
+        match await this.receive(count, 1) {
+            Ok(reply) => { return Ok(__rook_bytes_from_raw_string(reply[1])) }
+            Err(message) => { return Err(message) }
+        }
+    }
+
+    // Reads up to a newline, which is removed with any carriage return before it.
+    // Returns None after the last line.
+    async fn readLine() -> core.Result<core.Option<String>, String> {
+        match await this.receive(1048576, 2) {
+            Ok(reply) => {
+                if reply[0] == "end" { return Ok(core.Option<String>.None) }
+                if !__rook_utf8_valid(reply[1]) { return Err("TCP: invalid UTF-8 in line") }
+                return Ok(core.Option<String>.Some(reply[1]))
+            }
+            Err(message) => { return Err(message) }
+        }
+    }
+
+    private async fn flush(finish: Bool) -> core.Result<Int, String> {
+        let started = __rook_monotonic_millis()
+        while !this.closed {
+            let reply = __rook_tcp_flush(this.handle, finish)
+            if reply[0] == "ok" { return Ok(0) }
+            if reply[0] == "error" {
+                this.close()
+                return Err(reply[1])
+            }
+            if this.timeoutMillis > 0 && __rook_monotonic_millis() - started >= this.timeoutMillis {
+                return Err("TCP: timeout")
+            }
+            yield
+        }
+        return Err("TCP: connection closed")
+    }
+
+    // Completes when the system has accepted every byte. Returns the byte count.
+    async fn write(data: Bytes) -> core.Result<Int, String> {
+        if this.closed { return Err("TCP: connection closed") }
+        let queued = __rook_tcp_write(this.handle, data)
+        if queued[0] == "error" { return Err(queued[1]) }
+        match await this.flush(false) {
+            Ok(_) => { return Ok(data.length) }
+            Err(message) => { return Err(message) }
+        }
+    }
+
+    fn writeText(text: String) -> Task<core.Result<Int, String>> {
+        return this.write(__rook_encode_utf8(text))
+    }
+
+    // Tells the peer that no more data follows. Reading still works.
+    fn finish() -> Task<core.Result<Int, String>> { return this.flush(true) }
+
+    fn close() {
+        if !this.closed {
+            this.closed = true
+            __rook_tcp_close(this.handle)
+        }
+    }
+}
+
+private async fn open(host: String, port: Int, secure: Bool, caFile: String) -> core.Result<Connection, String> {
+    let started = __rook_tcp_connect(host, port, secure, caFile)
+    if started[0] == "error" { return Err(started[1]) }
+    while true {
+        let reply = __rook_tcp_flush(started[1], false)
+        if reply[0] == "pending" { yield; continue }
+        if reply[0] == "error" { return Err(reply[1]) }
+        return Ok(Connection(started[1], host + ":" + str(port)))
+    }
+    return Err("TCP: connection closed")
+}
+
+fn connect(host: String, port: Int) -> Task<core.Result<Connection, String>> {
+    return open(host, port, false, "")
+}
+
+fn connectTLS(host: String, port: Int) -> Task<core.Result<Connection, String>> {
+    return open(host, port, true, "")
+}
+
+fn connectWithCA(host: String, port: Int, caFile: String) -> Task<core.Result<Connection, String>> {
+    return open(host, port, true, caFile)
+}
+
+class Listener {
+    var handle: String
+    var port: Int
+    var closed: Bool = false
+
+    async fn accept() -> core.Result<Connection, String> {
+        while !this.closed {
+            let reply = __rook_tcp_accept(this.handle)
+            if reply[0] == "pending" { yield; continue }
+            if reply[0] == "error" { return Err(reply[1]) }
+            return Ok(Connection(reply[1], reply[2]))
+        }
+        return Err("TCP: listener closed")
+    }
+
+    fn close() {
+        if !this.closed {
+            this.closed = true
+            __rook_tcp_close(this.handle)
+        }
+    }
+}
+
+private fn bind(ip: String, port: Int, cert: String, key: String) -> core.Result<Listener, String> {
+    let reply = __rook_tcp_listen(ip, port, cert, key)
+    if reply[0] == "error" { return Err(reply[1]) }
+    return Ok(Listener(reply[1], __rook_parse_int(reply[2])[0]))
+}
+
+fn listen(ip: String, port: Int) -> core.Result<Listener, String> {
+    return bind(ip, port, "", "")
+}
+
+fn listenTLS(ip: String, port: Int, cert: String, key: String) -> core.Result<Listener, String> {
+    if cert == "" || key == "" { return Err("TCP: TLS requires a certificate and key") }
+    return bind(ip, port, cert, key)
+}
+
+// Runs one handler task per connection and closes the connection when it returns.
+private class Serving implements Task<core.Result<Int, String>> {
+    var listener: Listener
+    var handler: fn(Connection) -> Task<Void>
+    var connections: [Connection] = []
+    var tasks: [Task<Void>] = []
+    var served: Int = 0
+    var failure: String = ""
+    var finished: Bool = false
+    var stopped: Bool = false
+
+    private fn stop() {
+        this.finished = true
+        this.listener.close()
+        for work in this.tasks { work.cancel() }
+        for connection in this.connections { connection.close() }
+        this.tasks.clear()
+        this.connections.clear()
+    }
+    fn resume() -> Bool {
+        if this.finished { return false }
+        while !this.listener.closed {
+            let reply = __rook_tcp_accept(this.listener.handle)
+            if reply[0] == "pending" { break }
+            if reply[0] == "error" {
+                this.failure = reply[1]
+                this.stop()
+                return false
+            }
+            let connection = Connection(reply[1], reply[2])
+            this.connections.push(connection)
+            this.tasks.push(this.handler(connection))
+        }
+        var i = 0
+        while i < this.tasks.length && !this.listener.closed {
+            if this.tasks[i].resume() { i += 1; continue }
+            this.connections[i].close()
+            this.connections.remove(i)
+            this.tasks.remove(i)
+            this.served += 1
+        }
+        if !this.listener.closed { return true }
+        this.stop()
+        return false
+    }
+    fn cancel() {
+        if this.finished { return }
+        this.stopped = true
+        this.stop()
+    }
+    fn done() -> Bool { return this.finished }
+    fn cancelled() -> Bool { return this.stopped }
+    fn value() -> core.Result<Int, String> {
+        assert(this.finished && !this.stopped, "task has no value")
+        if this.failure != "" { return Err(this.failure) }
+        return Ok(this.served)
+    }
+}
+
+// Runs until the listener closes. Returns the number of finished connections.
+fn serve(listener: Listener, handler: fn(Connection) -> Task<Void>) -> Task<core.Result<Int, String>> {
+    return Serving(listener, handler)
+}

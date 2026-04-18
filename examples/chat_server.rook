@@ -1,0 +1,44 @@
+import tcp
+import websocket
+import core
+
+class Room {
+    var members: [websocket.Connection] = []
+
+    async fn join(member: websocket.Connection) {
+        this.members.push(member)
+        while true {
+            match await member.receive() {
+                Ok(message) => {
+                    match message {
+                        Text(line) => { await this.broadcast(line) }
+                        Binary(_) => {}
+                        Closed(_, _) => { break }
+                    }
+                }
+                Err(_) => { break }
+            }
+        }
+        for i in 0..this.members.length {
+            if this.members[i] == member { this.members.remove(i); break }
+        }
+    }
+
+    async fn broadcast(line: String) {
+        // Other tasks can leave the room while a send waits.
+        let everyone: [websocket.Connection] = []
+        for member in this.members { everyone.push(member) }
+        for member in everyone { await member.send(line) }
+    }
+}
+
+async fn main() {
+    match tcp.listen("127.0.0.1", 8080) {
+        Ok(listener) => {
+            let room = Room()
+            print("Chat on ws://127.0.0.1:8080")
+            await websocket.serve(listener, room.join)
+        }
+        Err(message) => print(message)
+    }
+}
