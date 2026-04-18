@@ -61,6 +61,13 @@ void arrange(std::vector<Piece>& ps) {
             ps[i].breaks = std::min(ps[i].breaks, 1);
 }
 
+// In 'nested.0 .1' the space keeps the tuple elements from reading as one number.
+bool splitsNumber(const std::vector<Piece>& ps, size_t dot) {
+    auto digit = [](const Piece& p) { return std::isdigit(static_cast<unsigned char>(p.text[0])); };
+    return ps[dot].text == "." && digit(ps[dot - 1]) && dot + 1 < ps.size() && digit(ps[dot + 1]) &&
+           ps[dot - 1].text.find('.') == std::string::npos;
+}
+
 std::string print(const std::vector<Piece>& ps) {
     struct Frame {
         char open;
@@ -96,7 +103,7 @@ std::string print(const std::vector<Piece>& ps) {
                 fresh |= !more;
             }
             out.append(indent * 4, ' ');
-        } else if (spaced(ps[i - 1], p))
+        } else if (spaced(ps[i - 1], p) || splitsNumber(ps, i))
             out += ' ';
 
         if (p.comment) {
@@ -217,6 +224,7 @@ bool spaced(const Piece& a, const Piece& b) {
     if (among(a.text, {"(", "["}) || among(b.text, {")", "]", ",", ";", ":"})) return false;
     if (a.comment || b.comment) return true;
     if (a.text == "{") return b.text != "}";
+    if (b.text == "?") return a.text == "?"; // Two marks in a row would read as '??'.
     if (among(a.text, {".", ".."}) || among(b.text, {".", ".."})) return false;
     if (a.role == Role::Unary || a.role == Role::Operator || b.role == Role::Postfix) return false;
     if (a.role == Role::Angle && (a.text == "<" || b.text == "(")) return false;
