@@ -63,6 +63,7 @@ const modules = [
   ['http', 'HTTP clients and servers, with TLS', app + '#http-and-tls'],
   ['fs', 'Read, write and remove files', app + '#files-and-paths'],
   ['path', 'Join and split file paths', app + '#files-and-paths'],
+  ['thread', 'Parallel workers and typed channels', app + '#worker-threads'],
   ['process', 'Run programs and collect their output', app + '#bytes-and-processes'],
   ['bytes', 'Binary data and UTF-8 conversion', app + '#bytes-and-processes'],
   ['env', 'Arguments and environment variables', app + '#environment-and-time'],
