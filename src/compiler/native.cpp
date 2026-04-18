@@ -33,6 +33,33 @@ std::string record(int id) {
     return "R" + std::to_string(id);
 }
 
+// An innermost loop with an exit runs unchecked, so that it can still be vectorized.
+bool Plan::stopPoint(const Function& f, size_t pc) const {
+    const auto back = [&](size_t at) {
+        return f.code[at].op == Op::Jump && size_t(f.code[at].imm) <= at;
+    };
+    if (!threaded || !back(pc)) return false;
+    bool exits = false;
+    for (size_t at = size_t(f.code[pc].imm); at < pc; ++at) {
+        const auto& ins = f.code[at];
+        if (back(at) || ins.op == Op::Call || ins.op == Op::Virtual || ins.op == Op::Dispatch)
+            return true;
+        if (ins.op == Op::Return ||
+            ((ins.op == Op::Jump || ins.op == Op::Unless) && size_t(ins.imm) > pc))
+            exits = true;
+    }
+    return !exits;
+}
+
+void Plan::declareStop(const Function& f, std::ostream& out) const {
+    if (!threaded) return;
+    for (size_t pc = 0; pc < f.code.size(); ++pc)
+        if (stopPoint(f, pc)) {
+            out << "    const int* stop = cv_stop_flag();\n";
+            return;
+        }
+}
+
 void Plan::declarations(const Program& p, std::ostream& out) const {
     for (int id : layouts) {
         const auto& fields = p.classes[id].fields;
@@ -64,6 +91,7 @@ void Plan::declarations(const Program& p, std::ostream& out) const {
         }
         out << ") {\n";
         body.declareLocals();
+        declareStop(f, out);
         std::set<size_t> targets;
         for (auto& ins : f.code)
             if (ins.op == Op::Jump || ins.op == Op::Unless) targets.insert(ins.imm);
@@ -293,6 +321,7 @@ bool Body::lower(size_t pc) const {
         assign(b + " <= " + c);
         break;
     case Op::Jump:
+        if (plan.stopPoint(f, pc)) out << "    rook_check_stop(stop);\n";
         out << "    goto L" << i.imm << ";\n";
         break;
     case Op::Unless:
