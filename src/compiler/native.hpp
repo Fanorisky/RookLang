@@ -37,6 +37,10 @@ struct Plan {
     std::vector<FunctionPlan> functions;
     std::vector<int> kernels;
     std::vector<int> layouts;
+    // Loops of a program with worker threads look for a stop request.
+    bool threaded = false;
+    bool stopPoint(const Function&, size_t pc) const;
+    void declareStop(const Function&, std::ostream&) const;
     void declarations(const Program&, std::ostream&) const;
 };
 

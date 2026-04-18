@@ -1,0 +1,57 @@
+//! Mod
+import   core as   c
+
+
+/* a
+     b
+   c */
+public  class A < T >extends B implements C,
+  D
+{
+
+  var x:Map<String,[Int]>=Map<String,[Int]>()   // trailing   
+  var y : fn( Int )->Bool=fn( v:Int )->Bool { return v>-1 }
+  operator - ( )->A{return this}
+  fn f< U:Ord >( a:Int , b:[U],
+      c:Float )->Int
+  {
+    let s="a ${ f( 1,"x}" ) } b" ;return - 1
+  }
+
+}
+enum E{ A,B( x:Int )
+ C }
+fn main( ){
+  if a>>2==b>>1&&! c
+   || d { x>>=2 ; y[ 1 ]=( 1+2 )*3
+  }
+  else{ g( ) }
+  // tail
+  return
+     5
+}
+fn g(){ let v=[ ]
+ let q=match x {A=>1,B( y )if y>2=>{ h( ) }
+ _=>
+ 3}
+ for i in 0 .. 10{ }
+ foo(1, fn(){
+ a()
+ }).bar(2)
+   .baz(
+  1,
+ 2 )
+ let z =
+ a -
+ b
+ macroish(id<Int>( 3 ), a<b, c > d)
+ /* x */ h( /* y */ 1 /* z */ )
+ comptime if A{ } else {
+   // only
+ }
+}
+interface I { fn a( )
+ fn b( )->Int
+ }
+extern plugin "x"{ fn q( a:Int )->Int }
+private macro fn tw(x)=>x+x
