@@ -20,6 +20,8 @@ Commands accept a source file, project directory, or manifest. Omitting the path
 | Command | Result |
 | --- | --- |
 | `rook check hello` | Resolve modules and check types, including tests |
+| `rook fmt hello` | Format every source file |
+| `rook doc hello` | Write HTML documentation to `hello/out/doc` |
 | `rook run hello` | Compile and execute in a VM |
 | `rook build hello` | Write `hello/out/hello.rbc` |
 | `castlevm hello/out/hello.rbc` | Run the compiled file without its source |
@@ -266,6 +268,37 @@ The runner discovers tests in the entry file and reachable modules inside the pr
 
 Tests require source. Ordinary runs and builds parse the test blocks and omit them from the program. Both `rook check` and the language server type-check them.
 
+## Formatting
+
+```sh
+rook fmt
+rook fmt src/main.rook tests
+rook fmt --check
+```
+
+`rook fmt` rewrites files in place and prints the name of each file it changes. A directory includes its subdirectories, except `out`, `node_modules`, and names that start with a dot. `--check` changes nothing, lists the files that need formatting, and returns exit code 1 if there are any. Use it in CI.
+
+The formatter sets indentation to four spaces, normalizes the spaces between tokens, moves an opening brace to the end of its line, and keeps at most one blank line in a row. It gives the contents of a block their own lines when the block spans several lines. Your other line breaks stay, since a newline can end a statement. It does not wrap long lines, and it does not change comments or the inside of `${...}`. There are no style options.
+
+Before writing, the formatter parses its result and compares it with the original. A file with a syntax error stays unchanged.
+
+## Documentation comments
+
+Put `///` comments directly above a declaration, and `//!` comments at the top of a file to describe the module.
+
+```rook
+//! Damage rules.
+
+/// Halves `raw`, rounding toward zero.
+///
+/// - Armor never heals.
+fn damage(raw: Int) -> Int { return raw / 2 }
+
+test "armor absorbs half" { assert(damage(8) == 4, "damage") }
+```
+
+`rook doc` writes `out/doc/index.html` and one page for each module inside the project that the entry file reaches. Use `-o DIR` to choose another directory. The pages list public and protected declarations with their signatures, and link the project's own types. Comments support paragraphs, `-` lists, `` `code` ``, fenced code blocks, and links. Run `rook doc FILE` for a single file and its imports.
+
 ## Debugging and profiling
 
 ```sh
@@ -295,7 +328,7 @@ Stops are line-based. Statements on one line may share a stop. A local register 
 
 Associate `.rook` files with the `rook` language ID. Start `["rook", "lsp"]` from the directory containing `rook.json`. The server uses JSON-RPC over standard input and output, with `Content-Length` framing and full-document synchronization.
 
-The server publishes diagnostics on open and change. It supports completion, hover, go-to-definition, and document symbols. Member lookup by name can resolve to the first declaration when classes reuse a name. During a syntax error, completion may use the last successful compilation. A diagnostic reports the first error from each compilation.
+The server publishes diagnostics on open and change. It supports completion, hover, go-to-definition, document symbols, and formatting. Member lookup by name can resolve to the first declaration when classes reuse a name. During a syntax error, completion may use the last successful compilation. A diagnostic reports the first error from each compilation.
 
 ## Build environment
 

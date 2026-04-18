@@ -3,7 +3,8 @@
 #include <string_view>
 
 namespace rook::ast {
-std::vector<Token> lex(const std::string& path, int file, const std::string& s) {
+std::vector<Token> lex(const std::string& path, int file, const std::string& s,
+                       std::vector<Span>* spans) {
     std::vector<Token> tokens;
     // Each interpolation is lowered to a grouped string concatenation. Only
     // braces in the expression count; quotes and comments use normal lexing.
@@ -34,6 +35,7 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s) 
         }
         Loc start = loc;
         size_t pos = i;
+        if (spans && splices.empty()) spans->push_back({pos, pos, start});
         auto add = [&](Kind k) { tokens.push_back({k, s.substr(pos, i - pos), start}); };
         if (peek() == '/' && peek(1) == '/') {
             while (i < s.size() && peek() != '\n')
@@ -165,6 +167,7 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s) 
                 advance();
             add(Kind::Symbol);
         }
+        if (spans && splices.empty()) spans->back().end = i;
     }
     if (!splices.empty())
         throw Diagnostic(path, splices.back().start, "unterminated interpolation");
