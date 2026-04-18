@@ -1,0 +1,3 @@
+// expected Int, got String
+fn f(a: Int = "x") {}
+fn main() {}

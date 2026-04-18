@@ -4,12 +4,27 @@ namespace rook {
 namespace {
 using namespace ast;
 using K = SourceSymbol::Kind;
-std::string parameters(const std::vector<Slot>& slots, bool generic = false) {
+std::string literal(const Expr& e) {
+    auto& text = e.token.text;
+    if (e.kind == E::String)
+        return text.size() > 24 || text.find_first_of("\"\\$\n\r\t") != text.npos
+                   ? "..."
+                   : "\"" + text + "\"";
+    if (e.kind == E::Unary && e.children[0].children.empty())
+        return text + literal(e.children[0]);
+    bool simple = e.children.empty() && e.kind != E::Array && e.kind != E::Lambda;
+    return simple && !text.starts_with("$") ? text : "...";
+}
+std::string parameters(const std::vector<Slot>& slots, bool generic = false,
+                       const std::vector<Expr>& defaults = {}) {
     std::string out;
-    for (auto& slot : slots) {
+    size_t first = slots.size() - defaults.size();
+    for (size_t i = 0; i < slots.size(); ++i) {
+        auto& slot = slots[i];
         if (!out.empty()) out += ", ";
         out += slot.name;
         if (!slot.type.empty()) out += ": " + displayType(slot.type);
+        if (i >= first) out += " = " + literal(defaults[i - first]);
     }
     if (generic) return out.empty() ? "" : "<" + out + ">";
     return "(" + out + ")";
@@ -58,7 +73,7 @@ void Compilation::describe(const std::function<void(const SourceSymbol&)>& repor
                 else if (fn.overrideMethod)
                     head = "override fn ";
                 auto sig = head + parent + fn.name.text + parameters(fn.generics, true) +
-                           parameters(fn.params) + " -> " + ret;
+                           parameters(fn.params, false, fn.defaults) + " -> " + ret;
                 add(fn.name, fn.access, parent.empty() ? K::Function : K::Method, sig, parent);
             };
             for (auto& fn : m.functions)

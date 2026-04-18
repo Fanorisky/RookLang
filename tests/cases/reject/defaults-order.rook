@@ -1,0 +1,3 @@
+// parameter 'b' needs a default value too
+fn f(a: Int = 1, b: Int) {}
+fn main() {}

@@ -25,6 +25,13 @@ inline std::string functionType(const std::string& result, const std::vector<Slo
     return t + ">";
 }
 
+inline std::string tupleType(const std::vector<std::string>& items) {
+    std::string t = "$Tuple<";
+    for (size_t i = 0; i < items.size(); ++i)
+        t += (i ? "," : "") + items[i];
+    return t + ">";
+}
+
 enum class E {
     Int,
     Float,
@@ -42,7 +49,11 @@ enum class E {
     Lambda,
     Arm,
     Block,
-    Await
+    Await,
+    Try,
+    Tuple,
+    // A destructured value. The token holds the number of elements it must have.
+    Unpack
 };
 struct Stmt;
 struct Expr {
@@ -71,6 +82,8 @@ struct Fn {
     Token name;
     std::vector<Slot> generics;
     std::vector<Slot> params;
+    // Default values of the trailing parameters.
+    std::vector<Expr> defaults;
     std::string result = "Void";
     std::vector<Stmt> body;
     Access access = Access::Public;
@@ -78,6 +91,10 @@ struct Fn {
     std::string plugin;
     bool coroutine = false, async = false, compileOnly = false;
     bool overrideMethod = false, external = false, required = false;
+    const Expr* fallback(size_t param) const {
+        size_t first = params.size() - defaults.size();
+        return param < first ? nullptr : &defaults[param - first];
+    }
 };
 struct Field {
     Token name;
