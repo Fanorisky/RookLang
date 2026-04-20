@@ -1,0 +1,168 @@
+import core
+import collections as c
+import thread
+
+enum Shape { Dot, Circle(radius: Float), Named(name: String, at: Cell) }
+enum Chain { End, Link(value: Int, next: Chain) }
+struct Cell { var x: Int; var y: Int }
+struct Mark { var at: Cell; var weight: Float; var tags: [Int] }
+struct Loose {
+    var id: Int
+    var note: String
+    operator ==(other: Loose) -> Bool { return this.id % 10 == other.id % 10 }
+}
+class Actor { var id: Int }
+
+// Reference model with the linear search of earlier releases.
+class Linear {
+    var keys: [Int] = []
+    var values: [Int] = []
+    fn index(key: Int) -> Int { return c.indexOf(this.keys, key) }
+    fn set(key: Int, value: Int) {
+        let i = this.index(key)
+        if i >= 0 { this.values[i] = value } else { this.keys.push(key); this.values.push(value) }
+    }
+    fn remove(key: Int) -> Bool {
+        let i = this.index(key)
+        if i < 0 { return false }
+        this.keys.remove(i)
+        this.values.remove(i)
+        return true
+    }
+}
+
+fn same(a: [Int], b: [Int]) -> Bool {
+    if a.length != b.length { return false }
+    for i in 0..a.length { if a[i] != b[i] { return false } }
+    return true
+}
+
+fn randomOperations() {
+    seed(7)
+    let map = c.Map<Int, Int>()
+    let model = Linear()
+    for step in 0..1500 {
+        // Multiples of a power of two collide in the low bits.
+        let key = int(random() * 60) * 4096
+        let action = int(random() * 10)
+        if action < 5 { map.set(key, step); model.set(key, step) }
+        else if action < 9 { assert(map.remove(key) == model.remove(key), "remove") }
+        else {
+            let i = model.index(key)
+            assert(map.contains(key) == (i >= 0), "contains")
+            if i >= 0 { assert((map.get(key) ?? -1) == model.values[i], "get") }
+        }
+        assert(map.size() == model.keys.length, "size")
+        if step % 50 == 0 {
+            assert(same(map.keys(), model.keys) && same(map.values(), model.values), "order")
+        }
+    }
+    map.clear()
+    assert(map.size() == 0 && !map.contains(0), "clear")
+    map.set(1, 2)
+    assert((map.get(1) ?? 0) == 2, "reuse")
+}
+
+fn keyTypes() {
+    let floats = c.Map<Float, Int>()
+    for i in 1..20 { floats.set(float(i) * 0.5, i) }
+    floats.set(0.0, 1)
+    floats.set(-0.0, 2)
+    assert(floats.size() == 20 && (floats.get(0.0) ?? 0) == 2, "equal zeros")
+    let nan = 0.0 * __rook_log(0.0)
+    floats.set(nan, 1)
+    floats.set(nan, 2)
+    assert(floats.size() == 22 && !floats.contains(nan), "NaN never matches")
+
+    let texts = c.Map<String, Int>()
+    for i in 0..200 { texts.set("key ${i}", i) }
+    for i in 0..200 { assert((texts.get("key ${i}") ?? -1) == i, "text key") }
+
+    let shapes = c.Map<Shape, Int>()
+    for i in 0..12 { shapes.set(Shape.Circle(float(i)), i) }
+    shapes.set(Dot, 100)
+    shapes.set(Named("a", Cell(1, 2)), 101)
+    assert((shapes.get(Named("a", Cell(1, 2))) ?? 0) == 101 && (shapes.get(Dot) ?? 0) == 100, "enum key")
+    assert(!shapes.contains(Named("a", Cell(2, 1))), "enum payload")
+
+    let chains = c.Map<Chain, Int>()
+    for i in 0..12 { chains.set(Link(i % 3, Link(i, End)), i) }
+    for i in 0..12 { assert((chains.get(Link(i % 3, Link(i, End))) ?? -1) == i, "recursive key") }
+
+    let tags = [1]
+    let marks = c.Map<Mark, Int>()
+    for i in 0..12 { marks.set(Mark(Cell(i, 0), 0.0, tags), i) }
+    tags.push(2)
+    assert((marks.get(Mark(Cell(3, 0), -0.0, tags)) ?? -1) == 3, "array field changed in place")
+    assert(!marks.contains(Mark(Cell(3, 0), 0.0, [1, 2])), "array identity")
+
+    let pairs = c.Map<(Int, String), Int>()
+    for i in 0..12 { pairs.set((i, "p"), i) }
+    assert((pairs.get((11, "p")) ?? 0) == 11, "tuple key")
+
+    let loose = c.Map<Loose, Int>()
+    for i in 0..30 { loose.set(Loose(i, "n${i}"), i) }
+    assert(loose.size() == 10 && (loose.get(Loose(103, "")) ?? 0) == 23, "custom equality")
+
+    let actors: [Actor] = []
+    let scores = c.Map<Actor, Int>()
+    for i in 0..12 { actors.push(Actor(i)); scores.set(actors[i], i) }
+    actors[4].id = 99
+    assert((scores.get(actors[4]) ?? 0) == 4 && !scores.contains(Actor(1)), "identity key")
+}
+
+fn sets() {
+    let left = c.Set<Int>()
+    let right = c.Set<Int>()
+    for i in 0..20 { assert(left.add(i), "new member"); right.add(i * 2) }
+    assert(!left.add(3) && left.size() == 20, "duplicate member")
+    assert(left.union(right).size() == 30 && left.intersection(right).size() == 10, "set algebra")
+    assert(same(left.difference(right).values(), [1, 3, 5, 7, 9, 11, 13, 15, 17, 19]), "difference")
+    assert(left.remove(0) && !left.contains(0), "set removal")
+}
+
+fn arrays() {
+    let items: [(Int, Int)] = []
+    for i in 0..100 { items.push((i * 7919 % 10, i)) }
+    let ordered = c.sorted(items, fn(a: (Int, Int), b: (Int, Int)) -> Bool { return a.0 < b.0 })
+    for i in 1..100 {
+        let a = ordered[i - 1]
+        let b = ordered[i]
+        assert(a.0 < b.0 || a.0 == b.0 && a.1 < b.1, "stable order")
+    }
+    assert(items[1].1 == 1, "input is unchanged")
+    let values = [3, 1, 2]
+    c.sort(values, fn(a: Int, b: Int) -> Bool { return a > b })
+    assert(same(values, [3, 2, 1]) && same(c.reversed(values), [1, 2, 3]), "sort in place")
+    c.insert(values, 0, 9)
+    c.insert(values, 4, 0)
+    assert(same(values, [9, 3, 2, 1, 0]) && same(c.slice(values, 1, 2), [3, 2]), "insert and slice")
+    assert(same(c.concat([1], [2, 3]), [1, 2, 3]) && c.indexOf(values, 7) == -1, "concat")
+    let positive = fn(n: Int) -> Bool { return n > 0 }
+    assert(c.any(values, positive) && !c.all(values, positive) && c.contains(values, 9), "any and all")
+    let none: [Int] = []
+    assert(c.sorted(none, fn(a: Int, b: Int) -> Bool { return a < b }).length == 0, "empty sort")
+}
+
+fn copies() {
+    let map = c.Map<String, Int>()
+    for i in 0..50 { map.set("n${i}", i) }
+    map.remove("n0")
+    let result = thread.mapBlocking([map], fn(shared: c.Map<String, Int>) -> Int {
+        assert((shared.get("n49") ?? 0) == 49 && !shared.contains("n0"), "copied index")
+        return shared.size()
+    })
+    assert(match result { Ok(sizes) => sizes[0] == 49, Err(_) => false }, "map in a worker")
+    var total = 0
+    for item in map.items() { total += item.1 }
+    assert(total == 1225, "items")
+}
+
+fn main() {
+    randomOperations()
+    keyTypes()
+    sets()
+    arrays()
+    copies()
+    print("ok")
+}

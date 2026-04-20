@@ -439,6 +439,55 @@ class Lower {
             patch(j);
         emit(Op::Return, same);
     }
+    // Values that are equal must hash alike. A type with its own equality, and any
+    // type that compares identity or can change in place, gets a constant hash.
+    int hashOf(int r) {
+        const auto t = type(r);
+        if (int cls = p.classId(t); cls >= 0) {
+            const auto flavor = c.objects[cls]->flavor;
+            if ((flavor == Flavor::Struct || flavor == Flavor::Enum) &&
+                c.method(cls, "$binary==") < 0) {
+                int dst = reg("Int");
+                emit(Op::Call, dst, -1, -1, c.hashHelper(cls), {r});
+                return dst;
+            }
+        } else if (t == "Int" || t == "Float" || t == "Float32" || t == "Bool" || t == "String") {
+            int dst = reg("Int");
+            emit(Op::Builtin, dst, -1, -1, CV_StdHash, {r});
+            return dst;
+        }
+        return literal("Int", Op::Int, 0);
+    }
+    void hashBody() {
+        int result = literal("Int", Op::Int, 17);
+        int factor = literal("Int", Op::Int, 31);
+        auto add = [&](int value) {
+            emit(Op::MulI, result, result, factor);
+            emit(Op::AddI, result, result, hashOf(value));
+        };
+        const auto& cls = p.classes[owner];
+        if (c.objects[owner]->flavor == Flavor::Struct) {
+            for (size_t j = 0; j < cls.fields.size(); ++j) {
+                int field = reg(cls.fields[j].type);
+                emit(Op::Get, field, 0, -1, j);
+                add(field);
+            }
+        } else {
+            int tag = tagOf(0);
+            add(tag);
+            auto& variants = c.objects[owner]->variants;
+            for (size_t i = 0; i < variants.size(); ++i) {
+                auto& v = variants[i];
+                if (v.params.empty()) continue;
+                int skip = emit(Op::Unless, binary("==", tag, literal("Int", Op::Int, i)));
+                // The rest of a recursive value is left to the equality check.
+                for (size_t j = 0; j < v.params.size(); ++j)
+                    if (v.params[j].type != cls.name) add(payload(0, v, j));
+                patch(skip);
+            }
+        }
+        emit(Op::Return, result);
+    }
     int closure(Fn body, const std::map<std::string, Local>& captures) {
         const auto signature = functionType(body.result, body.params);
         c.checkType(signature, loc);
@@ -697,6 +746,10 @@ class Lower {
             int dst = reg(name);
             emit(Op::New, dst, -1, -1, cls, std::move(args));
             return dst;
+        }
+        if (name == "__rook_hash") {
+            arity(e, 1);
+            return hashOf(value(e.children[1]));
         }
         for (size_t i = 0; i < builtins().size(); ++i) {
             auto& b = builtins()[i];
@@ -1641,7 +1694,9 @@ class Lower {
         }
         for (int r = first; r < f.params; ++r)
             scopes.back()[f.regs[r].name] = {r, false};
-        if (owner >= 0 && c.objects[owner]->flavor == Flavor::Enum && c.equals[owner] == i)
+        if (owner >= 0 && c.hashes[owner] == i)
+            hashBody();
+        else if (owner >= 0 && c.objects[owner]->flavor == Flavor::Enum && c.equals[owner] == i)
             enumEquality();
         else if (owner >= 0 && (c.copies[owner] == i || c.equals[owner] == i))
             structBody(c.equals[owner] == i);

@@ -49,8 +49,9 @@ struct Compilation {
         ast::Access access;
     };
     std::vector<std::vector<Member>> fieldAccess;
-    std::vector<int> state, constructors, copies, equals;
+    std::vector<int> state, constructors, copies, equals, hashes;
     void structHelpers(int id, int depth = 0);
+    int hashHelper(int id);
     std::map<std::string, int> globals, externals;
     std::map<std::string, ast::Expr> constants;
     std::map<std::string, const ast::Macro*> macros;

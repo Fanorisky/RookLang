@@ -44,3 +44,47 @@ fn createDirs(path: String) -> core.Result<Bool, String> {
 fn remove(path: String) -> core.Result<Bool, String> {
     return boolResult(__rook_fs_remove(path))
 }
+
+/// The names in a directory in sorted order.
+fn list(path: String) -> core.Result<[String], String> {
+    let reply = __rook_fs_list(path)
+    if reply[0] == "error" { return Err(reply[1]) }
+    let names: [String] = []
+    for i in 1..reply.length { names.push(reply[i]) }
+    return Ok(names)
+}
+
+enum Kind { File, Directory, Other }
+struct Info {
+    var kind: Kind
+    var size: Int
+    /// Milliseconds since 1970.
+    var modified: Int
+}
+
+/// Describe a file or directory. Links are followed.
+fn info(path: String) -> core.Result<Info, String> {
+    let reply = __rook_fs_info(path)
+    if reply[0] == "error" { return Err(reply[1]) }
+    var kind = Kind.Other
+    if reply[1] == "file" { kind = Kind.File }
+    if reply[1] == "directory" { kind = Kind.Directory }
+    return Ok(Info(kind, __rook_parse_int(reply[2])[0], __rook_parse_int(reply[3])[0]))
+}
+
+/// Add text to the end of a file, and create the file when needed.
+fn appendText(path: String, text: String) -> core.Result<Int, String> {
+    let reply = __rook_fs_append_text(path, text)
+    if reply[0] == "error" { return Err(reply[1]) }
+    return Ok(__rook_parse_int(reply[1])[0])
+}
+
+/// Move a file or directory. An existing file at `target` is replaced.
+fn rename(path: String, target: String) -> core.Result<Bool, String> {
+    return boolResult(__rook_fs_rename(path, target))
+}
+
+/// Copy one file. An existing file at `target` is replaced.
+fn copy(path: String, target: String) -> core.Result<Bool, String> {
+    return boolResult(__rook_fs_copy(path, target))
+}

@@ -25,6 +25,94 @@ fn find<T>(items: [T], predicate: fn(T) -> Bool) -> core.Option<T> {
     return core.Option<T>.None
 }
 
+fn any<T>(items: [T], predicate: fn(T) -> Bool) -> Bool {
+    for item in items { if predicate(item) { return true } }
+    return false
+}
+
+fn all<T>(items: [T], predicate: fn(T) -> Bool) -> Bool {
+    for item in items { if !predicate(item) { return false } }
+    return true
+}
+
+fn indexOf<T>(items: [T], value: T) -> Int {
+    for i in 0..items.length { if items[i] == value { return i } }
+    return -1
+}
+
+fn contains<T>(items: [T], value: T) -> Bool { return indexOf(items, value) >= 0 }
+
+fn slice<T>(items: [T], start: Int, count: Int) -> [T] {
+    assert(start >= 0 && count >= 0 && start <= items.length - count, "slice outside the array")
+    let output: [T] = []
+    for i in start..start + count { output.push(items[i]) }
+    return output
+}
+
+fn concat<T>(left: [T], right: [T]) -> [T] {
+    let output: [T] = []
+    for item in left { output.push(item) }
+    for item in right { output.push(item) }
+    return output
+}
+
+fn reversed<T>(items: [T]) -> [T] {
+    let output: [T] = []
+    for i in 0..items.length { output.push(items[items.length - 1 - i]) }
+    return output
+}
+
+fn insert<T>(items: [T], index: Int, value: T) {
+    assert(index >= 0 && index <= items.length, "insertion outside the array")
+    items.push(value)
+    var i = items.length - 1
+    while i > index { items[i] = items[i - 1]; i -= 1 }
+    items[index] = value
+}
+
+private fn smaller(a: Int, b: Int) -> Int {
+    if a < b { return a }
+    return b
+}
+
+// Stable merge sort. `before(a, b)` tells whether a belongs in front of b.
+fn sorted<T>(items: [T], before: fn(T, T) -> Bool) -> [T] {
+    var source: [T] = []
+    var target: [T] = []
+    for item in items { source.push(item); target.push(item) }
+    let count = source.length
+    var width = 1
+    while width < count {
+        var start = 0
+        while start < count {
+            let middle = smaller(start + width, count)
+            let end = smaller(middle + width, count)
+            var left = start
+            var right = middle
+            for i in start..end {
+                if left < middle && (right >= end || !before(source[right], source[left])) {
+                    target[i] = source[left]
+                    left += 1
+                } else {
+                    target[i] = source[right]
+                    right += 1
+                }
+            }
+            start = end
+        }
+        let swap = source
+        source = target
+        target = swap
+        width *= 2
+    }
+    return source
+}
+
+fn sort<T>(items: [T], before: fn(T, T) -> Bool) {
+    let output = sorted(items, before)
+    for i in 0..output.length { items[i] = output[i] }
+}
+
 // Two stacks give amortized constant-time FIFO operations.
 class Queue<T> {
     private var incoming: [T] = []
@@ -56,28 +144,97 @@ class Queue<T> {
 private class Entry<K, V> {
     var key: K
     var value: V
+    var hash: Int
+    var order: Int
 }
 
-// Insertion-ordered, linear lookup. Suitable for small sets of gameplay keys.
+const SMALL_MAP = 8
+
+// Insertion-ordered hash map. Small maps are searched directly.
 class Map<K, V> {
     private var entries: [Entry<K, V>] = []
+    // Open addressing with linear probing. A slot holds a position in `entries`
+    // plus one, or zero when it is empty.
+    private var slots: [Int] = []
+    private var added: Int = 0
+    private var ordered: Bool = true
 
     fn size() -> Int { return this.entries.length }
-    fn clear() { this.entries.clear() }
+    fn clear() {
+        this.entries.clear()
+        this.slots.clear()
+        this.ordered = true
+    }
+
+    private fn slotOf(hash: Int, position: Int) -> Int {
+        let mask = this.slots.length - 1
+        var slot = hash & mask
+        while this.slots[slot] != position + 1 { slot = slot + 1 & mask }
+        return slot
+    }
+
+    private fn place(position: Int) {
+        let mask = this.slots.length - 1
+        var slot = this.entries[position].hash & mask
+        while this.slots[slot] != 0 { slot = slot + 1 & mask }
+        this.slots[slot] = position + 1
+    }
+
+    private fn rebuild(capacity: Int) {
+        this.slots.clear()
+        for i in 0..capacity { this.slots.push(0) }
+        for i in 0..this.entries.length { this.place(i) }
+    }
 
     private fn index(key: K) -> Int {
-        for i in 0..this.entries.length {
-            if this.entries[i].key == key { return i }
+        if this.slots.length == 0 {
+            for i in 0..this.entries.length {
+                if this.entries[i].key == key { return i }
+            }
+            return -1
+        }
+        return this.lookup(key, __rook_hash(key))
+    }
+
+    private fn lookup(key: K, hash: Int) -> Int {
+        let mask = this.slots.length - 1
+        var slot = hash & mask
+        while this.slots[slot] != 0 {
+            let position = this.slots[slot] - 1
+            let entry = this.entries[position]
+            if entry.hash == hash && entry.key == key { return position }
+            slot = slot + 1 & mask
         }
         return -1
+    }
+
+    // Removal moves the last entry into the gap, so restore the insertion order
+    // before listing the entries.
+    private fn arrange() {
+        if this.ordered { return }
+        this.entries = sorted(this.entries, fn(a: Entry<K, V>, b: Entry<K, V>) -> Bool {
+            return a.order < b.order
+        })
+        this.ordered = true
+        this.rebuild(this.slots.length)
     }
 
     fn contains(key: K) -> Bool { return this.index(key) >= 0 }
 
     fn set(key: K, value: V) {
         let i = this.index(key)
-        if i >= 0 { this.entries[i].value = value }
-        else { this.entries.push(Entry<K, V>(key, value)) }
+        if i >= 0 { this.entries[i].value = value; return }
+        let indexed = this.slots.length > 0
+        this.entries.push(Entry<K, V>(key, value, 0, this.added))
+        this.added += 1
+        if indexed { this.entries[this.entries.length - 1].hash = __rook_hash(key) }
+        if !indexed && this.entries.length > SMALL_MAP {
+            for entry in this.entries { entry.hash = __rook_hash(entry.key) }
+            this.rebuild(SMALL_MAP * 4)
+        } else if indexed {
+            if this.entries.length * 2 > this.slots.length { this.rebuild(this.slots.length * 2) }
+            else { this.place(this.entries.length - 1) }
+        }
     }
 
     fn get(key: K) -> core.Option<V> {
@@ -89,13 +246,88 @@ class Map<K, V> {
     fn remove(key: K) -> Bool {
         let i = this.index(key)
         if i < 0 { return false }
-        this.entries.remove(i)
+        if this.slots.length == 0 { this.entries.remove(i); return true }
+        this.vacate(this.slotOf(this.entries[i].hash, i))
+        let last = this.entries.length - 1
+        if i != last {
+            this.slots[this.slotOf(this.entries[last].hash, last)] = i + 1
+            this.entries[i] = this.entries[last]
+            this.ordered = false
+        }
+        this.entries.pop()
         return true
     }
 
+    // Close the gap, so that every remaining entry is still reachable from its slot.
+    private fn vacate(slot: Int) {
+        let mask = this.slots.length - 1
+        var gap = slot
+        var next = slot + 1 & mask
+        while this.slots[next] != 0 {
+            let home = this.entries[this.slots[next] - 1].hash & mask
+            if (next - home & mask) >= (next - gap & mask) {
+                this.slots[gap] = this.slots[next]
+                gap = next
+            }
+            next = next + 1 & mask
+        }
+        this.slots[gap] = 0
+    }
+
     fn keys() -> [K] {
+        this.arrange()
         let output: [K] = []
         for entry in this.entries { output.push(entry.key) }
+        return output
+    }
+
+    fn values() -> [V] {
+        this.arrange()
+        let output: [V] = []
+        for entry in this.entries { output.push(entry.value) }
+        return output
+    }
+
+    fn items() -> [(K, V)] {
+        this.arrange()
+        let output: [(K, V)] = []
+        for entry in this.entries { output.push((entry.key, entry.value)) }
+        return output
+    }
+}
+
+// Unique values in insertion order.
+class Set<T> {
+    private var members: Map<T, Bool> = Map<T, Bool>()
+
+    fn size() -> Int { return this.members.size() }
+    fn clear() { this.members.clear() }
+    fn contains(value: T) -> Bool { return this.members.contains(value) }
+    fn remove(value: T) -> Bool { return this.members.remove(value) }
+    fn values() -> [T] { return this.members.keys() }
+
+    // Return false when the value was already present.
+    fn add(value: T) -> Bool {
+        if this.members.contains(value) { return false }
+        this.members.set(value, true)
+        return true
+    }
+    fn addAll(values: [T]) { for value in values { this.add(value) } }
+
+    fn union(other: Set<T>) -> Set<T> {
+        let output = Set<T>()
+        output.addAll(this.values())
+        output.addAll(other.values())
+        return output
+    }
+    fn intersection(other: Set<T>) -> Set<T> {
+        let output = Set<T>()
+        for value in this.values() { if other.contains(value) { output.add(value) } }
+        return output
+    }
+    fn difference(other: Set<T>) -> Set<T> {
+        let output = Set<T>()
+        for value in this.values() { if !other.contains(value) { output.add(value) } }
         return output
     }
 }

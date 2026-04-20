@@ -1,0 +1,26 @@
+//! Text forms of binary data.
+namespace encoding
+
+import core
+
+private fn decoded(reply: [Bytes], form: String) -> core.Result<Bytes, String> {
+    if reply.length == 0 { return Err("invalid ${form} text") }
+    return Ok(reply[0])
+}
+
+fn base64(data: Bytes) -> String { return __rook_base64_encode(data, false) }
+/// Decode standard Base64. Padding is required.
+fn fromBase64(text: String) -> core.Result<Bytes, String> {
+    return decoded(__rook_base64_decode(text, false), "Base64")
+}
+
+/// Base64 for URLs and file names, without padding.
+fn base64Url(data: Bytes) -> String { return __rook_base64_encode(data, true) }
+fn fromBase64Url(text: String) -> core.Result<Bytes, String> {
+    return decoded(__rook_base64_decode(text, true), "Base64")
+}
+
+fn hex(data: Bytes) -> String { return __rook_hex_encode(data) }
+fn fromHex(text: String) -> core.Result<Bytes, String> {
+    return decoded(__rook_hex_decode(text), "hexadecimal")
+}
