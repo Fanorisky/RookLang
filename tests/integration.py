@@ -99,12 +99,12 @@ def errors():
         ("while true {}", "instruction limit"),
     ]:
         path = source("fn main() { " + text + " }")
-        p = run(rook, "run", path, "--limit", "5000", code=1)
+        p = run(rook, "run", path, "--limit", "50000", code=1)
         assert msg in p.stderr and "at main" in p.stderr, p.stderr
         if msg != "instruction limit":
             assert run(rook, "run", path, code=1).stderr == p.stderr
         run(rook, "build", path, "--native", "-o", "bad")
-        p = run("./bad", "--limit", "5000", code=1)
+        p = run("./bad", "--limit", "50000", code=1)
         assert msg in p.stderr and "at main" in p.stderr, p.stderr
         if msg != "instruction limit":
             fast = run("./bad", code=1)
@@ -119,9 +119,9 @@ fn visit(n: Int, extra: Bool) -> Int {
     return visit(n - 1, extra)
 }
 fn main() {
-    print(visit(253, true))
-    print(visit(254, false))
-    print(visit(254, true))
+    print(visit(4093, true))
+    print(visit(4094, false))
+    print(visit(4094, true))
 }
 """)
     run(rook, "build", path, "--native", "-o", "deep")
@@ -130,6 +130,33 @@ fn main() {
     for flags in [(), ("--limit", "1000000")]:
         result = run("./deep", *flags, code=1)
         assert result.stdout == reference.stdout and result.stderr == reference.stderr
+    # Managed values in every frame use far more of the machine stack.
+    path = source("""
+import thread
+fn heavy(n: Int, label: String, scale: Float) -> Float {
+    if n == 0 { return scale }
+    let next = [heavy(n - 1, label + "", scale + 1.0), scale]
+    let words = [label, str(n)]
+    return next[0] + float(words.length - 2) + next[1] * 0.0
+}
+fn main() {
+    print(heavy(4000, "x", 0.0))
+    match thread.mapBlocking([4000], fn(n: Int) -> Float { return heavy(n, "x", 0.0) }) {
+        Ok(depths) => print(depths[0])
+        Err(message) => print(message)
+    }
+    heavy(1000000, "x", 0.0)
+}
+""")
+    run(rook, "build", path, "--native", "-o", "heavy")
+    for command in ((rook, "run", path), ("./heavy",), ("./heavy", "--limit", "10000000")):
+        result = run(*command, code=1)
+        assert result.stdout == "4000\n4000\n", result
+        assert "stack overflow" in result.stderr and "more calls" in result.stderr, result.stderr
+        assert result.stderr.count("\n") < 40, result.stderr
+    if sys.platform == "linux":
+        small = run("sh", "-c", "ulimit -s 512 && exec ./heavy", code=1)
+        assert "stack overflow" in small.stderr, small.stderr
     Path("bad.rbc").write_bytes(b"other")
     assert "header" in run(vm, "bad.rbc", code=1).stderr
 
