@@ -426,7 +426,7 @@ Run the [chat server](../examples/chat_server.rook) with `rook run examples/chat
 
 Browsers let any website open a WebSocket to your server. If the server relies on cookies or on being reachable only locally, check `connection.headers.get("origin")` before you trust a client.
 
-A program can hold 256 TCP and WebSocket connections at once. Further clients wait until one closes. These modules need a desktop, server or Android target. Browsers do not allow raw sockets, so a web build cannot connect with them.
+A program can hold 256 TCP and WebSocket connections at once. Further clients wait until one closes. In a web build, `websocket.connect` uses the WebSocket of the browser. It accepts no extra headers except `Sec-WebSocket-Protocol` and no CA file, `ping` does nothing, `connection.headers` is empty, and only the close codes 1000 and 3000 to 4999 are sent. Browsers do not allow raw sockets, so `tcp` and WebSocket servers need a desktop, server or Android target.
 
 ### Run a score service offline
 
