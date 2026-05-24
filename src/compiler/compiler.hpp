@@ -5,7 +5,9 @@
 #include <unordered_map>
 
 namespace rook {
-std::string displayType(const std::string&);
+std::string displayType(const std::string&, bool origin = false);
+// "src/lib.rook in github:dev/x" for a module identity or a name that has one.
+std::string moduleLabel(std::string_view);
 std::string baseName(const std::string&);
 std::vector<std::string> typeArguments(const std::string&);
 // The payload type of core.Option<T>, or an empty string for any other type.
@@ -13,6 +15,7 @@ std::string optionItem(const std::string&);
 // The success type of core.Option<T> or core.Result<T, E>, or an empty string.
 std::string successItem(const std::string&);
 bool tuple(const std::string&);
+bool reserved(const std::string&);
 void substitute(std::string&, const std::map<std::string, std::string>&);
 void substitute(ast::Fn&, const std::map<std::string, std::string>&);
 void substitute(ast::Object&, const std::map<std::string, std::string>&);
@@ -41,6 +44,15 @@ struct Compilation {
     Program p;
     std::vector<ast::Module> modules;
     std::vector<std::string> moduleOwners;
+    std::vector<bool> sdkOwned;
+    // "$file<owner>$<path>" for each module. It depends only on the owner and
+    // the path inside the owner, never on import order or absolute paths.
+    std::vector<std::string> moduleIds;
+    // Per module: types usable without a qualifier, and names with two meanings.
+    std::vector<std::set<std::string>> visible;
+    std::vector<std::map<std::string, std::string>> ambiguous;
+    // Public source name -> modules that export it, for "unknown name" errors.
+    std::map<std::string, std::set<int>> exporters;
     std::map<std::pair<int, size_t>, PackageImport> packageImports;
     std::vector<const ast::Object*> objects;
     std::vector<std::vector<int>> defaults;
@@ -74,9 +86,14 @@ struct Compilation {
     // receiver and the parameters before its own.
     std::map<int, std::vector<int>> argumentDefaults;
 
-    [[noreturn]] void fail(Loc loc, const std::string& message) const {
-        throw Diagnostic(p.files.at(loc.file), loc, message);
-    }
+    [[noreturn]] void fail(Loc loc, const std::string& message) const;
+    // Two types that read alike are followed by the file that declares them.
+    std::pair<std::string, std::string> distinct(const std::string&, const std::string&) const;
+    struct ImportScope {
+        std::string qualifier;
+        bool unqualified;
+    };
+    ImportScope importScope(size_t module, size_t import) const;
     std::map<std::string, const ast::Fn*> genericFns;
     std::map<std::string, const ast::Object*> genericTypes;
     using MethodKey = std::pair<int, std::string>;

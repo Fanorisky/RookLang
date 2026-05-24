@@ -192,20 +192,86 @@ void substitute(ast::Fn& fn, const Names& mapping) {
 void substitute(ast::Object& obj, const Names& mapping) {
     Resolver{mapping}.object(obj);
 }
+std::string moduleLabel(std::string_view id) {
+    id.remove_prefix(std::min(id.size(), std::string_view("$file").size()));
+    id = id.substr(0, id.find("::"));
+    auto split = id.find('$');
+    if (split == id.npos) return std::string(id);
+    auto decode = [](std::string_view text) {
+        std::string out;
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (text[i] == '$') {
+                out += '/';
+            } else if (text[i] == ':' && i + 2 < text.size()) {
+                out += char(std::stoi(std::string(text.substr(i + 1, 2)), nullptr, 16));
+                i += 2;
+            } else
+                out += text[i];
+        }
+        return out;
+    };
+    auto owner = id.substr(0, split);
+    auto path = decode(id.substr(split + 1)) + ".rook";
+    if (owner == ":sdk") return path + " in the SDK";
+    if (owner.empty() || owner.starts_with(":r") || owner.starts_with(":p")) return path;
+    return path + " in " + decode(owner);
+}
+std::pair<std::string, std::string> Compilation::distinct(const std::string& a,
+                                                          const std::string& b) const {
+    auto left = displayType(a), right = displayType(b);
+    if (a == b || left != right) return {left, right};
+    auto full = [&](const std::string& type) {
+        auto text = displayType(type, true);
+        // Only declarations of the entry file have no module in their name.
+        return text == left ? text + " (" + moduleLabel(moduleIds.front()) + ")" : text;
+    };
+    return {full(a), full(b)};
+}
+void Compilation::fail(Loc loc, const std::string& message) const {
+    constexpr std::string_view marker = "$ambiguous::", unknown = "unknown ";
+    auto text = message;
+    auto file = size_t(loc.file);
+    if (auto at = text.find(marker); at != text.npos && file < ambiguous.size()) {
+        auto name = text.substr(at + marker.size());
+        name.erase(std::ranges::find_if(name, [](unsigned char ch) {
+                       return !std::isalnum(ch) && ch != '_' && ch != '.';
+                   }),
+                   name.end());
+        if (auto it = ambiguous[file].find(name); it != ambiguous[file].end())
+            text = "'" + name + "' is ambiguous: " + it->second +
+                   " declare it. Import one of them with 'as'";
+    } else if (text.starts_with(unknown) && text.ends_with("'")) {
+        auto name = text.substr(text.find('\'') + 1);
+        name = baseName(name.substr(0, name.size() - 1));
+        if (auto it = exporters.find(name); it != exporters.end() && !it->second.contains(loc.file))
+            text += ". It is declared in " + moduleLabel(moduleIds.at(*it->second.begin())) +
+                    ", import that module or qualify the name";
+    }
+    throw Diagnostic(p.files.at(loc.file), loc, displayName(text));
+}
+Compilation::ImportScope Compilation::importScope(size_t module, size_t index) const {
+    auto& m = modules[module];
+    auto& imported = m.imports[index];
+    auto& space = modules[imported.module].space;
+    if (!imported.alias.empty()) return {imported.alias, imported.reexport};
+    if (auto it = packageImports.find({int(module), index}); it != packageImports.end())
+        return {it->second.alias, imported.reexport || (space.empty() && it->second.alias ==
+                                                                             it->second.declaredName)};
+    return {space, imported.reexport || space.empty() || space == m.space};
+}
 void Compilation::resolveModules() {
     std::vector<Symbols> symbols(modules.size());
     for (size_t i = 0; i < modules.size(); ++i) {
         auto& m = modules[i];
-        std::string pkgPrefix;
-        if (i < moduleOwners.size() && !moduleOwners[i].empty())
-            pkgPrefix = "$filepkg" + std::to_string(i) + "::";
-        auto ns = pkgPrefix + prefix(m.space);
+        const auto id = moduleIds[i] + "::";
+        const bool project = moduleOwners[i].empty();
+        // The entry file and the namespaces of the SDK keep their source names.
+        const bool plain = project && (!i || (sdkOwned[i] && !m.space.empty()));
+        auto ns = (plain ? "" : id) + prefix(m.space);
         auto bind = [&](Token& token, Access access, bool entry = false, bool external = false,
                         const std::string& component = "") {
             auto original = token.text;
-            auto resolved = access == Access::Private
-                                ? "$file" + std::to_string(i) + "::" + original
-                                : ns + original;
+            auto resolved = (access == Access::Private ? id : ns) + original;
             if (!component.empty())
                 resolved = std::string(plugin::prefix) + component + "." + original;
             else if (external)
@@ -214,10 +280,19 @@ void Compilation::resolveModules() {
                 resolved = "main";
             if (!symbols[i].local.emplace(original, resolved).second)
                 fail(token.loc, "duplicate global '" + original + "'");
-            if (access == Access::Public) symbols[i].exported.emplace(original, resolved);
+            if (access == Access::Public && (!i || original != "main")) {
+                symbols[i].exported.emplace(original, resolved);
+                exporters[original].insert(int(i));
+            }
             token.text = resolved;
         };
+        // An imported name must not replace a built-in one without a qualifier.
+        auto check = [&](const Token& token, Access access) {
+            if (i && project && m.space.empty() && access != Access::Private && reserved(token.text))
+                fail(token.loc, "duplicate global '" + token.text + "'");
+        };
         for (auto& macro : m.macros) {
+            check(macro.name, macro.access);
             bind(macro.name, macro.access);
             auto& name = macro.name.text;
             if (!macros.emplace(name, &macro).second || name == "main" || name == "Coroutine" ||
@@ -225,71 +300,77 @@ void Compilation::resolveModules() {
                 std::ranges::find(builtins(), name, &Builtin::name) != builtins().end())
                 fail(macro.name.loc, "duplicate or reserved macro '" + name + "'");
         }
-        for (auto& k : m.constants)
+        for (auto& k : m.constants) {
+            check(k.name, k.access);
             bind(k.name, k.access);
-        for (auto& obj : m.objects)
+        }
+        for (auto& obj : m.objects) {
+            if (obj.generics.empty()) check(obj.name, obj.access);
             bind(obj.name, obj.access);
-        for (auto& fn : m.functions)
+            if (obj.access == Access::Public)
+                for (auto& variant : obj.variants)
+                    exporters[variant.name.text].insert(int(i));
+        }
+        for (auto& fn : m.functions) {
+            if (fn.generics.empty()) check(fn.name, fn.access);
             bind(fn.name, fn.access, i == 0 && fn.name.text == "main", fn.external, fn.plugin);
+        }
     }
+    for (bool grown = true; grown;) {
+        grown = false;
+        for (size_t i = 0; i < modules.size(); ++i)
+            for (auto& imported : modules[i].imports)
+                if (imported.reexport)
+                    for (auto& [name, resolved] : Names(symbols[imported.module].exported))
+                        grown |= symbols[i].exported.emplace(name, resolved).second;
+    }
+    for (size_t i = 0; i < modules.size(); ++i)
+        for (auto& imported : modules[i].imports) {
+            if (!imported.reexport) continue;
+            for (auto& [name, resolved] : symbols[imported.module].exported) {
+                auto own = symbols[i].local.find(name);
+                if (own != symbols[i].local.end() && own->second != resolved)
+                    fail(imported.path.loc, "public import of '" + name +
+                                                "' conflicts with a declaration in this module");
+                if (symbols[i].exported.at(name) != resolved)
+                    fail(imported.path.loc, "public imports export different declarations of '" +
+                                                name + "'");
+            }
+        }
+    visible.resize(modules.size());
+    ambiguous.resize(modules.size());
     for (size_t i = 0; i < modules.size(); ++i) {
         auto& m = modules[i];
-        auto& names = symbols[i].local;
-        std::map<std::string, int> aliases;
+        auto names = symbols[i].local;
+        std::map<std::string, int> aliases, origin;
         for (size_t j = 0; j < m.imports.size(); ++j) {
             auto& imported = m.imports[j];
             int id = imported.module;
-            auto pkgIt = packageImports.find({int(i), j});
-            bool isPkg = pkgIt != packageImports.end();
-            std::string qualifier;
-            bool bindUnqualified = false;
-            if (!imported.alias.empty()) {
-                qualifier = imported.alias;
-                if (!aliases.emplace(qualifier, id).second)
-                    fail(imported.path.loc, "duplicate import alias '" + qualifier + "'");
-            } else if (isPkg) {
-                qualifier = pkgIt->second.alias;
-                if (!aliases.emplace(qualifier, id).second)
-                    fail(imported.path.loc, "duplicate import alias '" + qualifier + "'");
-                if (modules[id].space.empty() && pkgIt->second.alias == pkgIt->second.declaredName)
-                    bindUnqualified = true;
-            } else {
-                qualifier = modules[id].space;
-                if (qualifier.empty()) {
-                    bindUnqualified = true;
-                } else if (m.space == qualifier) {
-                    bindUnqualified = true;
+            auto [qualifier, unqualified] = importScope(i, j);
+            if ((!imported.alias.empty() || packageImports.contains({int(i), j})) &&
+                !aliases.emplace(qualifier, id).second)
+                fail(imported.path.loc, "duplicate import alias '" + qualifier + "'");
+            auto add = [&](const std::string& name, const std::string& resolved) {
+                auto [it, inserted] = names.emplace(name, resolved);
+                if (inserted) {
+                    origin.emplace(name, id);
+                    return;
                 }
-            }
-            if (!qualifier.empty()) {
-                for (auto& [name, resolved] : symbols[id].exported) {
-                    auto visible = qualifier + "." + name;
-                    auto [it, inserted] = names.emplace(visible, resolved);
-                    if (!inserted && it->second != resolved)
-                        fail(imported.path.loc, "ambiguous import '" + visible + "'");
-                }
-            }
-            if (bindUnqualified) {
-                for (auto& [name, resolved] : symbols[id].exported) {
-                    auto [it, inserted] = names.emplace(name, resolved);
-                    if (!inserted && it->second != resolved && !symbols[i].exported.contains(name)) {
-                        // Local declarations in `symbols[i]` take precedence or conflict at link;
-                        // if two unqualified imports export distinct globals with the same name, report ambiguity.
-                        bool localDecl = false;
-                        for (auto& fn : m.functions)
-                            if (fn.name.text == it->second) localDecl = true;
-                        for (auto& obj : m.objects)
-                            if (obj.name.text == it->second) localDecl = true;
-                        for (auto& k : m.constants)
-                            if (k.name.text == it->second) localDecl = true;
-                        for (auto& mac : m.macros)
-                            if (mac.name.text == it->second) localDecl = true;
-                        if (!localDecl)
-                            fail(imported.path.loc, "ambiguous import '" + name + "'");
-                    }
-                }
+                // A declaration of this module hides an imported one.
+                auto prior = origin.find(name);
+                if (it->second == resolved || prior == origin.end()) return;
+                auto& both = ambiguous[i][name];
+                if (both.empty()) both = moduleLabel(moduleIds[prior->second]);
+                both += " and " + moduleLabel(moduleIds[id]);
+                it->second = "$ambiguous::" + name;
+            };
+            for (auto& [name, resolved] : symbols[id].exported) {
+                if (!qualifier.empty()) add(qualifier + "." + name, resolved);
+                if (unqualified) add(name, resolved);
             }
         }
+        for (auto& [name, resolved] : names)
+            if (name.find('.') == name.npos) visible[i].insert(resolved);
         Resolver{names}.module(m);
     }
 }

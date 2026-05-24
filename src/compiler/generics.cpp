@@ -54,21 +54,26 @@ void unify(Compilation& c, Loc loc, std::map<std::string, std::string>& bindings
             unify(c, loc, bindings, formal[j], given[j]);
 }
 } // namespace
-std::string displayType(const std::string& type) {
-    if (arrayType(type)) return "[" + displayType(element(type)) + "]";
+std::string displayType(const std::string& type, bool origin) {
+    if (arrayType(type)) return "[" + displayType(element(type), origin) + "]";
     auto name = baseName(type);
     auto args = typeArguments(type);
-    if (name.starts_with("$file")) name.erase(0, name.find("::") + 2);
+    std::string source;
+    if (name.starts_with("$file")) {
+        if (origin) source = " (" + moduleLabel(name) + ")";
+        name.erase(0, name.find("::") + 2);
+    }
     for (size_t i = 0; (i = name.find("::", i)) != name.npos; ++i)
         name.replace(i, 2, ".");
-    if (args.empty()) return name;
+    if (args.empty()) return name + source;
     bool callback = name == "$Fn", group = name == "$Tuple";
     std::string result = callback ? "fn(" : group ? "(" : name + "<";
     for (size_t j = callback ? 1 : 0; j < args.size(); ++j) {
         if (j != (callback ? 1u : 0u)) result += ", ";
-        result += displayType(args[j]);
+        result += displayType(args[j], origin);
     }
-    return result + (callback ? ") -> " + displayType(args.front()) : group ? ")" : ">");
+    return result +
+           (callback ? ") -> " + displayType(args.front(), origin) : group ? ")" : ">" + source);
 }
 bool Compilation::generic(const std::string& name) const {
     return genericFns.contains(name) || genericTypes.contains(name);

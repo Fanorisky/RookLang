@@ -86,6 +86,10 @@ void Compilation::evaluateConstants() {
     Compilation stage;
     stage.p.files = p.files;
     stage.macros = macros;
+    stage.moduleIds = moduleIds;
+    stage.visible = visible;
+    stage.ambiguous = ambiguous;
+    stage.exporters = exporters;
     auto& code = stage.modules.emplace_back();
     for (auto& m : modules) {
         for (auto& decl : m.constants) {
@@ -159,8 +163,13 @@ void Compilation::evaluateConstants() {
     try {
         vm.run();
     } catch (const std::exception& err) {
-        auto& stack = vm.context().stack;
-        fail(stack.empty() ? Loc{} : stack.back().loc,
+        auto& context = vm.context();
+        Loc at;
+        if (const int depth = context.depth()) {
+            const auto& site = context.site(depth - 1);
+            at = {site.file, site.line, site.column};
+        }
+        fail(at,
              "compile-time evaluation failed: " + std::string(err.what()));
     }
 }

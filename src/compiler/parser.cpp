@@ -664,6 +664,8 @@ class Parser {
             end();
         }
         while (cur().kind != Kind::End) {
+            bool reexport = cur().text == "public" && ts[at + 1].text == "import";
+            if (reexport) ++at;
             if (eat("import")) {
                 Token t = id();
                 while (eat("."))
@@ -671,7 +673,7 @@ class Parser {
                 std::string alias;
                 if (eat("as")) alias = id().text;
                 end();
-                m.imports.push_back({t, alias});
+                m.imports.push_back({t, alias, -1, reexport});
                 continue;
             }
             if (eat("test")) {

@@ -181,6 +181,7 @@ fn main() {
     for i in 0..500 {
         assert(greet("Rook") == "hi Rook", "bad binding")
     }
+    collect()
 }
 )");
     reject([&] { VM(p).run(); }, "unbound native function: greet");
@@ -789,6 +790,69 @@ fn main() -> Int {
         check(status == "9", "watch missed the last edit: " + status);
     }
 }
+// Hosts may pass library folders as plain roots, and packages without a graph.
+void hostRoots() {
+    TempDir tmp;
+    writeText(tmp.dir / "lib/core.rook",
+              "namespace core\nenum Option<T> { Some(value: T), None }\n");
+    writeText(tmp.dir / "lib/tools.rook", "class Tool { var n: Int }\n");
+    writeText(tmp.dir / "dep/entry.rook", "class Tool { var n: Int }\nfn dep() -> Tool { return Tool(2) }\n");
+    writeText(tmp.dir / "app/main.rook", R"(import core
+import tools
+import dep as d
+fn half(n: Int) -> core.Option<Int> {
+    if n % 2 != 0 { return None }
+    return Some(n / 2)
+}
+fn quarter(n: Int) -> core.Option<Int> { return half(half(n)?) }
+fn main() -> Int { return (quarter(12) ?? 0) * 10 + Tool(1).n + d.dep().n }
+)");
+    CompileOptions opts;
+    opts.roots = {tmp.dir / "lib"};
+    opts.packages = {{"dep", tmp.dir / "dep/entry.rook"}};
+    auto program = compile(tmp.dir / "app/main.rook", opts);
+    check(VM(program).run() == 33, "host roots");
+    auto has = [&](const std::string& name) { return program.classId(name) >= 0; };
+    check(has("core::Option<Int>") && has("$file:sdk$tools::Tool") && has("$file:pdep$entry::Tool"),
+          "host module identities");
+}
+// Two modules declare the same names. A reload must keep each one's identity.
+void watchModules() {
+    const std::string kept = "[rook] keeping current code: ";
+    const std::string reloaded = "[rook] reloaded at frame boundary\n";
+    WatchRun w;
+    auto part = [](const std::string& field, int n) {
+        return "class Item { var " + field + ": Int }\nprivate fn base() -> Int { return " + std::to_string(n) +
+               " }\nfn make() -> Item { return Item(1) }\n"
+               "fn read(i: Item) -> Int { return i." + field + " * base() }\n";
+    };
+    auto program = [](const std::string& body) {
+        return "import facade\nimport b as b\nfn main() -> Int {\n    window(32, 32, \"watch\", 1)\n"
+               "    let one = make()\n    let two = b.make()\n    while running() { present() }\n"
+               "    return total(one, two)\n}\nfn total(one: Item, two: b.Item) -> Int { return " +
+               body + " }\n";
+    };
+    w.edit("a.rook", part("n", 1));
+    w.edit("b.rook", part("n", 10));
+    w.edit("facade.rook", "public import a\n");
+    w.edit("main.rook", program("read(one) + b.read(two)"));
+    std::string log;
+    auto status = w.run(
+        {
+            [&] { w.edit("a.rook", part("n", 2)); },
+            [&] { w.edit("b.rook", part("n", 30)); },
+            [&] { w.edit("b.rook", part("m", 40)); },
+            [&] { w.edit("b.rook", part("n", 30) + "fn extra() {}\n"); },
+            [&] { w.edit("b.rook", part("n", 30)); },
+            [&] { w.edit("main.rook", program("read(one) + b.read(two) + 100")); },
+        },
+        log);
+    check(log == "|" + reloaded + "|" + reloaded + "|" + kept +
+                     "class Item changed layout, restart required\n|" + kept +
+                     "function extra was added, restart required\n|" + reloaded + "|" + reloaded,
+          "unexpected module reload log:\n" + log);
+    check(status == "132", "reload mixed up two modules: " + status);
+}
 } // namespace
 int main() {
     try {
@@ -802,6 +866,8 @@ int main() {
         reload();
         reloadIdentity();
         watchFiles();
+        watchModules();
+        hostRoots();
         scopedPackages();
         std::cout << "Core tests passed\n";
         return 0;

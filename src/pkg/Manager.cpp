@@ -286,6 +286,7 @@ void ResolvedGraph::populateCompileOptions(rook::CompileOptions& opts,
         ctx.entry = node.entry;
         ctx.declaredName = node.manifest.name;
         ctx.imports = node.imports;
+        ctx.identity = node.isLocal ? "local:" + node.manifest.name : id;
         opts.packageGraph.emplace(id, std::move(ctx));
     }
 
@@ -1620,6 +1621,7 @@ void PackageManager::verifyPackage(const fs::path& packageRoot, std::ostream& ou
     selfCtx.entry = canonicalEntry;
     selfCtx.declaredName = manifest.name;
     selfCtx.imports = graph.rootImports;
+    selfCtx.identity = "self:" + manifest.name;
     compileOpts.packageGraph[selfId] = std::move(selfCtx);
     for (const auto& [component, _] : manifest.native)
         compileOpts.nativeOwners->at(component) = selfId;

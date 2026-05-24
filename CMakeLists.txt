@@ -34,8 +34,7 @@ add_library(rook_compiler STATIC src/compiler/lexer.cpp src/compiler/parser.cpp
     src/compiler/captures.cpp src/compiler/constants.cpp src/compiler/coroutines.cpp src/compiler/fields.cpp src/compiler/infer.cpp
     src/compiler/identity.cpp src/compiler/json.cpp src/compiler/format.cpp src/compiler/document.cpp
     src/compiler/lower.cpp
-    src/compiler/emit_c.cpp src/compiler/native.cpp src/compiler/native_analysis.cpp
-    src/compiler/native_arrays.cpp src/compiler/native_ranges.cpp src/links.cpp)
+    src/compiler/emit_c.cpp src/links.cpp)
 add_library(Rook::rook_compiler ALIAS rook_compiler)
 target_include_directories(rook_compiler PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
