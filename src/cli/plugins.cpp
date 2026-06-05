@@ -83,10 +83,6 @@ void write(const fs::path& path, const std::string& data) {
     std::ofstream file(path);
     if (!(file << data).flush()) throw std::runtime_error("cannot write " + path.string());
 }
-std::string compiler(const char* env, const char* fallback) {
-    auto* value = std::getenv(env);
-    return value && *value ? value : fallback;
-}
 std::string compilerIdentity(const std::string& name) {
     auto path = fs::path(name);
     if (!path.has_parent_path()) {

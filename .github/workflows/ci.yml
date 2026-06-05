@@ -70,7 +70,17 @@ jobs:
         with:
           msystem: MINGW64
           update: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-python git openssl
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-python git openssl zip
       - name: Compile and test on Windows with MinGW-w64
         shell: msys2 {0}
         run: bash .github/windows.sh
+      - name: Use the archive without MinGW
+        shell: powershell
+        run: |
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          Expand-Archive (Get-Item dist\rook-*-windows-x86_64.zip) "$env:RUNNER_TEMP\a folder"
+          $rook = (Get-Item "$env:RUNNER_TEMP\a folder\*\bin\rook.exe").FullName
+          Set-Location $env:RUNNER_TEMP
+          & $rook new hello; if ($LASTEXITCODE) { exit 1 }
+          & $rook test hello; if ($LASTEXITCODE) { exit 1 }
+          if ((& $rook run hello) -ne 'Hello, Rook!') { exit 1 }
