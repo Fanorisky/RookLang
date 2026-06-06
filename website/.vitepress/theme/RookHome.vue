@@ -6,7 +6,7 @@ import RookShell from './RookShell.vue'
 import RookRunner from './RookRunner.vue'
 import { examples, ledger, sample } from './samples.mjs'
 import { data as registry } from './packages.data.mjs'
-import { release } from './release.mjs'
+import { install, release } from './release.mjs'
 
 const live = examples.slice(0, 3)
 const packages = ['sqlite', 'mathx', 'scoreboard'].map((name) => registry.find((item) => item.name === name)).filter(Boolean)
@@ -211,17 +211,17 @@ const commands = [
       <div class="wrap split">
         <div>
           <h2>Start your first project</h2>
-          <p>Rook runs on Linux, Windows and macOS. There is a ready-made SDK for Linux x86_64, and the other systems build from source.</p>
+          <p>Install Rook with one command on Linux and Windows. On macOS, build it from source.</p>
           <div class="actions">
             <a class="btn" :href="withBase('/download.html')">Get Rook</a>
             <a class="btn btn-quiet" :href="withBase('/documentation/language.html')">Read the language guide</a>
           </div>
         </div>
-        <RookShell title="Terminal" text="rook new hello
+        <RookShell title="Terminal" :text="`${install.linux}
+rook new hello
 rook run hello
 rook test hello
-rook build hello --native
-hello/out/hello" />
+rook build hello --native`" />
       </div>
     </section>
   </main>

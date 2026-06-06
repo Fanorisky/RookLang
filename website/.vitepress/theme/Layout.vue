@@ -57,7 +57,7 @@ const manuals = [
   { text: 'Application libraries', href: '/documentation/application.html' },
   { text: 'Projects and tools', href: '/documentation/toolchain.html' },
   { text: 'Native plugins', href: '/documentation/plugins.html' },
-  { text: 'Linux SDK', href: '/documentation/sdk.html' },
+  { text: 'SDK contents', href: '/documentation/sdk.html' },
   { text: 'Embedding', href: '/documentation/embedding.html' }
 ]
 

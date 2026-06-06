@@ -15,7 +15,7 @@ const groups = [
   { title: 'Build projects', pages: [
     ['/documentation/toolchain.html', 'Projects and tools', 'Packages, tests, debugging, native builds and editors'],
     ['/targets.html', 'Targets', 'Where Rook programs run and how each target was tested'],
-    ['/documentation/sdk.html', 'Linux SDK', 'What the SDK archive contains']
+    ['/documentation/sdk.html', 'SDK contents', 'What the SDK archive contains']
   ] },
   { title: 'Work with C and C++', pages: [
     ['/documentation/plugins.html', 'Native plugins', 'Typed Rook bindings for native code'],
