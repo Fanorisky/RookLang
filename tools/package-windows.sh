@@ -14,7 +14,7 @@ cmake --install "$build" --prefix "$prefix" --strip
 git archive HEAD examples docs CHANGELOG.md LICENSE SECURITY.md | tar -xf - -C "$prefix"
 cp SDK.md "$prefix/README.md"
 cp deps/CastleVM/LICENSE "$prefix/share/licenses/CastleVM/LICENSE"
-for library in gcc-libs winpthreads; do
+for library in libgcc libstdc++ libwinpthread; do
     cp -R "/mingw64/share/licenses/$library" "$prefix/share/licenses/"
 done
 while read -r library; do
