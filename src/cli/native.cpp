@@ -319,7 +319,7 @@ void buildNative(const Program& p, const fs::path& output, const NativeOptions& 
         link.push_back(flag);
     link.insert(link.end(), {"-pthread", "-o", exe.string()});
 #if defined(_WIN32)
-    link.insert(link.end(), {"-lws2_32", "-lbcrypt"});
+    link.insert(link.end(), {"-lws2_32", "-lbcrypt", "-lcrypt32"});
 #endif
 #if ROOK_SANITIZE
     cc.push_back("-fsanitize=address,undefined");
