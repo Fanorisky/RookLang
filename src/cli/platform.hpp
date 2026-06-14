@@ -1,5 +1,7 @@
 #pragma once
 #include "project.hpp"
+#include <functional>
+#include <optional>
 
 namespace rook::cli {
 // A platform target such as "android" is built by a tool from the SDK. Host tuples have dashes.
@@ -9,6 +11,8 @@ struct PlatformOptions {
     fs::path output;
     std::vector<std::string> args{};
     bool offline = false;
+    // Returns a new version after the sources change. The tool gets it as update.rbc.
+    std::function<std::optional<Program>()> update{};
 };
 int runPlatform(const std::string& command, const std::string& platform, const Project&,
                 const Program&, const PlatformOptions&);

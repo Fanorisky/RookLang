@@ -7,6 +7,7 @@
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <set>
+#include <thread>
 
 namespace rook::cli {
 namespace {
@@ -92,6 +93,7 @@ int runPlatform(const std::string& command, const std::string& platform, const P
         {"output", options.output.empty() ? "" : utf8(fs::absolute(options.output))},
         {"release", options.release},
         {"offline", options.offline},
+        {"watch", bool(options.update)},
         {"plugins", plugins},
         {"config", config == proj.platforms.end() ? nlohmann::ordered_json::object()
                                                   : nlohmann::ordered_json::parse(config->second)}};
@@ -101,6 +103,24 @@ int runPlatform(const std::string& command, const std::string& platform, const P
 
     std::vector<std::string> args{executable, command, stage.dir.string()};
     args.insert(args.end(), options.args.begin(), options.args.end());
+    if (!options.update) return runForeground(args);
+
+    std::jthread watcher([&](std::stop_token stop) {
+        while (!stop.stop_requested()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            try {
+                auto update = options.update();
+                if (!update) continue;
+                const auto partial = stage.dir / "update.partial";
+                std::ofstream file(partial, std::ios::binary);
+                save(*update, file);
+                finish(file, partial);
+                fs::rename(partial, stage.dir / "update.rbc");
+            } catch (const std::exception& e) {
+                std::cerr << "[rook] keeping current code: " << e.what() << std::endl;
+            }
+        }
+    });
     return runForeground(args);
 }
 

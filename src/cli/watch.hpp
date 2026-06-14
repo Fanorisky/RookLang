@@ -22,6 +22,8 @@ class Watcher {
     std::map<fs::path, Stamp> stamps;
     std::set<fs::path> reached;
     Version running, candidate;
+    std::vector<SourceIdentity> sent;
+    bool changed();
     std::pair<Version, Program> build();
 
   public:
@@ -31,5 +33,7 @@ class Watcher {
     Watcher& operator=(const Watcher&) = delete;
     Program start();
     std::optional<Program> poll(const VM& vm);
+    // The same for a program on another device, which does not report what it adopts.
+    std::optional<Program> pollRemote();
 };
 } // namespace rook::cli

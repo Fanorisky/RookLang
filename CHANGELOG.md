@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `rook run --target PLATFORM --watch` compiles changed sources and hands them to the platform, which can update a running game on a device.
 - HTTPS and `wss` clients trust the certificates of Windows and Android without further settings.
 - `http.get` and `http.send` work in web builds, where the browser sends the request.
 

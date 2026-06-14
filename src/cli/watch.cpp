@@ -36,6 +36,31 @@ Program Watcher::start() {
     next = std::chrono::steady_clock::now();
     return std::move(program);
 }
+bool Watcher::changed() {
+    auto now = std::chrono::steady_clock::now();
+    if (now < next) return false;
+    next = now + interval;
+    bool result = false;
+    for (auto& [file, old] : stamps) {
+        auto current = stamp(file);
+        if (old == current) continue;
+        old = current;
+        // An editor may replace a file in two steps. Wait until it is back.
+        if (current) result = true;
+    }
+    return result;
+}
+std::optional<Program> Watcher::pollRemote() {
+    if (!changed()) return std::nullopt;
+    auto [version, program] = build();
+    if (sent.empty()) sent.push_back(running.identity);
+    // Any version sent so far may be the one that runs.
+    for (auto& identity : sent)
+        if (auto conflict = reloadConflict(identity, version.identity); !conflict.empty())
+            throw std::runtime_error(conflict);
+    sent.push_back(std::move(version.identity));
+    return std::move(program);
+}
 std::optional<Program> Watcher::poll(const VM& vm) {
     // The VM does not report its decision. It owns the candidate only if its
     // metadata now points into the candidate's file table.
@@ -44,18 +69,7 @@ std::optional<Program> Watcher::poll(const VM& vm) {
         running = std::move(candidate);
         candidate.mark = nullptr;
     }
-    auto now = std::chrono::steady_clock::now();
-    if (now < next) return std::nullopt;
-    next = now + interval;
-    bool changed = false;
-    for (auto& [file, old] : stamps) {
-        auto current = stamp(file);
-        if (old == current) continue;
-        old = current;
-        // An editor may replace a file in two steps. Wait until it is back.
-        if (current) changed = true;
-    }
-    if (!changed) return std::nullopt;
+    if (!changed()) return std::nullopt;
     // The VM drops a blocked candidate once the sources change, even if they do not compile.
     candidate.mark = nullptr;
     auto built = build();
