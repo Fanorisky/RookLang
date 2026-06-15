@@ -40,6 +40,7 @@ void usage() {
   rook build [FILE | DIR] [-o FILE] [--native] [--frozen] [--offline]
   rook build [DIR] --target PLATFORM [--release] [-o FILE] [-- ARG...]
   rook run [DIR] --target PLATFORM [--release] [-- ARG...]   Run on a device or in a browser
+  rook test [DIR] --target PLATFORM [--filter TEXT] [-- ARG...]
   rook doctor [PLATFORM]               Check the tools a platform needs
   rook bundle [FILE | DIR] -o DIR [--frozen] [--offline]
   rook emit-c [FILE | DIR] [-o FILE] [--frozen] [--offline]
@@ -68,13 +69,14 @@ void api() {
     }
 }
 int runTests(Project proj, const std::string& filter, const std::vector<std::string>& flags,
-             const PluginOptions& plugins) {
+             const PluginOptions& plugins, bool offline) {
     if (proj.entry.extension() == ".rbc") throw std::runtime_error("test requires Rook source");
+    const bool platform = isPlatform(plugins.target);
     Options options;
     options.assets = proj.assets();
     options.headless = true;
     options.limit = 10000000;
-    parseOptions(options, flags);
+    if (!platform) parseOptions(options, flags);
 
     std::vector<TestCase> tests;
     proj.opts.requireMain = false;
@@ -82,14 +84,28 @@ int runTests(Project proj, const std::string& filter, const std::vector<std::str
         if (t.name.find(filter) != std::string::npos) tests.push_back(t);
     };
     auto program = compile(proj.entry, proj.opts);
-    preparePlugins(proj, program, plugins, &options, nullptr);
     auto root = fs::weakly_canonical(proj.root);
-    int passed = 0, failed = 0;
+    std::vector<std::pair<std::string, int>> cases;
     for (auto& test : tests) {
         auto path = fs::path(program.files.at(test.loc.file)).lexically_relative(root);
         if (test.loc.file != 0 && (path.empty() || *path.begin() == "..")) continue;
-        auto label = path.generic_string() + ":" + std::to_string(test.loc.line) + " " + test.name;
-        program.entry = test.function;
+        cases.emplace_back(path.generic_string() + ":" + std::to_string(test.loc.line) + " " + test.name,
+                           test.function);
+    }
+    if (cases.empty()) throw std::runtime_error("no matching tests in " + proj.entry.string());
+    if (platform) {
+        PlatformOptions target;
+        target.offline = offline;
+        target.trusted = plugins.trusted;
+        if (!flags.empty()) target.args.assign(flags.begin() + 1, flags.end());
+        program.entry = cases[0].second;
+        target.tests = std::move(cases);
+        return runPlatform("run", plugins.target, proj, program, target);
+    }
+    preparePlugins(proj, program, plugins, &options, nullptr);
+    int passed = 0, failed = 0;
+    for (auto& [label, function] : cases) {
+        program.entry = function;
         try {
             VM vm(program, options);
             vm.run();
@@ -100,7 +116,6 @@ int runTests(Project proj, const std::string& filter, const std::vector<std::str
             std::cerr << "FAIL " << label << "\n" << e.what() << "\n";
         }
     }
-    if (!passed && !failed) throw std::runtime_error("no matching tests in " + proj.entry.string());
     std::cout << passed << " passed, " << failed << " failed\n";
     return failed ? 1 : 0;
 }
@@ -321,8 +336,8 @@ int execute(int argc, char** argv) {
     }
     const bool platform = isPlatform(plugins.target);
     if (platform) {
-        if (cmd != "build" && cmd != "run")
-            throw std::runtime_error("--target " + plugins.target + " requires build or run");
+        if (cmd != "build" && cmd != "run" && !testing)
+            throw std::runtime_error("--target " + plugins.target + " requires build, run or test");
         const auto own = std::ranges::find(runtime, "--");
         runtime.erase(std::remove(runtime.begin(), own, "--trust-plugins"), own);
         if (plugins.prebuilt || !nativeOptions.objects.empty() || nativeOptions.lto ||
@@ -340,7 +355,7 @@ int execute(int argc, char** argv) {
         throw std::runtime_error("unsupported cross target for this command, use stage-plugins with Castrel");
     if (input.empty()) input = ".";
     Project proj = project(input, projOpts);
-    if (testing) return runTests(std::move(proj), filter, runtime, plugins);
+    if (testing) return runTests(std::move(proj), filter, runtime, plugins, projOpts.offline);
     if (cmd == "doc") return writeDocs(proj, output);
     proj.opts.requireMain = cmd != "check";
     Program p;
@@ -403,6 +418,7 @@ int execute(int argc, char** argv) {
             if (rel.empty() || *rel.begin() != "..")
                 throw std::runtime_error("bundle must be outside assets");
         }
+        if (proj.name == "lib") throw std::runtime_error("executable name conflicts with bundle library directory");
         fs::create_directories(output);
         output /= proj.name;
     }
@@ -417,7 +433,9 @@ int execute(int argc, char** argv) {
     }
     fs::create_directories(fs::absolute(output).parent_path());
     if (native) {
+        nativeOptions.portable = bundle;
         buildNative(p, output, nativeOptions);
+        if (bundle) copyLibraries(output);
         if (bundle && fs::is_directory(assets))
             fs::copy(assets, output.parent_path() / "assets",
                      fs::copy_options::recursive | fs::copy_options::skip_symlinks);

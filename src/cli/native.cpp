@@ -327,6 +327,9 @@ void buildNative(const Program& p, const fs::path& output, const NativeOptions& 
 #endif
 #ifdef __linux__
     link.push_back("-ldl");
+    // The older tag also applies to the libraries of the libraries.
+    if (native.portable)
+        link.insert(link.end(), {"-Wl,-rpath,$ORIGIN/lib", "-Wl,--disable-new-dtags"});
 #endif
     runTool(cc);
     runTool(link);

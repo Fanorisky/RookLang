@@ -97,7 +97,7 @@ int runPlatform(const std::string& command, const std::string& platform, const P
                                 {"defines", c.defines},
                                 {"targets", c.targets}};
     const auto config = proj.platforms.find(platform);
-    const nlohmann::ordered_json json = {
+    nlohmann::ordered_json json = {
         {"format", 1},
         {"rook", ROOK_VERSION},
         {"name", proj.name},
@@ -114,6 +114,11 @@ int runPlatform(const std::string& command, const std::string& platform, const P
         {"optimize", options.optimizeMore ? "-O3" : "-O2"},
         {"config", config == proj.platforms.end() ? nlohmann::ordered_json::object()
                                                   : nlohmann::ordered_json::parse(config->second)}};
+    if (!options.tests.empty()) {
+        json["tests"] = nlohmann::ordered_json::array();
+        for (auto& [name, function] : options.tests)
+            json["tests"].push_back({{"name", name}, {"function", function}});
+    }
     std::ofstream out(description, std::ios::binary);
     out << json.dump(2) << "\n";
     finish(out, description);
