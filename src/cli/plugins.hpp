@@ -11,6 +11,8 @@ struct PluginOptions {
 std::string hostTarget();
 pkg::NativeComponents selectedPlugins(const Project&, const Program&, const PluginOptions&,
                                       bool linked);
+// Copies the sources for a platform tool, which compiles them for its devices.
+pkg::NativeComponents stageSources(const Project&, const Program&, const fs::path& output);
 void stagePlugins(const pkg::NativeComponents&, const fs::path& output, const PluginOptions&,
                   bool linked);
 void preparePlugins(const Project&, const Program&, const PluginOptions&, Options*, NativeOptions*);

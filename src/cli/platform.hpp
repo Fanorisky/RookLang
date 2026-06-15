@@ -11,6 +11,8 @@ struct PlatformOptions {
     fs::path output;
     std::vector<std::string> args{};
     bool offline = false;
+    // Compile the program to machine code, and allow the code of its plugins.
+    bool native = false, optimizeMore = false, trusted = false;
     // Returns a new version after the sources change. The tool gets it as update.rbc.
     std::function<std::optional<Program>()> update{};
 };

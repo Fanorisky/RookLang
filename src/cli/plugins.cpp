@@ -108,17 +108,77 @@ std::string artifact(const std::string& name, const std::string& t, bool linked)
 }
 } // namespace
 
-pkg::NativeComponents selectedPlugins(const Project& proj, const Program& program,
-                                      const PluginOptions& options, bool linked) {
+namespace {
+using Check = std::function<void(const std::string&, const pkg::NativeComponent&)>;
+// The components a program calls, with everything they need themselves.
+pkg::NativeComponents usedPlugins(const Project& proj, const Program& program, bool all,
+                                  const Check& check) {
     pkg::NativeComponents selected;
-    const auto t = target(options);
-    if (!options.target.empty() && !supported.contains(t))
-        throw std::runtime_error("unsupported target tuple: " + t);
     std::function<void(const std::string&)> require = [&](const std::string& name) {
         if (selected.contains(name)) return;
         auto it = proj.plugins.find(name);
         if (it == proj.plugins.end()) throw std::runtime_error("missing plugin component " + name);
-        const auto& c = it->second;
+        check(name, it->second);
+        selected.emplace(name, it->second);
+        for (auto& [dep, _] : it->second.requiresPlugins)
+            require(dep);
+    };
+    for (auto& fn : program.externals) {
+        if (!fn.name.starts_with(plugin::prefix)) continue;
+        std::string name(plugin::owner(fn.name));
+        // A standalone file may instead be linked or loaded by an embedding host.
+        if (proj.plugins.contains(name) || all) require(name);
+    }
+    return selected;
+}
+void copyComponent(const std::string& name, const pkg::NativeComponent& c, const fs::path& to) {
+    fs::create_directories(to.parent_path());
+    if (pkg::hashDirectoryTree(c.directory) != c.integrity)
+        throw std::runtime_error("native sources changed before staging: " + name);
+    fs::copy(c.directory, to, fs::copy_options::recursive | fs::copy_options::skip_symlinks);
+    if (pkg::hashDirectoryTree(to) != c.integrity)
+        throw std::runtime_error("native sources changed while staging: " + name);
+}
+std::string registrationHeader(const pkg::NativeComponents& plugins) {
+    std::ostringstream header, registrations, options;
+    header << "#pragma once\n#include <rook/castle.h>\n";
+    for (auto& [name, c] : plugins) {
+        auto symbol = "rook_plugin_" + name + "_v1";
+        header << "ROOK_PLUGIN_EXTERN const RookPluginDescriptorV1* ROOK_PLUGIN_CALL " << symbol
+               << "(void);\n";
+        registrations << "    cv_plugin_static(ctx, \"" << name << "\", \"" << c.version << "\", "
+                      << symbol << ");\n";
+        options << "    options.plugins.push_back({\"" << name << "\", \"" << c.version
+                << "\", {}, " << symbol << "});\n";
+    }
+    header << "static inline void rook_register_plugins(CvContext* ctx) {\n    (void)ctx;\n"
+           << registrations.str() << "}\n#ifdef __cplusplus\n#include <rook/runtime.hpp>\n"
+           << "static inline void rook_register_vm_plugins(rook::Options& options) {\n    "
+              "(void)options;\n"
+           << options.str() << "}\n#endif\n";
+    return header.str();
+}
+} // namespace
+
+pkg::NativeComponents stageSources(const Project& proj, const Program& program,
+                                   const fs::path& output) {
+    auto components = usedPlugins(proj, program, true, [](auto& name, auto& c) {
+        if (!c.linkage.contains("static"))
+            throw std::runtime_error("plugin " + name + " cannot be linked into an app");
+    });
+    for (auto& [name, c] : components)
+        copyComponent(name, c, output / "components" / name);
+    if (!components.empty())
+        write(output / "rook_static_plugins.h", registrationHeader(components));
+    return components;
+}
+
+pkg::NativeComponents selectedPlugins(const Project& proj, const Program& program,
+                                      const PluginOptions& options, bool linked) {
+    const auto t = target(options);
+    if (!options.target.empty() && !supported.contains(t))
+        throw std::runtime_error("unsupported target tuple: " + t);
+    return usedPlugins(proj, program, !options.target.empty(), [&](auto& name, auto& c) {
         if (!supported.contains(t) || !c.targets.contains(t) || !c.linkage.contains(mode(linked)) ||
             (!linked && (t.ends_with("bionic28") || t.ends_with("emscripten"))))
             throw std::runtime_error("unsupported target/linkage for plugin " + name + ": " + t +
@@ -126,17 +186,7 @@ pkg::NativeComponents selectedPlugins(const Project& proj, const Program& progra
         if (options.prebuilt && !c.prebuilt.contains(t + "/" + mode(linked)))
             throw std::runtime_error("missing pinned prebuilt for " + name + " on " + t + "/" +
                                      mode(linked));
-        selected.emplace(name, c);
-        for (auto& [dep, _] : c.requiresPlugins)
-            require(dep);
-    };
-    for (auto& fn : program.externals) {
-        if (!fn.name.starts_with(plugin::prefix)) continue;
-        std::string name(plugin::owner(fn.name));
-        // A standalone file may instead be linked or loaded by an embedding host.
-        if (proj.plugins.contains(name) || !options.target.empty()) require(name);
-    }
-    return selected;
+    });
 }
 
 void stagePlugins(const pkg::NativeComponents& plugins, const fs::path& output,
@@ -157,7 +207,7 @@ void stagePlugins(const pkg::NativeComponents& plugins, const fs::path& output,
     auto sdk = paths().include;
     fs::create_directories(output / "include/rook");
     fs::copy_file(sdk / "rook/plugin.h", output / "include/rook/plugin.h");
-    std::ostringstream cmake, header;
+    std::ostringstream cmake;
     cmake << "cmake_minimum_required(VERSION 3.20)\n"
              "project(RookComponents LANGUAGES C CXX)\n"
              "add_library(rook_components INTERFACE)\n"
@@ -166,18 +216,10 @@ void stagePlugins(const pkg::NativeComponents& plugins, const fs::path& output,
     if (!plugins.empty()) checkToolchain(cmake, t);
     if (linked)
         cmake << "target_compile_definitions(rook_components INTERFACE ROOK_STATIC_PLUGINS)\n";
-    header << "#pragma once\n#include <rook/castle.h>\n";
-    std::ostringstream registrations, options;
     for (auto& [name, c] : plugins) {
         const std::string tgt = "rook_component_" + name;
         auto source = output / "components" / name;
-        fs::create_directories(source.parent_path());
-        if (pkg::hashDirectoryTree(c.directory) != c.integrity)
-            throw std::runtime_error("native sources changed before staging: " + name);
-        fs::copy(c.directory, source,
-                 fs::copy_options::recursive | fs::copy_options::skip_symlinks);
-        if (pkg::hashDirectoryTree(source) != c.integrity)
-            throw std::runtime_error("native sources changed while staging: " + name);
+        copyComponent(name, c, source);
         if (opts.prebuilt) {
             auto& binary = c.prebuilt.at(t + "/" + mode(linked));
             if ("sha256:" + pkg::sha256FileHex(source / binary.path) != binary.integrity)
@@ -211,23 +253,9 @@ void stagePlugins(const pkg::NativeComponents& plugins, const fs::path& output,
             if (t.ends_with("linux-gnu"))
                 cmake << "target_link_libraries(" << tgt << " PRIVATE m ${CMAKE_DL_LIBS})\n";
         }
-        if (linked) {
-            cmake << "target_link_libraries(rook_components INTERFACE " << tgt << ")\n";
-            auto symbol = "rook_plugin_" + name + "_v1";
-            header << "ROOK_PLUGIN_EXTERN const RookPluginDescriptorV1* ROOK_PLUGIN_CALL " << symbol
-                   << "(void);\n";
-            registrations << "    cv_plugin_static(ctx, \"" << name << "\", \"" << c.version
-                          << "\", " << symbol << ");\n";
-            options << "    options.plugins.push_back({\"" << name << "\", \"" << c.version
-                    << "\", {}, " << symbol << "});\n";
-        }
+        if (linked) cmake << "target_link_libraries(rook_components INTERFACE " << tgt << ")\n";
     }
-    header << "static inline void rook_register_plugins(CvContext* ctx) {\n    (void)ctx;\n"
-           << registrations.str() << "}\n#ifdef __cplusplus\n#include <rook/runtime.hpp>\n"
-           << "static inline void rook_register_vm_plugins(rook::Options& options) {\n    "
-              "(void)options;\n"
-           << options.str() << "}\n#endif\n";
-    write(output / "rook_static_plugins.h", header.str());
+    write(output / "rook_static_plugins.h", registrationHeader(linked ? plugins : pkg::NativeComponents{}));
     write(output / "CMakeLists.txt", cmake.str());
 }
 
