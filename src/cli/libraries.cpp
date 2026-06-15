@@ -87,7 +87,8 @@ void copyLibraries(const fs::path& program) {
         "libdl", "libpthread", "librt", "libresolv", "libutil", "libstdc++", "libgcc_s", "libatomic",
         "libGL", "libEGL", "libGLX", "libGLdispatch", "libOpenGL", "libGLESv2", "libdrm", "libgbm",
         "libvulkan", "libasound", "libjack", "libudev", "libdbus-1", "libsystemd", "libz",
-        "libexpat", "libfontconfig", "libfreetype", "libharfbuzz", "libfribidi"};
+        "libexpat", "libfontconfig", "libfreetype", "libharfbuzz", "libfribidi", "libbrotlicommon",
+        "libbrotlidec", "libbz2", "libbsd", "libmd"};
     static const std::vector<std::string> families{"libX", "libxcb", "libxkbcommon", "libwayland",
                                                    "libpulse", "libpipewire", "libglib", "libgobject"};
     std::string command = "ldd '", output;
