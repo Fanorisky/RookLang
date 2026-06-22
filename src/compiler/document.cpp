@@ -69,6 +69,12 @@ class Collector {
             last = &p;
         }
         size_t first = begin;
+        if (first > 1 && ps[first - 1].text == ")" && until == Until::Body) {
+            size_t open = first - 1;
+            while (open && ps[open].text != "(")
+                --open;
+            if (open > 1 && ps[open - 2].text == "@") first = begin = open - 2;
+        }
         while (first && ps[first].breaks == 1 && ps[first - 1].text.starts_with("///") &&
                !ps[first - 1].text.starts_with("////"))
             --first;

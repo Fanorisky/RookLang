@@ -1,6 +1,7 @@
 #include "ast.hpp"
 #include "rook/plugin_contract.hpp"
 #include <algorithm>
+#include <cctype>
 #include <set>
 #include <string_view>
 
@@ -494,6 +495,29 @@ class Parser {
             } while (eat(",") && !is(")"));
         want(")");
     }
+    std::optional<std::vector<std::string>> annotation() {
+        if (!eat("@")) return std::nullopt;
+        if (cur().text != "asset" || cur().kind != Kind::Id) error("unknown annotation, expected @asset");
+        ++at;
+        std::vector<std::string> types;
+        want("(");
+        if (!is(")")) do {
+                auto& text = cur().text;
+                if (cur().kind != Kind::String || text.empty() ||
+                    !std::ranges::all_of(text, [](unsigned char c) {
+                        return std::islower(c) || std::isdigit(c);
+                    }))
+                    error("@asset expects file extensions such as \"png\"");
+                types.push_back(ts[at++].text);
+            } while (eat(","));
+        want(")");
+        return types;
+    }
+    void annotate(Fn& f, std::optional<std::vector<std::string>> asset) {
+        if (asset && std::ranges::find(f.params, "String", &Slot::type) == f.params.end())
+            throw Diagnostic(path, f.name.loc, "@asset requires a String parameter");
+        f.asset = std::move(asset);
+    }
     Fn function(bool over = false, bool ext = false) {
         Fn f{};
         f.async = eat("async");
@@ -617,7 +641,10 @@ class Parser {
             } while (eat(","));
         want("{");
         while (!eat("}")) {
+            auto asset = annotation();
             auto access = visibility();
+            if (asset && !is("fn") && !is("override") && !is("async") && !is("coroutine"))
+                error("@asset requires a function");
             if (eat("constructor")) {
                 if (obj.constructor) error("duplicate constructor");
                 Fn f{};
@@ -647,6 +674,7 @@ class Parser {
                         obj.generics.end())
                         error("method type parameter shadows class parameter '" + param.name + "'");
                 method.access = access;
+                annotate(method, std::move(asset));
                 obj.methods.push_back(std::move(method));
             }
         }
@@ -694,7 +722,10 @@ class Parser {
                     constants.erase(constants.begin() + before, constants.end());
                 continue;
             }
+            auto asset = annotation();
             auto access = visibility();
+            if (asset && !is("fn") && !is("extern") && !is("async") && !is("coroutine"))
+                error("@asset requires a function");
             if (access == Access::Protected) error("protected requires a class member");
             if (eat("macro")) {
                 m.macros.push_back(macro(access));
@@ -721,6 +752,7 @@ class Parser {
                 bool calc = eat("comptime");
                 bool external = eat("extern");
                 if (external && eat("plugin")) {
+                    if (asset) error("@asset requires a function");
                     if (calc || access != Access::Public)
                         error("plugin declarations must be public runtime functions");
                     if (cur().kind != Kind::String || !plugin::identifier(cur().text))
@@ -742,6 +774,7 @@ class Parser {
                 if (fn.external && access != Access::Public)
                     error("external binding must be public");
                 fn.access = access;
+                annotate(fn, std::move(asset));
                 m.functions.push_back(std::move(fn));
                 continue;
             }

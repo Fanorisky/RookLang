@@ -591,6 +591,17 @@ class Lower {
         expansion.pop_back();
         return result;
     }
+    void noteAsset(const Expr& e, const Compilation::AssetParameter& asset) {
+        if (!c.reportAsset || asset.index + 1 >= e.children.size()) return;
+        const auto* argument = &e.children[asset.index + 1];
+        const auto loc = argument->token.loc;
+        if (loc.file < 0 || c.sdkOwned.at(loc.file) || !c.moduleOwners.at(loc.file).empty()) return;
+        if (argument->kind == E::Name && !local(argument->token.text))
+            if (auto it = c.constants.find(argument->token.text); it != c.constants.end())
+                argument = &it->second;
+        if (argument->kind == E::String)
+            c.reportAsset({argument->token.text, *asset.types, loc});
+    }
     int call(const Expr& e, const std::string& expected = {}, bool parentConstructor = false) {
         auto& target = e.children[0];
         auto name = target.token.text;
@@ -622,6 +633,8 @@ class Lower {
         };
         // Default values run in the callee's scope, after the arguments given.
         auto invokeFunction = [&](Op op, int index, int id) {
+            if (auto it = c.assetFunctions.find(id); it != c.assetFunctions.end())
+                noteAsset(e, it->second);
             auto& fn = p.functions[id];
             size_t receiver = args.size(), given = e.children.size() - 1;
             size_t count = size_t(fn.params) - receiver;
@@ -723,6 +736,8 @@ class Lower {
         if (c.externals.contains(name)) {
             int i = c.externals.at(name);
             auto& fn = p.externals[i];
+            if (auto it = c.assetExternals.find(i); it != c.assetExternals.end())
+                noteAsset(e, it->second);
             return invoke(Op::External, i, fn.result, paramTypes(fn));
         }
         int cls = p.classId(name);
@@ -759,7 +774,12 @@ class Lower {
         }
         for (size_t i = 0; i < builtins().size(); ++i) {
             auto& b = builtins()[i];
-            if (name == b.name) return invoke(Op::Builtin, int(i), b.result, b.params);
+            if (name != b.name) continue;
+            static const std::map<std::string, std::vector<std::string>> loaders{
+                {"texture", {"png", "jpg", "jpeg"}}, {"sound", {"wav", "ogg"}},
+                {"meshLoad", {"obj", "gltf", "glb"}}};
+            if (auto it = loaders.find(name); it != loaders.end()) noteAsset(e, {0, &it->second});
+            return invoke(Op::Builtin, int(i), b.result, b.params);
         }
         if (int dst = variant(target, &e, expected); dst >= 0) return dst;
         error("unknown function '" + name + "'");

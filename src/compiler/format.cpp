@@ -150,7 +150,7 @@ std::string print(const std::vector<Piece>& ps) {
                                {"if", "while", "for", "match", "fn", "class", "struct", "enum",
                                 "trait", "interface", "override", "operator", "constructor",
                                 "async", "coroutine", "comptime", "extern", "public", "protected",
-                                "private"});
+                                "private", "@"});
             if (p.text == "{") frame.implements = false;
             int owner = block ? frame.indent + 1 : indent;
             bool hanging = p.text == "{" || (i + 1 < ps.size() && ps[i + 1].breaks);
@@ -223,6 +223,7 @@ bool spaced(const Piece& a, const Piece& b) {
     if (b.lineComment()) return true;
     if (among(a.text, {"(", "["}) || among(b.text, {")", "]", ",", ";", ":"})) return false;
     if (a.comment || b.comment) return true;
+    if (a.text == "@") return false;
     if (a.text == "{") return b.text != "}";
     if (b.text == "?") return a.text == "?"; // Two marks in a row would read as '??'.
     if (among(a.text, {".", ".."}) || among(b.text, {".", ".."})) return false;

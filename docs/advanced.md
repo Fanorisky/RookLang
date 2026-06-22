@@ -210,6 +210,19 @@ Module-level constants have optional type annotations. `comptime(expr)` evaluate
 
 The compiler evaluates these expressions in a separate VM with a budget of one million instructions and 16 MiB of cumulative string allocations per compilation. Scalar operations, conversions, math, `substring`, and `assert` are available. I/O, randomness, platform functions, and host bindings are unavailable. See the [constant tests](../tests/cases/constants.rook).
 
+## File names
+
+```rook
+@asset("png", "jpg")
+fn load(path: String, scale: Int = 1) -> Int { return path.length * scale }
+
+fn main() { print(load("${"hero"}.png")) }
+```
+
+`@asset(...)` before a function or method says that its first `String` parameter names a file in the project's `assets` directory, with one of the listed extensions. `@asset()` accepts any file. `rook check`, `build`, `bundle` and `test` report a name that does not exist, differs in upper and lower case, or has another extension. `rook run` prints a warning and starts anyway.
+
+Only string literals and constants are checked. A name that is put together while the program runs, as above, is not. Packages and loose files without an `assets` directory are skipped.
+
 ## Expression macros
 
 ```rook

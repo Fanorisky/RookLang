@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `@asset("png")` before a function says that it takes the name of a file. `rook check`, `build`, `bundle` and `test` then report names that do not exist in the project's `assets` directory, `rook run` warns about them, and the language server completes them. The built-in `texture()` and `sound()` are checked the same way.
 - `rook test --target PLATFORM` runs each test on a device or in a browser.
 - `rook bundle` copies the shared libraries that a player may not have, into `lib` on Linux and next to the program on Windows.
 - `--native` and `--trust-plugins` work with `--target PLATFORM`. The platform compiles the game and its plugins for its devices.
