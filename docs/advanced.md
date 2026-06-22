@@ -221,6 +221,22 @@ fn main() { print(load("${"hero"}.png")) }
 
 `@asset(...)` before a function or method says that its first `String` parameter names a file in the project's `assets` directory, with one of the listed extensions. `@asset()` accepts any file. `rook check`, `build`, `bundle` and `test` report a name that does not exist, differs in upper and lower case, or has another extension. `rook run` prints a warning and starts anyway.
 
+A function name after the extensions examines the text of the file as well:
+
+```rook
+private fn check(type: String, text: String) -> [String] {
+    if text.length > 0 { return [] }
+    return ["error", "the file is empty", "", ""]
+}
+
+@asset("txt", check)
+fn story(path: String) -> Int { return path.length }
+
+fn main() { print(story("intro.txt")) }
+```
+
+Rook runs `check` while it compiles, without access to files, the network or `extern` functions, and with a limit on instructions. It returns groups of four strings. `["error", message, "", ""]` reports a mistake, and a message that starts with a JSON path such as `$[2].name` points to that value. `["id", "", type, id]` declares an id, and `["link", path, type, id]` requires one. If the marked function is generic, `check` has the same type parameters, and `type` is the first type argument.
+
 Only string literals and constants are checked. A name that is put together while the program runs, as above, is not. Packages and loose files without an `assets` directory are skipped.
 
 ## Expression macros

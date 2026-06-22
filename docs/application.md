@@ -89,8 +89,10 @@ fn main() {
 
 This prints `{"name":"Ayu","level":1,"rank":"Gold","guild":null,"scores":[]}`.
 
-- Fields can be `Int`, `Float`, `Float32`, `Bool`, `String`, `json.Value`, structs, arrays, tuples, `core.Option<T>`, `collections.Map<String, T>`, and enums without payloads. The compiler rejects other types. JSON names match field and variant names exactly. A tuple is a JSON array of the same length.
+- Fields can be `Int`, `Float`, `Float32`, `Bool`, `String`, `json.Value`, structs, arrays, tuples, `core.Option<T>`, `collections.Map<String, T>`, and enums. The compiler rejects other types. JSON names match field and variant names exactly. A tuple is a JSON array of the same length.
 - A missing field takes its initial value, or `None` for an option without one. Any other missing field returns `Err`. `null` is valid only for options and `json.Value`. Unknown JSON fields are ignored.
+- A variant without values is written as its name, such as `"Plain"`. A variant with values is an object, such as `{"Poison": {"time": 3, "power": 2}}`.
+- A struct that implements `json.Key` and has one `String` field is written as that text. With `struct Ref<T> implements json.Key { var id: String }`, a field of type `Ref<Item>` holds the id of an item, and the compiler tells it from a `Ref<Monster>`. `links<T>(value: T) -> [Link]` lists every such key in a value with its path, type and id.
 - An error names the place in the document, as in `$.players[2].level: expected a JSON integer in Int range`.
 - A struct with private fields cannot be converted. A struct with a `constructor` can be encoded but not decoded.
 - `encode<T>(value: T) -> core.Result<String, String>` returns `Err` for a number that is not finite, invalid UTF-8, or more than 128 levels. `decode<T>(text: String)` returns `core.Result<T, String>`.

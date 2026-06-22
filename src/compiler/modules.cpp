@@ -315,6 +315,21 @@ void Compilation::resolveModules() {
             if (fn.generics.empty()) check(fn.name, fn.access);
             bind(fn.name, fn.access, i == 0 && fn.name.text == "main", fn.external, fn.plugin);
         }
+        auto link = [&](Fn& fn) {
+            if (!fn.asset || fn.asset->check.text.empty()) return;
+            auto& check = fn.asset->check;
+            auto it = symbols[i].local.find(check.text);
+            if (it == symbols[i].local.end() ||
+                std::ranges::find(m.functions, it->second, [](auto& f) { return f.name.text; }) ==
+                    m.functions.end())
+                fail(check.loc, "unknown function '" + check.text + "' in @asset");
+            check.text = it->second;
+        };
+        for (auto& fn : m.functions)
+            link(fn);
+        for (auto& obj : m.objects)
+            for (auto& fn : obj.methods)
+                link(fn);
     }
     for (bool grown = true; grown;) {
         grown = false;

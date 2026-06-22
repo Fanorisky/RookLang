@@ -558,6 +558,65 @@ print(files.load(1, NAME))"""
     Path("src/files.rook").write_text(library % ("files", 'load(1, "gone.png")'))
     assert "files.rook:8:" in run(rook, "check", ".", code=1).stderr
 
+    # A function can examine the text of the file while compiling.
+    Path("src/files.rook").write_text("""namespace files
+import collections
+import json
+extern fn host() -> Int
+struct Ref<T> implements json.Key { var id: String }
+private fn check<T>(type: String, text: String) -> [String] {
+    match json.decode<[T]>(text) {
+        Ok(rows) => {
+            let report: [String] = []
+            for row in rows { report.push("id"); report.push(""); report.push(type); report.push(row.id) }
+            for link in json.links<[T]>(rows) {
+                report.push("link"); report.push(link.path); report.push(link.type); report.push(link.id)
+            }
+            return report
+        }
+        Err(problem) => { return ["error", problem, "", ""] }
+    }
+}
+class Loader {
+    @asset("json", check) fn load<T: __rook_json_row>(path: String) -> Int { return path.length }
+}
+""")
+    table = Path("assets/table.json")
+
+    def content(rows, body="", initial="1", code=1):
+        table.write_text(rows)
+        Path("src/main.rook").write_text(f"""import files
+import fs
+import collections
+struct Other {{ var id: String }}
+struct Item {{
+    var id: String
+    var price: Int = {initial}
+    var next: collections.Map<String, files.Ref<Item>> = collections.Map<String, files.Ref<Item>>()
+    var other: files.Ref<Other> = files.Ref<Other>("anything")
+}}
+{body}
+fn main() {{ print(files.Loader().load<Item>("table.json")) }}
+""")
+        errors = run(rook, "check", ".", code=code).stderr
+        assert code == 0 or "table.json:" in errors, errors
+        return errors
+
+    content('[{"id":"a","next":{"x \\"]":"a"}}]', code=0)
+    assert run(rook, "build", ".").returncode == 0
+    errors = content('[\n  {"id": "sword"},\n  {"id": "b", "next": {"a": "sword", "x \\"]": "swrd"}}\n]')
+    assert 'table.json:3:' in errors and 'no Item has the id "swrd". Did you mean "sword"?' in errors, errors
+    assert "table.json:2:23: error: $[1].id: expected a JSON string" in content('[{"id":"a"},\n {"next":{}, "id":    4}]')
+    assert "table.json:2:2: error: $[1].id: missing field" in content('[{"id":"a"},\n {"next":{}}]')
+    assert "table.json:2:1: error: " in content('[{"id":"a"}\n{}]')
+    for body in ("return files.host()", 'fs.readText("rook.json")\nreturn 1', "return int(random())"):
+        body = f"fn start() -> Int {{ {body} }}"
+        assert "not available while checking files" in content('[{"id":"a"}]', body, "start()"), body
+    assert "instruction limit" in content('[{"id":"a"}]', "fn start() -> Int { while true {} return 1 }", "start()")
+    assert "Item.$price" in content('[{"id":"a"}]', "", "1 / 0")
+    Path("src/main.rook").write_text('import files\nstruct A {}\nfn main() { files.Loader().load<A>("table.json") }')
+    assert "A must be a struct with the field 'id: String'" in run(rook, "check", ".", code=1).stderr
+
     # A package checks its own files, not those of the game that uses it.
     Path("dep/src").mkdir(parents=True)
     Path("dep/rook.json").write_text('{"name": "dep", "version": "1.0.0", "type": "library", "entry": "src/lib.rook"}')
@@ -581,6 +640,7 @@ print(files.load(1, NAME))"""
         ('@asset("png") fn a(n: Int) {}', "@asset requires a String parameter"),
         ('@asset("png") class A {}', "@asset requires a function"),
         ('class A { @asset() var a: Int }', "@asset requires a function"),
+        ('@asset("json", nope) fn a(s: String) {}', "unknown function 'nope' in @asset"),
         ('@asset(".png") fn a(s: String) {}', "@asset expects file extensions"),
     ]:
         Path("loose/b.rook").write_text(text)

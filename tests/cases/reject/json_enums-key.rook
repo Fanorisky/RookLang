@@ -1,0 +1,7 @@
+// json.Key requires Pair to have a single String field
+import json
+struct Pair implements json.Key {
+    var a: String
+    var b: String
+}
+fn main() { json.encode(Pair("a", "b")) }

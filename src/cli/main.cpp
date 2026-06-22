@@ -91,7 +91,7 @@ int runTests(Project proj, const std::string& filter, const std::vector<std::str
     AssetLog named;
     named.collect(proj.opts);
     auto program = compile(proj.entry, proj.opts);
-    if (checksAssets(proj, options.assets)) named.require(program.files, options.assets);
+    if (checksAssets(proj, options.assets)) named.require(proj, program, options.assets);
     auto root = fs::weakly_canonical(proj.root);
     std::vector<std::pair<std::string, int>> cases;
     for (auto& test : tests) {
@@ -386,11 +386,11 @@ int execute(int argc, char** argv) {
             if (runtime[i] == "--assets") shown = runtime[i + 1];
     if (!checksAssets(proj, shown)) named.uses.clear();
     if (run)
-        named.warn(p.files, shown);
+        named.warn(proj, p, shown);
     else
-        named.require(p.files, shown);
+        named.require(proj, p, shown);
     auto refresh = [&](std::optional<Program> next) {
-        if (next && checksAssets(proj, shown)) named.warn(next->files, shown);
+        if (next && checksAssets(proj, shown)) named.warn(proj, *next, shown);
         named.uses.clear();
         return next;
     };

@@ -600,7 +600,7 @@ class Lower {
             if (auto it = c.constants.find(argument->token.text); it != c.constants.end())
                 argument = &it->second;
         if (argument->kind == E::String)
-            c.reportAsset({argument->token.text, *asset.types, loc});
+            c.reportAsset({argument->token.text, *asset.types, loc, asset.check});
     }
     int call(const Expr& e, const std::string& expected = {}, bool parentConstructor = false) {
         auto& target = e.children[0];

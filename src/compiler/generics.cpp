@@ -209,9 +209,17 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
     for (size_t i = 0; i < args.size(); ++i) {
         if (params[i].type.empty()) continue;
         auto required = params[i].type;
-        if (required == "__rook_json_encode" || required == "__rook_json_decode") {
+        if (required == "__rook_json_encode" || required == "__rook_json_decode" ||
+            required == "__rook_json_links" || required == "__rook_json_row") {
+            const bool row = required.ends_with("row");
+            const int id = row ? p.classId(args[i]) : -1;
+            if (row && (id < 0 || objects[id]->flavor != ast::Flavor::Struct ||
+                        std::ranges::none_of(objects[id]->fields, [](auto& field) {
+                            return field.name.text == "id" && field.type == "String";
+                        })))
+                fail(loc, displayType(args[i]) + " must be a struct with the field 'id: String'");
             std::set<std::string> seen;
-            checkJson(args[i], required.ends_with("decode"), loc, seen);
+            checkJson(args[i], row || required.ends_with("decode"), loc, seen);
             continue;
         }
         substitute(required, mapping);
