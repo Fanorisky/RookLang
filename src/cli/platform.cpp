@@ -108,6 +108,8 @@ int runPlatform(const std::string& command, const std::string& platform, const P
         {"release", options.release},
         {"offline", options.offline},
         {"watch", bool(options.update)},
+        {"packing", nlohmann::ordered_json::parse(proj.packing)},
+        {"unused", proj.unused},
         {"plugins", plugins},
         {"components", components},
         {"native", options.native},
@@ -144,6 +146,31 @@ int runPlatform(const std::string& command, const std::string& platform, const P
         }
     });
     return runForeground(args);
+}
+
+bool packAssets(const Project& proj, const fs::path& assets, const fs::path& output,
+                const fs::path& patch) {
+    const auto executable = paths().platforms / (std::string("rook-pack") + suffix);
+    std::error_code ec;
+    if (!fs::is_regular_file(executable, ec)) return false;
+    Stage stage;
+    const nlohmann::ordered_json json = {
+        {"format", 1},
+        {"rook", ROOK_VERSION},
+        {"name", proj.name},
+        {"root", utf8(fs::absolute(proj.root))},
+        {"assets", utf8(fs::absolute(assets))},
+        {"output", utf8(fs::absolute(output))},
+        {"patch", patch.empty() ? "" : utf8(fs::absolute(patch))},
+        {"unused", proj.unused},
+        {"packing", nlohmann::ordered_json::parse(proj.packing)}};
+    std::ofstream out(stage.dir / "project.json", std::ios::binary);
+    out << json.dump(2) << "\n";
+    out.close();
+    if (!out) throw std::runtime_error("cannot write project.json");
+    if (runForeground({executable.string(), stage.dir.string()}) != 0)
+        throw std::runtime_error("packing the assets failed");
+    return true;
 }
 
 int doctor(const std::string& platform) {

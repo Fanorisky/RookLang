@@ -211,6 +211,40 @@ print(json.dumps([sys.argv[1], sys.argv[3:], project["name"], project["release"]
         assert json.loads(run(rook, "run", "demo", "--target", "fake").stdout)[:2] == ["run", []]
         assert run(rook, "doctor", "fake", code=3).stdout == "tools ready\n"
         assert "tools ready" in run(rook, "doctor", code=1).stdout
+        Path("demo/assets").mkdir()
+        for name in ("used.txt", "spare.txt"):
+            Path("demo/assets", name).write_text(name)
+        manifest["assets"] = {"ogg": True}
+        Path("demo/rook.json").write_text(json.dumps(manifest))
+        main = Path("demo/src/main.rook").read_text()
+        Path("demo/src/main.rook").write_text(
+            'const NAME = "used.txt"\n@asset() fn use(name: String) {}\nfn other() { use(NAME) }\n' + main)
+        run(rook, "bundle", "demo", "-o", "plain")
+        assert Path("plain/assets/spare.txt").read_text() == "spare.txt"
+        assert "--patch requires" in run(rook, "bundle", "demo", "-o", "p0", "--patch", tool, code=1).stderr
+        packer = Path("tools/rook-pack")
+        packer.write_text("""#!/usr/bin/env python3
+import json, pathlib, sys
+project = json.loads((pathlib.Path(sys.argv[1]) / "project.json").read_text())
+output = pathlib.Path(project["output"])
+assert (output / "demo").stat().st_size and pathlib.Path(project["assets"]).name == "assets"
+(output / "game.pak").write_text(json.dumps([project["packing"], project["unused"], project["patch"]]))
+sys.exit(pathlib.Path("fail").exists())
+""")
+        packer.chmod(0o755)
+        run(rook, "bundle", "demo", "-o", "packed")
+        assert json.loads(Path("packed/game.pak").read_text()) == [{"ogg": True}, ["spare.txt"], ""]
+        assert not Path("packed/assets").exists()
+        run(rook, "bundle", "demo", "-o", "patched", "--patch", "packed/game.pak")
+        assert json.loads(Path("patched/game.pak").read_text())[2] == str(Path("packed/game.pak").resolve())
+        assert "cannot read none" in run(rook, "bundle", "demo", "-o", "p1", "--patch", "none", code=1).stderr
+        assert "exclude" in run(rook, "bundle", "demo", "-o", "p2", "--loose", "--patch", tool, code=1).stderr
+        run(rook, "bundle", "demo", "-o", "loose", "--loose")
+        assert Path("loose/assets/used.txt").exists() and not Path("loose/game.pak").exists()
+        Path("fail").touch()
+        assert "packing the assets failed" in run(rook, "bundle", "demo", "-o", "p3", code=1).stderr
+        packer.unlink()
+        Path("demo/src/main.rook").write_text(main)
         run(rook, "build", "demo", "--target", "fake", "--watch", code=1)
         tool.write_text("""#!/usr/bin/env python3
 import json, pathlib, sys

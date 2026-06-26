@@ -48,6 +48,8 @@ struct Manifest {
     NativeComponents native;
     // Settings for each platform tool of the SDK, as JSON objects.
     std::map<std::string, std::string> platforms;
+    // Settings for packing the assets, as JSON text. The SDK defines its fields.
+    std::string assets;
 
     bool hasGitDependencies() const noexcept;
 

@@ -5,6 +5,7 @@
 - `@asset("png")` before a function says that it takes the name of a file. `rook check`, `build`, `bundle` and `test` then report names that do not exist in the project's `assets` directory, `rook run` warns about them, and the language server completes them. The built-in `texture()` and `sound()` are checked the same way.
 - `json` converts enums with values, as in `{"Poison": {"time": 3}}`, and structs that implement `json.Key`, as plain text. `json.links` lists the keys in a value.
 - `@asset("json", check)` runs a function on the text of the file while compiling, and reports mistakes with their line in that file.
+- `rook bundle` lets the SDK put the assets into one file. `--loose` keeps the folder, and `--patch` writes only what changed since an earlier bundle.
 - `rook test --target PLATFORM` runs each test on a device or in a browser.
 - `rook bundle` copies the shared libraries that a player may not have, into `lib` on Linux and next to the program on Windows.
 - `--native` and `--trust-plugins` work with `--target PLATFORM`. The platform compiles the game and its plugins for its devices.

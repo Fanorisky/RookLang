@@ -128,6 +128,7 @@ Project project(fs::path input, const ProjectOptions& pkgOpts) {
         proj.plugins = std::move(graph.native);
         proj.version = graph.rootManifest.versionRaw.value_or("");
         proj.platforms = graph.rootManifest.platforms;
+        if (!graph.rootManifest.assets.empty()) proj.packing = graph.rootManifest.assets;
     } else {
         if (dir) {
             proj.entry = root / "main.rook";

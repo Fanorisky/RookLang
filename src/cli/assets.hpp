@@ -22,6 +22,8 @@ struct AssetLog {
     void collect(CompileOptions& options) {
         options.asset = [this](const AssetUse& use) { uses.push_back(use); };
     }
+    // Files that no use names. The program may still build their names while it runs.
+    std::vector<std::string> unused(const fs::path& directory) const;
     // Compiles again if a use has a function that examines the file.
     std::vector<std::string> problems(const Project&, const Program&, const fs::path& directory) const;
     void require(const Project&, const Program&, const fs::path& directory) const;

@@ -115,7 +115,7 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
     // Check known fields' types and reject unexpected types cleanly
     static const std::set<std::string> allowedKeys = {
         "name", "entry", "version", "type", "rook", "dependencies", "description", "license",
-        "authors", "repository", "homepage", "native", "platforms"};
+        "authors", "repository", "homepage", "native", "platforms", "assets"};
     for (const auto& [key, val] : raw.items()) {
         if (!allowedKeys.contains(key)) {
             throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
@@ -212,6 +212,12 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
     if (raw.contains("native"))
         m.native = parseNative(raw.at("native").dump(), manifestRoot, m.versionRaw.value_or(""));
 
+    if (raw.contains("assets")) {
+        if (!raw.at("assets").is_object())
+            throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
+                                    "field 'assets' must be a JSON object");
+        m.assets = raw.at("assets").dump();
+    }
     if (raw.contains("platforms")) {
         const auto& entries = raw.at("platforms");
         if (!entries.is_object())
@@ -465,6 +471,7 @@ std::string Manifest::toJsonString() const {
     }
     out["dependencies"] = std::move(deps);
     for (auto& [_, c] : native) out["native"].push_back(Json::parse(c.metadata));
+    if (!assets.empty()) out["assets"] = Json::parse(assets);
     for (auto& [platform, settings] : platforms)
         out["platforms"][platform] = Json::parse(settings);
     return out.dump(2) + "\n";
