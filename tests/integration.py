@@ -212,13 +212,14 @@ print(json.dumps([sys.argv[1], sys.argv[3:], project["name"], project["release"]
         assert run(rook, "doctor", "fake", code=3).stdout == "tools ready\n"
         assert "tools ready" in run(rook, "doctor", code=1).stdout
         Path("demo/assets").mkdir()
-        for name in ("used.txt", "spare.txt"):
+        for name in ("used.txt", "spare.txt", "passed.txt"):
             Path("demo/assets", name).write_text(name)
         manifest["assets"] = {"ogg": True}
         Path("demo/rook.json").write_text(json.dumps(manifest))
         main = Path("demo/src/main.rook").read_text()
         Path("demo/src/main.rook").write_text(
-            'const NAME = "used.txt"\n@asset() fn use(name: String) {}\nfn other() { use(NAME) }\n' + main)
+            'const NAME = "used.txt"\n@asset() fn use(name: String) {}\nfn other() { use(NAME); pass("passed.txt") }\n'
+            'fn pass(name: String) { use(name) }\n' + main)
         run(rook, "bundle", "demo", "-o", "plain")
         assert Path("plain/assets/spare.txt").read_text() == "spare.txt"
         assert "--patch requires" in run(rook, "bundle", "demo", "-o", "p0", "--patch", tool, code=1).stderr
