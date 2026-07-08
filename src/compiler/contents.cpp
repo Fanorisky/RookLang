@@ -6,7 +6,7 @@
 namespace rook {
 namespace {
 using namespace ast;
-constexpr auto report = "$content", blocked = "$blocked";
+constexpr auto report = reportName, blocked = "$blocked";
 
 // The library that reads a file may use these besides the pure computations.
 bool harmless(int64_t op) {
@@ -22,17 +22,13 @@ CvValue collect(CvContext* ctx, const CvValue* args, int, void* data) {
         texts.push_back(display(*ctx, cv_get(args[0], i)));
     return cv_void();
 }
-CvValue refuse(CvContext*, const CvValue*, int, void*) {
-    throw std::runtime_error("an initial value uses a function that is not available while "
-                             "checking files");
+CvValue refuse(CvContext*, const CvValue*, int, void* message) {
+    throw std::runtime_error(static_cast<const char*>(message));
 }
 } // namespace
 
 void Compilation::addContents(const std::vector<AssetUse>& uses,
                               const std::vector<std::string>& texts) {
-    for (auto& m : modules)
-        for (auto& fn : m.functions)
-            if (fn.name.text == "main") fn.name.text = "$main";
     std::string code = "extern fn report(found: [String])\nfn main() {\n";
     std::map<std::string, std::string> names{{"report", report}};
     for (size_t i = 0; i < uses.size(); ++i) {
@@ -77,6 +73,33 @@ void Compilation::isolate() {
     }
 }
 
+Reports runIsolated(const fs::path& input, CompileOptions opts, const Extend& extend, size_t bytes,
+                    const char* refusal) {
+    opts.symbol = {};
+    opts.asset = {};
+    opts.identity = nullptr;
+    Options limits;
+    limits.headless = true;
+    limits.limit = 50000000 + 2000 * uint64_t(bytes);
+    limits.stringBudget = 64 * 1024 * 1024 + 64 * bytes;
+    auto program = compile(input, opts, [&](Compilation& c) {
+        for (auto& m : c.modules)
+            for (auto& fn : m.functions)
+                if (fn.name.text == "main") fn.name.text = "$main";
+        extend(c);
+    });
+    VM vm(std::move(program), limits);
+    Reports reports;
+    vm.bind(report, collect, &reports.all);
+    vm.bind(blocked, refuse, const_cast<char*>(refusal));
+    try {
+        vm.run();
+    } catch (const std::exception& error) {
+        reports.failure = error.what();
+    }
+    return reports;
+}
+
 std::string nearest(const std::string& name, const std::vector<std::string>& candidates) {
     auto lower = [](std::string text) {
         for (auto& c : text)
@@ -110,28 +133,13 @@ std::vector<ContentProblem> checkContents(const fs::path& input, CompileOptions 
                                           const std::vector<AssetUse>& uses,
                                           const std::vector<std::string>& texts) {
     if (uses.empty()) return {};
-    opts.symbol = {};
-    opts.asset = {};
-    opts.identity = nullptr;
     if (opts.test) opts.test = [](const TestCase&) {};
-    const Contents contents{uses, texts};
     size_t bytes = 0;
     for (auto& text : texts)
         bytes += text.size();
-    Options limits;
-    limits.headless = true;
-    limits.limit = 50000000 + 2000 * uint64_t(bytes);
-    limits.stringBudget = 64 * 1024 * 1024 + 64 * bytes;
-    VM vm(compile(input, opts, &contents), limits);
-    std::vector<std::vector<std::string>> reports;
-    vm.bind(report, collect, &reports);
-    vm.bind(blocked, refuse);
-    std::string failure;
-    try {
-        vm.run();
-    } catch (const std::exception& error) {
-        failure = error.what();
-    }
+    const auto [reports, failure] = runIsolated(
+        input, opts, [&](Compilation& c) { c.addContents(uses, texts); }, bytes,
+        "an initial value uses a function that is not available while checking files");
     // Each report is a list of kind, path or message, type, and id.
     std::map<std::string, std::set<std::string>> ids;
     auto each = [&](std::string_view kind, auto&& visit) {

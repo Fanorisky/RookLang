@@ -1,0 +1,67 @@
+//! Sends structs over a network and repeats only what changed. Mark a struct with
+//! `@derive(sync.Synced)` and give it to a `Sender`. A `Receiver` rebuilds it on the other side.
+import core
+public import generator
+public import stream
+
+/// Turns the changes of a value into messages. Deliver them in order and without gaps.
+class Sender<T: Synced> {
+    /// Digits after the decimal point, or -1 for all of them.
+    var decimals: Int = -1
+    private var parts: [String] = []
+    private var started: Bool = false
+
+    private fn read(value: T) -> [String] {
+        let writer = Writer()
+        writer.decimals = this.decimals
+        value.pack(writer)
+        return writer.parts
+    }
+    /// The message for everyone who has the earlier ones, or `None` if nothing changed.
+    /// The first message holds the whole value.
+    fn changes(value: T) -> core.Option<String> {
+        let parts = this.read(value)
+        let text = difference(this.parts, parts)
+        let fresh = !this.started
+        if !fresh && parts.length == this.parts.length && text == str(parts.length) { return None }
+        this.parts = parts
+        this.started = true
+        if fresh { return Some("*" + text) }
+        return Some(text)
+    }
+    /// The whole value that `changes` sent last, for someone who joins later.
+    fn full() -> core.Option<String> {
+        if !this.started { return None }
+        return Some("*" + difference([], this.parts))
+    }
+}
+
+/// Rebuilds a value from the messages of a `Sender`.
+class Receiver<T: Synced> {
+    /// The newest value. It starts with what you pass to the constructor.
+    var value: T
+    private var parts: [String] = []
+    private var started: Bool = false
+
+    /// Read a message. A broken one changes nothing.
+    fn apply(message: String) -> core.Result<T, String> {
+        let whole = message != "" && substring(message, 0, 1) == "*"
+        if !whole && !this.started { return Err("the first message must hold the whole value") }
+        var text = message
+        var old = this.parts
+        if whole {
+            text = substring(message, 1, message.length - 1)
+            old = []
+        }
+        let parts = patch(old, text)?
+        let reader = Reader(parts)
+        var next = this.value
+        next.unpack(reader)
+        if reader.problem == "" && !reader.finished() { reader.fail("the message is too long") }
+        if reader.problem != "" { return Err(reader.problem) }
+        this.parts = parts
+        this.started = true
+        this.value = next
+        return Ok(next)
+    }
+}

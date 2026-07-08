@@ -1,0 +1,202 @@
+// Writes the `pack` and `unpack` methods of a type marked with @derive(sync.Synced).
+import collections
+import core
+import meta
+import stream
+import strings
+
+@derivable(write)
+interface Synced {
+    fn pack(out: Writer)
+    fn unpack(from: Reader)
+}
+
+private class Generator {
+    var root: meta.Declaration
+    var code: String = ""
+    var problem: String = ""
+    private var helpers = collections.Map<String, Int>()
+
+    private fn refuse(message: String) { if this.problem == "" { this.problem = message } }
+
+    // Returns the number of the helper methods for a type, and writes them the first time.
+    private fn helper(type: meta.Type) -> Int {
+        match this.helpers.get(type.code) {
+            Some(known) => { return known }
+            None => {}
+        }
+        let id = this.helpers.size()
+        this.helpers.set(type.code, id)
+        match type.kind {
+            Array => {
+                let item = type.arguments[0]
+                this.methods(id, type, "out.count(value.length)\nfor item in value { ${this.put(item, "item")} }",
+                    "let value: ${type.code} = []\nfor i in 0..from.count() { value.push(${this.get(item)}) }\nreturn value")
+            }
+            Option => {
+                let item = type.arguments[0]
+                this.methods(id, type,
+                    "match value {\nNone => { out.bool(false) }\nSome(item) => { out.bool(true); ${this.put(item, "item")} }\n}",
+                    "if from.bool() { return ${type.code}.Some(${this.get(item)}) }\nreturn ${type.code}.None")
+            }
+            Map => {
+                let key = type.arguments[0]
+                let item = type.arguments[1]
+                this.methods(id, type,
+                    "out.count(value.size())\nfor (key, item) in value.items() { ${this.put(key, "key")}; ${this.put(item, "item")} }",
+                    "let value = ${type.code}()\nfor i in 0..from.count() { let key = ${this.get(key)}; value.set(key, ${this.get(item)}) }\nreturn value")
+            }
+            Tuple => {
+                var puts = ""
+                var gets: [String] = []
+                for i in 0..type.arguments.length {
+                    puts += this.put(type.arguments[i], "value.${i}") + "\n"
+                    gets.push(this.get(type.arguments[i]))
+                }
+                this.methods(id, type, puts, "return (${strings.join(gets, ", ")})")
+            }
+            Struct => this.structure(id, type)
+            Enum => this.enumeration(id, type)
+            _ => {}
+        }
+        return id
+    }
+    private fn methods(id: Int, type: meta.Type, put: String, get: String) {
+        this.code += "private fn put${id}(out: Writer, value: ${type.code}) {\n${put}\n}\n"
+        this.code += "private fn get${id}(from: Reader) -> ${type.code} {\n${get}\n}\n"
+    }
+    private fn structure(id: Int, type: meta.Type) {
+        match this.root.find(type) {
+            None => { if type.code == this.root.type.code { this.structureOf(id, type, this.root) } }
+            Some(found) => this.structureOf(id, type, found)
+        }
+    }
+    private fn structureOf(id: Int, type: meta.Type, found: meta.Declaration) {
+        if found.hasConstructor {
+            this.refuse("${type.name} cannot be sent because it has a constructor")
+        }
+        var puts = ""
+        var gets: [String] = []
+        for field in found.fields {
+            if !field.isPublic {
+                this.refuse("${type.name} cannot be sent because its field '${field.name}' is private")
+            }
+            puts += this.put(field.type, "value.${field.name}") + "\n"
+            gets.push(this.get(field.type))
+        }
+        this.methods(id, type, puts,
+            "from.enter()\nlet value = ${type.code}(${strings.join(gets, ", ")})\nfrom.leave()\nreturn value")
+    }
+    private fn enumeration(id: Int, type: meta.Type) {
+        match this.root.find(type) {
+            None => {}
+            Some(found) => {
+                var puts = "match value {\n"
+                var gets = "from.enter()\nlet tag = from.tag(${found.variants.length})\n"
+                for i in 0..found.variants.length {
+                    let variant = found.variants[i]
+                    var names: [String] = []
+                    var steps = ""
+                    var parts: [String] = []
+                    for j in 0..variant.fields.length {
+                        let part = variant.fields[j].type
+                        names.push("part${j}")
+                        steps += "\n" + this.put(part, "part${j}")
+                        parts.push(this.get(part))
+                    }
+                    let slots = group(names)
+                    let values = group(parts)
+                    puts += "${variant.name}${slots} => { out.int(${i})${steps} }\n"
+                    gets += "if tag == ${i} { let value = ${type.code}.${variant.name}${values}; from.leave(); return value }\n"
+                }
+                // A broken message ends in a variant that needs no further values of this type.
+                var last = -1
+                for i in 0..found.variants.length {
+                    if last < 0 && this.ends(found.variants[i].fields, [type.code]) { last = i }
+                }
+                if last < 0 { this.refuse("${type.name} cannot be sent because every variant contains another ${type.name}"); return }
+                let first = found.variants[last]
+                var parts: [String] = []
+                for part in first.fields { parts.push(this.get(part.type)) }
+                let values = group(parts)
+                this.methods(id, type, puts + "}", gets + "return ${type.code}.${first.name}${values}")
+            }
+        }
+    }
+
+    // False if values of these types always contain a type of `open` again.
+    private fn ends(fields: [meta.Field], open: [String]) -> Bool {
+        return collections.all(fields, fn(field: meta.Field) -> Bool { return this.closes(field.type, open) })
+    }
+    private fn closes(type: meta.Type, open: [String]) -> Bool {
+        if type.kind == meta.Kind.Tuple {
+            return collections.all(type.arguments, fn(item: meta.Type) -> Bool { return this.closes(item, open) })
+        }
+        if type.kind != meta.Kind.Struct && type.kind != meta.Kind.Enum { return true }
+        if collections.contains(open, type.code) { return false }
+        let inner = collections.concat(open, [type.code])
+        match this.root.find(type) {
+            None => { return true }
+            Some(found) => {
+                if type.kind == meta.Kind.Struct { return this.ends(found.fields, inner) }
+                return collections.any(found.variants, fn(variant: meta.Variant) -> Bool { return this.ends(variant.fields, inner) })
+            }
+        }
+    }
+
+    // A statement that writes a value.
+    fn put(type: meta.Type, value: String) -> String {
+        let simple = scalar(type)
+        if simple != "" { return "out.${simple}(${value})" }
+        this.check(type)
+        return "this.put${this.helper(type)}(out, ${value})"
+    }
+    // An expression that reads a value.
+    fn get(type: meta.Type) -> String {
+        let simple = scalar(type)
+        if simple != "" { return "from.${simple}()" }
+        return "this.get${this.helper(type)}(from)"
+    }
+    private fn check(type: meta.Type) {
+        match type.kind {
+            Array => {}
+            Option => {}
+            Map => { if scalar(type.arguments[0]) == "" { this.refuse("${type.name} needs simple keys to be sent") } }
+            Tuple => {}
+            Struct => {}
+            Enum => {}
+            Class => this.refuse("${type.name} cannot be sent because classes share their values. Use a struct")
+            _ => this.refuse("${type.name} cannot be sent")
+        }
+    }
+}
+
+private fn group(items: [String]) -> String {
+    if items.length == 0 { return "" }
+    return "(${strings.join(items, ", ")})"
+}
+
+private fn scalar(type: meta.Type) -> String {
+    return match type.kind {
+        Int => "int"
+        Float => "float"
+        Float32 => "float32"
+        Bool => "bool"
+        String => "string"
+        _ => ""
+    }
+}
+
+private fn write(type: meta.Declaration) -> core.Result<String, String> {
+    if type.type.kind != meta.Kind.Struct { return Err("sync sends structs. Put this type in a field of one") }
+    if type.type.arguments.length > 0 { return Err("sync cannot send a generic type. Put it in a field of a struct") }
+    let generator = Generator(type)
+    var pack = "fn pack(out: Writer) {\n"
+    var unpack = "fn unpack(from: Reader) {\n"
+    for field in type.fields {
+        pack += generator.put(field.type, "this.${field.name}") + "\n"
+        unpack += "this.${field.name} = ${generator.get(field.type)}\n"
+        if generator.problem != "" { return Err(".${field.name}: ${generator.problem}") }
+    }
+    return Ok(pack + "}\n" + unpack + "}\n" + generator.code)
+}

@@ -11,6 +11,16 @@ fn orElse<T>(option: Option<T>, fallback: fn() -> T) -> T {
     return match option { Some(value) => value, None => fallback() }
 }
 
+/// The value of a result that must not fail. An error stops the program with its message.
+fn expect<T>(result: Result<T, String>) -> T {
+    let values: [T] = []
+    match result {
+        Ok(value) => values.push(value)
+        Err(error) => assert(false, error)
+    }
+    return values[0]
+}
+
 fn mapOption<T, U>(option: Option<T>, transform: fn(T) -> U) -> Option<U> {
     return match option {
         Some(value) => Option<U>.Some(transform(value))

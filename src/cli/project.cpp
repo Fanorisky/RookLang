@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include "assets.hpp"
 #include "plugins.hpp"
 #include "rook/host.hpp"
 #include "pkg/Cache.hpp"
@@ -139,6 +140,7 @@ Project project(fs::path input, const ProjectOptions& pkgOpts) {
 
     proj.opts.roots = {root / "src", root};
     proj.opts.roots.insert(proj.opts.roots.end(), sdk.begin(), sdk.end());
+    connectAssets(proj.opts, proj.assets());
     return proj;
 }
 

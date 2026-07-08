@@ -153,6 +153,8 @@ struct Resolver {
         child.type(o.base);
         for (auto& contract : o.implements)
             child.type(contract);
+        for (auto& contract : o.derives)
+            child.type(contract.text);
         for (auto& f : o.fields) {
             child.type(f.type);
             if (f.init) child.expression(*f.init, {});
@@ -247,7 +249,12 @@ void Compilation::fail(Loc loc, const std::string& message) const {
             text += ". It is declared in " + moduleLabel(moduleIds.at(*it->second.begin())) +
                     ", import that module or qualify the name";
     }
-    throw Diagnostic(p.files.at(loc.file), loc, displayName(text));
+    text = displayName(text);
+    if (auto it = origins.find(loc.file); it != origins.end()) {
+        text = it->second.explain(text, loc.line);
+        loc = it->second.at;
+    }
+    throw Diagnostic(p.files.at(loc.file), loc, text);
 }
 Compilation::ImportScope Compilation::importScope(size_t module, size_t index) const {
     auto& m = modules[module];
@@ -327,9 +334,15 @@ void Compilation::resolveModules() {
         };
         for (auto& fn : m.functions)
             link(fn);
-        for (auto& obj : m.objects)
+        for (auto& obj : m.objects) {
             for (auto& fn : obj.methods)
                 link(fn);
+            if (!obj.derivable) continue;
+            auto it = symbols[i].local.find(obj.derivable->text);
+            if (it == symbols[i].local.end())
+                fail(obj.derivable->loc, "unknown function '" + obj.derivable->text + "' in @derivable");
+            obj.derivable->text = it->second;
+        }
     }
     for (bool grown = true; grown;) {
         grown = false;
@@ -358,7 +371,13 @@ void Compilation::resolveModules() {
         auto& m = modules[i];
         auto names = symbols[i].local;
         std::map<std::string, int> aliases, origin;
-        for (size_t j = 0; j < m.imports.size(); ++j) {
+        const auto written = origins.find(int(i));
+        // Generated code uses the names of its library, which was resolved before.
+        if (written != origins.end()) {
+            auto& scope = scopes.at(written->second.library);
+            names.insert(scope.begin(), scope.end());
+        }
+        for (size_t j = 0; written == origins.end() && j < m.imports.size(); ++j) {
             auto& imported = m.imports[j];
             int id = imported.module;
             auto [qualifier, unqualified] = importScope(i, j);
@@ -387,6 +406,9 @@ void Compilation::resolveModules() {
         for (auto& [name, resolved] : names)
             if (name.find('.') == name.npos) visible[i].insert(resolved);
         Resolver{names}.module(m);
+        if (std::ranges::any_of(m.objects, [](auto& obj) { return obj.derivable.has_value(); }) ||
+            std::ranges::any_of(origins, [&](auto& item) { return item.second.library == int(i); }))
+            scopes.emplace(int(i), std::move(names));
     }
 }
 } // namespace rook

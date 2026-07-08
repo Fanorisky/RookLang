@@ -624,13 +624,14 @@ void scopedPackages() {
 struct WatchRun {
     TempDir tmp;
     fs::file_time_type clock = fs::file_time_type::clock::now();
+    CompileOptions compile{};
     void edit(const std::string& name, const std::string& text) {
         writeText(tmp.dir / name, text);
         clock += std::chrono::seconds(2);
         fs::last_write_time(tmp.dir / name, clock);
     }
     std::string run(const std::vector<std::function<void()>>& steps, std::string& log) {
-        rook::cli::Watcher watcher(tmp.dir / "main.rook", {}, std::chrono::milliseconds(0));
+        rook::cli::Watcher watcher(tmp.dir / "main.rook", compile, std::chrono::milliseconds(0));
         std::ostringstream out, err;
         size_t step = 0;
         Options opts;
@@ -788,6 +789,49 @@ fn main() -> Int {
                   frames[8] == reloaded && frames[9].empty() && frames[10] == reloaded,
               "unexpected file tracking:\n" + log);
         check(status == "9", "watch missed the last edit: " + status);
+    }
+    {
+        // Code that a library writes from a file follows the file.
+        WatchRun w;
+        w.compile.roots = {w.tmp.dir, ROOK_TEST_LIB};
+        w.compile.assets = w.tmp.dir / "assets";
+        fs::create_directory(w.compile.assets);
+        w.edit("gen.rook", R"(namespace gen
+import core
+import meta
+@generator() fn price(file: meta.File) -> core.Result<String, String> {
+    if file.text == "bad" { return Err("not a price") }
+    return Ok("const Price: Int = " + file.text + "\nfn price() -> Int { return Price }")
+}
+)");
+        w.edit("assets/price.txt", "3");
+        w.edit("data.rook", "import gen\n@generate gen.price(\"price.txt\")\n");
+        const std::string main = R"(import data as data
+fn total() -> Int { return data.price() }
+fn main() -> Int {
+    window(32, 32, "watch", 1)
+    var sum = 0
+    while running() { sum = sum * 10 + total(); present() }
+    return sum
+}
+)";
+        w.edit("main.rook", main);;
+        const auto away = w.compile.assets / "price.old";
+        auto status = w.run(
+            {
+                [&] { w.edit("assets/price.txt", "4"); },
+                [&] { w.edit("assets/price.txt", "bad"); },
+                [&] { fs::rename(w.compile.assets / "price.txt", away); },
+                [&] { w.edit("main.rook", main + "// changed\n"); },
+                [&] { w.edit("assets/price.txt", "5"); },
+                [] {},
+            },
+            log);
+        check(log.starts_with("|" + reloaded + "|" + kept) &&
+                  log.find("data.rook:2:21: error: not a price") != log.npos &&
+                  log.find("error: cannot read \"price.txt\"") != log.npos,
+              "unexpected log of a generated module:\n" + log);
+        check(status == "344445", "watch lost the state of a generated module: " + status);
     }
 }
 // Hosts may pass library folders as plain roots, and packages without a graph.

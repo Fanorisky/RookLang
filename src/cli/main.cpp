@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <optional>
 #include <set>
 
@@ -35,6 +36,7 @@ void usage() {
   rook check [FILE | DIR] [--frozen] [--offline]   Type-check source
   rook test [FILE | DIR] [--filter TEXT] [--limit N] [--frames N] [--frozen] [--offline]
   rook fmt [FILE | DIR]... [--check]   Format source, or list files that need it
+  rook expand [FILE | DIR] [--type NAME]   Print the code that libraries generate
   rook doc [FILE | DIR] [-o DIR] [--frozen] [--offline]   Write HTML documentation
   rook run [FILE | DIR] [options]      Compile and run (also accepts .rbc)
   rook debug [FILE | DIR] [options]    Open the line debugger
@@ -68,6 +70,31 @@ void api() {
             std::cout << (i ? ", " : "") << b.params[i];
         std::cout << ") -> " << b.result << "\n";
     }
+}
+std::string laidOut(const Expansion& expansion) {
+    if (expansion.type.empty()) return rook::format(expansion.path, expansion.code);
+    std::istringstream lines(rook::format(expansion.path, "class Generated {\n" + expansion.code + "\n}"));
+    std::string result, line;
+    std::getline(lines, line);
+    while (std::getline(lines, line))
+        if (line != "}") result += line.substr(std::min<size_t>(4, line.size())) + "\n";
+    return result;
+}
+int expand(Project& proj, const std::string& type) {
+    size_t shown = 0;
+    proj.opts.requireMain = false;
+    proj.opts.expansion = [&](const Expansion& code) {
+        if (!type.empty() && code.type != type) return;
+        auto path = fs::path(code.path).lexically_relative(proj.root).generic_string();
+        std::cout << (shown++ ? "\n" : "") << "// " << path << ":" << code.loc.line << " "
+                  << code.annotation << (code.type.empty() ? "" : " " + code.type) << "\n"
+                  << laidOut(code);
+    };
+    compile(proj.entry, proj.opts);
+    if (!shown)
+        throw std::runtime_error(type.empty() ? "no library generates code for this program"
+                                              : "no library generates code for the type " + type);
+    return 0;
 }
 // A loose source file may belong to assets elsewhere.
 bool checksAssets(const Project& proj, const fs::path& directory) {
@@ -272,9 +299,9 @@ int execute(int argc, char** argv) {
     bool testing = cmd == "test";
     bool staging = cmd == "stage-plugins";
     PluginOptions plugins;
-    std::string filter;
+    std::string filter, typeName;
     if (!testing && !run && !build && !bundle && cmd != "check" && cmd != "disasm" &&
-        cmd != "emit-c" && cmd != "doc" && !staging)
+        cmd != "emit-c" && cmd != "doc" && cmd != "expand" && !staging)
         throw std::runtime_error("unknown command '" + cmd + "', see rook --help");
     fs::path input, output;
     NativeOptions nativeOptions;
@@ -311,7 +338,9 @@ int execute(int argc, char** argv) {
         else if ((testing || run) && s == "--plugin") {
             runtime.push_back(s);
             runtime.push_back(next());
-        } else if (testing && s == "--filter")
+        } else if (cmd == "expand" && s == "--type")
+            typeName = next();
+        else if (testing && s == "--filter")
             filter = next();
         else if ((testing || run) && (s == "--limit" || s == "--frames" || s == "--input" ||
                                       s == "--assets" || s == "--renderer")) {
@@ -371,6 +400,12 @@ int execute(int argc, char** argv) {
     if (testing) return runTests(std::move(proj), filter, runtime, plugins, projOpts.offline);
     if (cmd == "doc") return writeDocs(proj, output);
     proj.opts.requireMain = cmd != "check";
+    auto shown = proj.assets();
+    if (run && !platform)
+        for (size_t i = 0; i + 1 < runtime.size() && runtime[i] != "--"; ++i)
+            if (runtime[i] == "--assets") shown = runtime[i + 1];
+    connectAssets(proj.opts, shown);
+    if (cmd == "expand") return expand(proj, typeName);
     Program p;
     std::optional<Watcher> watcher;
     AssetLog named;
@@ -385,10 +420,6 @@ int execute(int argc, char** argv) {
         p = watcher->start();
     } else
         p = compile(proj.entry, proj.opts);
-    auto shown = proj.assets();
-    if (run && !platform)
-        for (size_t i = 0; i + 1 < runtime.size() && runtime[i] != "--"; ++i)
-            if (runtime[i] == "--assets") shown = runtime[i + 1];
     if (!checksAssets(proj, shown)) named.uses.clear();
     if ((bundle || platform) && !bytecode) proj.unused = named.unused(p, shown);
     if (run)

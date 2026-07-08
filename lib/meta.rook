@@ -1,0 +1,82 @@
+//! Descriptions of types and files for functions that generate code. See `@derive` and `@generate`.
+namespace meta
+
+import core
+
+enum Kind {
+    Int, Float, Float32, Bool, String, Bytes
+    Array, Option, Map, Tuple, Function
+    Struct, Class, Enum, Interface
+    /// A type parameter of the declaration.
+    Parameter
+    Other
+}
+
+struct Type {
+    var kind: Kind
+    /// The name for people, such as `Item` or `[Int]`.
+    var name: String
+    /// How generated code spells this type. It works even if the library does not import the type.
+    var code: String
+    /// The element of an array or option, the key and value of a map, the parts of a tuple, the
+    /// result and parameters of a function, or the arguments of a generic type.
+    var arguments: [Type]
+}
+
+struct Field {
+    var name: String
+    var type: Type
+    /// The declaration gives an initial value.
+    var hasDefault: Bool
+    var isPublic: Bool
+}
+
+struct Variant {
+    var name: String
+    var fields: [Field]
+}
+
+struct Declaration {
+    var type: Type
+    /// The base class, or no element.
+    var base: [Type]
+    /// The fields that this declaration adds to its base class.
+    var fields: [Field]
+    var variants: [Variant]
+    /// The names of the methods in the source.
+    var methods: [String]
+    var hasConstructor: Bool
+    /// Every struct, class and enum that the fields and variants lead to, without this one.
+    var types: [Declaration]
+
+    /// The declaration of a type that a field leads to. Classes of the SDK have none.
+    fn find(type: Type) -> core.Option<Declaration> {
+        for item in this.types {
+            if item.type.code == type.code { return Some(item) }
+        }
+        return None
+    }
+}
+
+struct File {
+    /// The path inside the assets directory.
+    var name: String
+    var text: String
+}
+
+/// A string literal for generated code.
+fn quote(text: String) -> String {
+    var result = "\""
+    for part in __rook_text_points(text) {
+        result += match part {
+            34 => "\\\""
+            36 => "\\$"
+            92 => "\\\\"
+            10 => "\\n"
+            13 => "\\r"
+            9 => "\\t"
+            _ => __rook_text_from_points([part])[0]
+        }
+    }
+    return result + "\""
+}

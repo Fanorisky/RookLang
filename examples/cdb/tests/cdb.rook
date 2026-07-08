@@ -1,0 +1,49 @@
+import core
+import fs
+import strings
+import tests.bestiary as data
+
+private fn source() -> String { return core.expect(fs.readText("assets/bestiary.cdb")) }
+private fn read(text: String) -> data.Database { return core.expect(data.load(text)) }
+private fn problem(text: String) -> String {
+    return match data.load(text) { Ok(_) => "", Err(problem) => problem }
+}
+
+test "rows become typed values" {
+    let db = read(source())
+    assert(db.items.size() == 3 && db.items.has("herb") && !db.items.has("bread"), "table")
+    let sword = db.items.get(data.itemsSword)
+    assert(sword.name == "Iron sword" && sword.price == 30 && sword.weight == 2.5, "simple columns")
+    assert(sword.rarity == data.ItemsRarity.Common && sword.magic == core.Option<Bool>.None, "choice and option")
+    assert(sword.traits.heavy && sword.traits.two_handed && !sword.traits.class_, "flags")
+    assert(sword.effect == data.Effect.Burn(4, Some(2.5)), "custom type")
+    assert(sword.icon.x == 2 && sword.icon.width == 1 && sword.tint == 16711680, "tile and color")
+    assert(sword.parts.length == 1 && sword.parts[0].item == data.itemsHerb && sword.parts[0].count == 2, "list")
+    assert(sword.stats.damage == 7 && sword.stats.reach == core.Option<Float>.None, "properties")
+    let blade = db.items.get(core.valueOr(sword.upgrade, ""))
+    assert(blade.id == data.itemsMoonBlade && blade.effect == data.Effect.Summon(data.tableBat), "references")
+    assert(blade.rarity == data.ItemsRarity.VeryRare && blade.icon.height == 2, "second row")
+    assert(db.items.find("bread") == core.Option<data.Items>.None, "missing row")
+    assert(db.table.get(data.tableBat).home == data.TableHome.Forest, "choice by name")
+    assert(db.table.get(data.tableWolf).stats.damage == 4, "shared type")
+    assert(db.table.all()[1].type == "big" && db.notes[1].text == "second", "order")
+}
+
+test "a changed file is checked again" {
+    let text = source()
+    assert(read(strings.replace(text, "\"price\": 30,", "\"price\": 31,")).items.get("sword").price == 31, "new value")
+    for (part, other, message) in [
+        ("\"price\": 30,", "\"price\": \"a\",", "$.sheets[0].lines[0].price: "),
+        ("\"id\": \"herb\"", "\"id\": \"sword\"", "$.sheets[0].lines[2].id: another row"),
+        ("\"item\": \"herb\",", "\"item\": \"hreb\",", "$.sheets[0].lines[0].parts[0].item: no row"),
+        ("\"home\": 0", "\"home\": 2", "$.sheets[3].lines[1].home: unknown value 2"),
+        ("\"home\": 0", "\"home\": \"Sea\"", "$.sheets[3].lines[1].home: unknown value \"Sea\""),
+        ("\"name\": \"weight\"", "\"name\": \"mass\"", "the columns of the file changed"),
+        ("\"damage\": 7", "\"damage\": 7.5", "$.sheets[0].lines[0].stats.damage: ")
+    ] {
+        assert(strings.contains(text, part), part)
+        let found = problem(strings.replace(text, part, other))
+        assert(strings.startsWith(found, message), "${message} but got ${found}")
+    }
+    assert(problem("[") != "" && problem("{}") != "", "not this database")
+}

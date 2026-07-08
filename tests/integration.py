@@ -682,6 +682,196 @@ fn main() {{ print(files.Loader().load<Item>("table.json")) }}
         assert message in run(rook, "check", "loose/b.rook", code=1).stderr, text
 
 
+def language_server(*messages):
+    payload = b""
+    for i, (method, params) in enumerate(messages):
+        body = json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}).encode()
+        payload += f"Content-Length: {len(body)}\r\n\r\n".encode() + body
+    stream = subprocess.run([rook, "lsp"], input=payload, capture_output=True, timeout=30).stdout
+    replies, notes = {}, []
+    while stream:
+        header, stream = stream.split(b"\r\n\r\n", 1)
+        n = int(header.split(b":")[1])
+        message, stream = json.loads(stream[:n]), stream[n:]
+        if "id" in message:
+            replies[message["id"]] = message.get("result")
+        else:
+            notes.append(message["params"]["diagnostics"])
+    return replies, notes
+
+
+def generate():
+    for package in ("sync", "cdb"):
+        folder = repo / "examples" / package
+        run(rook, "check", folder)
+        os.chdir(folder)
+        assert " 0 failed" in run(rook, "test", f"tests/{package}.rook").stdout
+        os.chdir(tmp)
+    Path("src").mkdir()
+    Path("assets").mkdir()
+    Path("rook.json").write_text('{"name": "game", "entry": "src/main.rook", "dependencies": {}}')
+    names, data, main = Path("assets/names.lst"), Path("src/data.rook"), Path("src/main.rook")
+    Path("src/gen.rook").write_text("""namespace gen
+import core
+import env
+import meta
+import strings
+
+struct Entry { var name: String; var scale: Float }
+private fn double(value: Float) -> Float { return value * 2 }
+
+@generator("lst")
+fn names(file: meta.File, scale: Float = 1, prefix: String = "id", small: Bool = false) -> core.Result<String, String> {
+    var code = "fn all() -> [Entry] { return ["
+    var ids = ""
+    for line in strings.lines(file.text) {
+        if line == "" { continue }
+        if line == "bad" { return Err("a bad line") }
+        code += "Entry(${meta.quote(line)}, double(${scale})), "
+        ids += "const ${prefix}${line} = ${meta.quote(line)}\\n"
+    }
+    if small { ids = "" }
+    return Ok(code + "]}\\n" + ids)
+}
+@generator() fn home(file: meta.File) -> core.Result<String, String> { return Ok("//" + core.valueOr(env.get("HOME"), "")) }
+@generator() fn endless(file: meta.File) -> core.Result<String, String> {
+    var i = 0
+    while true { i += 1 }
+    return Ok("")
+}
+@generator() fn broken(file: meta.File) -> core.Result<String, String> { return Ok("const A = 1\\nfn f( {}") }
+@generator() fn wrong(file: meta.File) -> core.Result<String, String> { return Ok("\\nconst A: Int = 1\\nfn f() -> Int { return missing }") }
+@generator() fn imports(file: meta.File) -> core.Result<String, String> { return Ok("import fs") }
+fn plain(file: meta.File) -> core.Result<String, String> { return Ok("") }
+""")
+    names.write_text("Ann\nBob\n")
+    data.write_text('import gen\n@generate gen.names("names.lst", 2.5, "who")\n')
+    main.write_text("""import data as d
+fn show() { print("${d.all()[0].name} ${d.all().length} ${d.all()[0].scale} ${d.whoAnn}") }
+fn main() {
+    show()
+}
+""")
+    code = run(rook, "expand", ".").stdout
+    assert code.startswith('// src/data.rook:2 @generate gen.names("names.lst")\n'), code
+    assert 'const whoBob = "Bob"' in code, code
+    assert "no library generates code for the type X" in run(rook, "expand", ".", "--type", "X", code=1).stderr
+
+    assert run(rook, "run", ".").stdout == "Ann 2 5 Ann\n"
+    names.write_text("Ann\nbad\n")
+    assert "names.lst:1:1: error: a bad line" in run(rook, "run", ".", code=1).stderr
+
+    names.write_text("Ann\n")
+    main.write_text("import data as d\nfn main() { print(d.all()[0].scale) }")
+    assert run(rook, "build", ".", "--native", "-o", "native") and run("./native").stdout == "5\n"
+
+    main.write_text("import data as d\nfn main() {}")
+
+    def fails(code, message, extra=""):
+        data.write_text(f"import gen\n{extra}\n@generate {code}\n")
+        text = run(rook, "check", ".", code=1).stderr
+        assert message in text, (code, text)
+    fails('gen.names("nams.lst")', 'data.rook:3:21: error: asset "nams.lst" does not exist. Did you mean "names.lst"?')
+    fails('gen.names("../rook.json")', "does not exist")
+    fails('gen.names("names.lst", "a")', "expected Float")
+    fails('gen.names("names.lst", 1, "a", false, 2)', "wrong number of arguments for 'gen.names'")
+    fails('gen.names("names.lst", 1 + 1)', "@generate takes only literal arguments")
+    fails("gen.names(NAME)", "expects the name of a file in quotes first")
+    fails('gen.nams("names.lst")', "unknown function 'gen.nams'")
+    fails('gen.plain("names.lst")', "'gen.plain' is not marked with @generator")
+    fails('gen.home("names.lst")', "a generator can only use its arguments")
+    fails('gen.endless("names.lst")', "instruction limit exceeded")
+    fails('gen.broken("names.lst")', "in the code that @generate gen.broken(\"names.lst\") wrote: ")
+    fails('gen.broken("names.lst")', "in `fn f( {}`")
+    fails('gen.wrong("names.lst")', "unknown variable 'missing'")
+    fails('gen.wrong("names.lst")', "in `fn f() -> Int { return missing }`")
+    fails('gen.imports("names.lst")', "wrote an import")
+    fails('gen.names("names.lst")', "conflicts with a declaration in this module", "fn all() {}")
+    data.write_text('import meta\nimport core\n@generate own("names.lst")\n'
+                    '@generator() fn own(file: meta.File) -> core.Result<String, String> { return Ok("") }')
+    assert "needs a function from another file" in run(rook, "check", ".", code=1).stderr
+    Path("assets/other.txt").write_text("")
+    fails('gen.names("other.txt")', "has the wrong type, expected .lst")
+
+    # Libraries that write methods.
+    def rejects(code, message):
+        main.write_text(f"import gen\nimport derive\n{code}\nfn main() {{}}\n")
+        text = run(rook, "check", ".", code=1).stderr
+        assert message in text, (code, text)
+    Path("src/derive.rook").write_text("""namespace derive
+import core
+import meta
+@derivable(good) interface Good { fn count() -> Int }
+private fn good(type: meta.Declaration) -> core.Result<String, String> {
+    for field in type.fields { if field.type.kind == meta.Kind.Class { return Err(".${field.name}: no classes") } }
+    return Ok("fn count() -> Int { return this.${type.fields[0].name} }")
+}
+@derivable(more) interface More { fn count() -> Int }
+private fn more(type: meta.Declaration) -> core.Result<String, String> { return Ok("fn count() -> Int { return 1 }") }
+@derivable(less) interface Less { fn count() -> Int }
+private fn less(type: meta.Declaration) -> core.Result<String, String> { return Ok("") }
+@derivable(escape) interface Escape { fn count() -> Int }
+private fn escape(type: meta.Declaration) -> core.Result<String, String> { return Ok("}\\nfn free() {}\\nclass B {") }
+@derivable(adds) interface Adds { fn count() -> Int }
+private fn adds(type: meta.Declaration) -> core.Result<String, String> { return Ok("var x: Int = 1") }
+@derivable(shape) interface Shape { fn count() -> Int }
+private fn shape(type: Int) -> Int { return 1 }
+interface Bare { fn count() -> Int }
+""")
+    rejects("class C {}\n@derive(derive.Good)\nstruct A { var n: Int\nvar c: C }", "main.rook:6:5: error: no classes")
+    rejects('@derive(derive.Good)\nstruct A { var n: String }', "main.rook:3:9: error: in the code that @derive(derive.Good) wrote: ")
+    rejects("@derive(derive.Good)\nstruct A { var n = 1 }", "field 'n' needs a written type because of @derive")
+    rejects("@derive(derive.Good, derive.More)\nstruct A { var n: Int }", "two generators write the method 'count' of A")
+    rejects("@derive(derive.Good, derive.Good)\nstruct A { var n: Int }", "duplicate interface")
+    rejects("@derive(derive.Less)\nstruct A { var n: Int }", "A must implement derive::Less.count")
+    rejects("@derive(derive.Escape)\nstruct A { var n: Int }", "wrote something other than methods")
+    rejects("@derive(derive.Adds)\nstruct A { var n: Int }", "wrote something other than methods")
+    rejects("@derive(derive.Shape)\nstruct A { var n: Int }", "a @derivable generator has the form")
+    rejects("@derive(derive.Bare)\nstruct A { var n: Int }", "has no generator, implement it by hand")
+    rejects("@derive(derive.God)\nstruct A { var n: Int }", "unknown interface 'derive.God'")
+    rejects("struct G<T> { var n: [G<[T]>] = [] }\n@derive(derive.Good)\nstruct A { var g: G<Int> }", "more than 512 other types")
+    rejects("@derive(derive.Good)\nfn f() {}", "@derive requires a class, struct or enum")
+    rejects("@derivable(f)\nclass A {}", "@derivable requires an interface or trait")
+    rejects("@derivable(f)\ninterface A { fn x() }", "unknown function 'f' in @derivable")
+    rejects("@wrong(f)\nclass A {}", "unknown annotation")
+    rejects("@generator()\nfn g() {}", "a @generator is a public function whose first parameter is a meta.File")
+    rejects("enum E { fn f() {} }", "enum variants come before its methods")
+    Path("src/loop.rook").write_text(Path("src/derive.rook").read_text().replace("namespace derive", "namespace loop")
+                                     + "@derive(More) struct Self { var n: Int = 1 }")
+    rejects("import loop", "depends on this file, move the type to another file")
+
+    # Editors complete generated names and mark the annotation.
+    names.write_text("Ann\n")
+    data.write_text('import gen\n@generate gen.names("names.lst")\n')
+    text = "import data as d\nimport derive\n@derive(derive.Good)\nstruct A { var n: Int }\nfn main() { print(A(1).count(), d.idAnn) }\n"
+    text = text.replace("print(A(1).count(), d.idAnn)", "print(A(1).count()); print(d.idAnn)")
+    uri = (Path.cwd() / "src/main.rook").as_uri()
+    doc = {"uri": uri, "version": 1, "languageId": "rook"}
+
+    def at(line, column):
+        return {"textDocument": doc, "position": {"line": line, "character": column}}
+    replies, notes = language_server(
+        ("textDocument/didOpen", {"textDocument": {**doc, "text": text}}),
+        ("textDocument/completion", at(4, 0)),
+        ("textDocument/hover", at(4, 26)),
+        ("textDocument/definition", at(4, 26)),
+        ("textDocument/definition", at(4, 45)),
+        ("textDocument/documentSymbol", {"textDocument": doc}),
+        ("textDocument/didChange", {"textDocument": doc, "contentChanges": [{"text": text.replace("n: Int", "n: String").replace("A(1)", "A(str(1))")}]}))
+    assert notes[0] == [], notes[0]
+    labels = {item["label"] for item in replies[1]}
+    assert {"count", "d.idAnn", "d.all"} <= labels, labels
+    assert replies[2]["contents"]["value"] == "fn A.count() -> Int", replies[2]
+    assert replies[3]["range"]["start"]["line"] == 2, replies[3]
+    assert replies[4]["uri"].endswith("src/data.rook") and replies[4]["range"]["start"]["line"] == 1, replies[4]
+    assert "count" not in {item["name"] for item in replies[5]}
+    assert notes[1][0]["range"]["start"] == {"line": 2, "character": 8}, notes[1]
+    names.write_text("bad\n")
+    doc = {"uri": (Path.cwd() / "src/data.rook").as_uri(), "version": 1, "languageId": "rook"}
+    _, notes = language_server(("textDocument/didOpen", {"textDocument": {**doc, "text": data.read_text()}}))
+    assert notes[0][0]["range"]["start"] == {"line": 1, "character": 20} and "a bad line" in notes[0][0]["message"], notes
+
+
 def lsp():
     Path("game/assets").mkdir(parents=True)
     Path("game/assets/hero.png").write_text("")

@@ -1,0 +1,66 @@
+import collections
+import core
+import meta
+import strings
+
+@derivable(write)
+interface Described {
+    fn describe(out: Lines)
+    fn size() -> Int
+}
+/// Names that the program under test also uses.
+class Lines {
+    var all: [String] = []
+    fn add(text: String) { this.all.push(helper(text)) }
+}
+private fn helper(text: String) -> String { return "<" + text + ">" }
+
+private fn write(type: meta.Declaration) -> core.Result<String, String> {
+    var code = "fn size() -> Int { return ${type.types.length} }\nfn describe(out: Lines) {\n"
+    code += "out.add(${meta.quote("${type.type.name} \"\${1}\" \\")})\n"
+    for field in type.fields {
+        code += "out.add(${meta.quote(field.name + ":" + field.type.name + (match field.hasDefault { true => "=", false => "" }))})\n"
+        if field.type.kind == meta.Kind.Enum { code += "this.show(this.${field.name}, out)\n" }
+    }
+    if type.type.kind == meta.Kind.Enum {
+        code += "match this {\n"
+        for variant in type.variants { code += arm(variant, "out") }
+        code += "}\n"
+    }
+    code += "}\n"
+    var done = false
+    for field in type.fields {
+        if field.type.kind != meta.Kind.Enum || done { continue }
+        done = true
+        code += "private fn show(value: ${field.type.code}, out: Lines) {\nmatch value {\n"
+        match type.find(field.type) {
+            Some(found) => { for variant in found.variants { code += arm(variant, "out") } }
+            None => { return Err(".${field.name}: no declaration") }
+        }
+        code += "}\n}\n"
+    }
+    return Ok(code)
+}
+private fn arm(variant: meta.Variant, out: String) -> String {
+    var names: [String] = []
+    for field in variant.fields { names.push(field.name) }
+    var slots = ""
+    if names.length > 0 { slots = "(${strings.join(names, ", ")})" }
+    return "${variant.name}${slots} => { ${out}.add(${meta.quote(variant.name)}) }\n"
+}
+
+@derivable(copyFields)
+interface Resettable { fn reset() }
+private fn copyFields(type: meta.Declaration) -> core.Result<String, String> {
+    var code = "private fn show() -> Int { return ${type.fields.length} }\nfn reset() {\nassert(this.show() == ${type.fields.length}, \"own helper\")\n"
+    for field in type.fields {
+        if field.type.kind == meta.Kind.Int { code += "this.${field.name} = 0\n" }
+    }
+    return Ok(code + "}\n")
+}
+
+fn lines<T: Described>(value: T) -> String {
+    let out = Lines()
+    value.describe(out)
+    return strings.join(out.all, "")
+}

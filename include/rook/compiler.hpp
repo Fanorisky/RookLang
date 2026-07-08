@@ -9,6 +9,9 @@ namespace rook {
 struct Diagnostic : std::runtime_error {
     std::string path, message;
     Loc loc;
+    // The annotation that led to a mistake in another file, or an empty path.
+    std::string from{};
+    Loc fromLoc{};
     Diagnostic(std::string path, Loc loc, std::string msg);
 };
 
@@ -36,6 +39,8 @@ struct SourceSymbol {
     Loc loc;
     // The function takes the name of a file.
     bool asset = false;
+    // Written by a library. The location is the annotation.
+    bool generated = false;
 };
 struct TestCase {
     std::string name;
@@ -75,6 +80,12 @@ struct SourceIdentity {
     std::map<std::string, std::vector<std::string>> enums;
     std::map<std::string, Closure> closures;
 };
+// Code that a library wrote for an annotation such as @derive.
+struct Expansion {
+    std::string path;
+    Loc loc;
+    std::string annotation, type, code;
+};
 struct CompileOptions {
     // Without sdkRoots, a root that does not hold the entry file counts as one.
     std::vector<fs::path> roots;
@@ -86,6 +97,13 @@ struct CompileOptions {
     std::function<void(const TestCase&)> test;
     // Only the project's own code is reported, not packages or the SDK.
     std::function<void(const AssetUse&)> asset{};
+    std::function<void(const Expansion&)> expansion{};
+    // Where @generate finds files. The overlay is asked for their text first.
+    fs::path assets{};
+    // Explains why a file cannot be used, or returns an empty string.
+    std::function<std::string(const AssetUse&)> assetProblem{};
+    // Finds the place in a text that a generator's message is about.
+    std::function<Loc(const std::string& text, const std::string& message)> locate{};
     std::vector<fs::path> sdkRoots;
     std::map<std::string, PackageContext> packageGraph;
     std::map<std::string, std::string> rootPackages;

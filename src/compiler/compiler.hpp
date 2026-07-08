@@ -55,6 +55,30 @@ struct Compilation {
     // Public source name -> modules that export it, for "unknown name" errors.
     std::map<std::string, std::set<int>> exporters;
     std::map<std::pair<int, size_t>, PackageImport> packageImports;
+    // The names that generated code can use, for each module that has a generator.
+    std::map<int, std::map<std::string, std::string>> scopes;
+    // Code written by a library has a file index of its own until the program is complete.
+    struct Origin {
+        Loc at;
+        int library;
+        std::string label, code;
+        std::string explain(const std::string& message, int line) const;
+    };
+    std::map<int, Origin> origins;
+    std::vector<size_t> sourceHashes;
+    // Every module that a module imports, directly or not, and the module itself.
+    std::set<int> closure(int module) const;
+    bool sameFile(int declared, int used) const;
+    int addOrigin(Origin origin);
+    std::vector<std::vector<std::string>> generate(int library, const std::vector<std::string>& calls,
+                                                   const std::map<std::string, std::string>& names,
+                                                   const std::vector<Loc>& at,
+                                                   const CompileOptions&) const;
+    void derive(const CompileOptions&);
+    void generateModules(const CompileOptions&);
+    void describeMethod(const ast::Object&, const ast::Fn&,
+                        const std::function<void(const SourceSymbol&)>& report) const;
+    void removeOrigins();
     std::vector<const ast::Object*> objects;
     std::vector<std::vector<int>> defaults;
     struct Member {
@@ -154,9 +178,15 @@ struct Compilation {
     void link(bool requireMain);
     void lower(int index);
 };
-struct Contents {
-    const std::vector<AssetUse>& uses;
-    const std::vector<std::string>& texts;
+// Reports of a program that runs inside the compiler, one for each call of `report`.
+struct Reports {
+    std::vector<std::vector<std::string>> all;
+    std::string failure;
 };
-Program compile(const fs::path& input, const CompileOptions&, const Contents*);
+inline constexpr auto reportName = "$content";
+using Extend = std::function<void(Compilation&)>;
+// `extend` replaces main after the names are resolved. The program can only compute.
+Program compile(const fs::path& input, const CompileOptions&, const Extend& extend);
+Reports runIsolated(const fs::path& input, CompileOptions, const Extend& extend, size_t bytes,
+                    const char* refusal);
 } // namespace rook

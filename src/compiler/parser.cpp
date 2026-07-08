@@ -495,15 +495,77 @@ class Parser {
             } while (eat(",") && !is(")"));
         want(")");
     }
-    std::optional<AssetMark> annotation() {
-        if (!eat("@")) return std::nullopt;
-        if (cur().text != "asset" || cur().kind != Kind::Id) error("unknown annotation, expected @asset");
-        ++at;
-        AssetMark mark{};
+    Token checker{};
+    struct Marks {
+        std::optional<AssetMark> asset;
+        std::vector<Token> derives;
+        std::optional<Token> derivable;
+        std::optional<GeneratorMark> generator;
+    };
+    Generate generation() {
+        at += 2;
+        Generate mark{cur(), {}};
+        mark.function.text = pathName();
         want("(");
+        if (cur().kind != Kind::String || cur().text.empty())
+            error("@generate expects the name of a file in quotes first");
+        do {
+            mark.arguments.push_back(expression());
+        } while (eat(",") && !is(")"));
+        want(")");
+        if (mark.arguments[0].kind != E::String)
+            throw Diagnostic(path, mark.arguments[0].token.loc,
+                             "@generate expects the name of a file in quotes first");
+        end();
+        return mark;
+    }
+    Marks annotations() {
+        Marks marks;
+        while (eat("@")) {
+            const auto name = cur();
+            bool repeated = false;
+            if (name.text == "asset")
+                repeated = marks.asset.has_value();
+            else if (name.text == "derive")
+                repeated = !marks.derives.empty();
+            else if (name.text == "derivable")
+                repeated = marks.derivable.has_value();
+            else if (name.text == "generator")
+                repeated = marks.generator.has_value();
+            else if (name.text == "generate")
+                error("@generate stands alone at the top level of a file");
+            else
+                error("unknown annotation, expected @asset, @derive, @derivable, @generate or "
+                      "@generator");
+            ++at;
+            if (repeated) throw Diagnostic(path, name.loc, "duplicate annotation @" + name.text);
+            want("(");
+            if (name.text == "asset")
+                {
+                auto types = extensions(name.text);
+                marks.asset = AssetMark{std::move(types), std::move(checker)};
+            }
+            else if (name.text == "generator")
+                marks.generator = GeneratorMark{extensions(name.text)};
+            else if (name.text == "derivable")
+                marks.derivable = id();
+            else
+                do {
+                    auto token = cur();
+                    token.text = pathName();
+                    marks.derives.push_back(std::move(token));
+                } while (eat(",") && !is(")"));
+            want(")");
+        }
+        return marks;
+    }
+    // File extensions, and the name of a function at the end of an @asset annotation.
+    std::vector<std::string> extensions(const std::string& annotation) {
+        std::vector<std::string> types;
+        checker = {};
         if (!is(")")) do {
-                if (cur().kind == Kind::Id) {
-                    mark.check = id();
+                if (annotation == "asset" && cur().kind == Kind::Id) {
+                    checker = id();
                     break;
                 }
                 auto& text = cur().text;
@@ -511,11 +573,18 @@ class Parser {
                     !std::ranges::all_of(text, [](unsigned char c) {
                         return std::islower(c) || std::isdigit(c);
                     }))
-                    error("@asset expects file extensions such as \"png\"");
-                mark.types.push_back(ts[at++].text);
+                    error("@" + annotation + " expects file extensions such as \"png\"");
+                types.push_back(ts[at++].text);
             } while (eat(","));
-        want(")");
-        return mark;
+        return types;
+    }
+    // Annotations of a declaration that is not the kind they apply to.
+    void placed(const Marks& marks, bool function, bool type, bool contract,
+                bool top = true) {
+        if (marks.asset && !function) error("@asset requires a function");
+        if (marks.generator && (!function || !top)) error("@generator requires a function of a file");
+        if (!marks.derives.empty() && !type) error("@derive requires a class, struct or enum");
+        if (marks.derivable && !contract) error("@derivable requires an interface or trait");
     }
     void annotate(Fn& f, std::optional<AssetMark> asset) {
         if (asset && std::ranges::find(f.params, "String", &Slot::type) == f.params.end())
@@ -621,10 +690,21 @@ class Parser {
         obj.flavor = Flavor::Enum;
         obj.name = id();
         obj.generics = typeParams();
+        if (eat("implements")) do {
+                obj.implements.push_back(type());
+            } while (eat(","));
         want("{");
         if (is("}")) error("enum needs at least one variant");
         size_t offset = 1;
         while (!eat("}")) {
+            if (is("fn") || is("private") || is("public") || is("async") || is("coroutine")) {
+                if (obj.variants.empty()) error("enum variants come before its methods");
+                auto access = visibility();
+                obj.methods.push_back(function());
+                obj.methods.back().access = access;
+                continue;
+            }
+            if (!obj.methods.empty()) error("enum variants come before its methods");
             auto name = id();
             Fn payload{};
             if (is("(")) parameters(payload);
@@ -645,10 +725,10 @@ class Parser {
             } while (eat(","));
         want("{");
         while (!eat("}")) {
-            auto asset = annotation();
+            auto marks = annotations();
             auto access = visibility();
-            if (asset && !is("fn") && !is("override") && !is("async") && !is("coroutine"))
-                error("@asset requires a function");
+            placed(marks, is("fn") || is("override") || is("async") || is("coroutine"), false, false,
+                   false);
             if (eat("constructor")) {
                 if (obj.constructor) error("duplicate constructor");
                 Fn f{};
@@ -678,7 +758,7 @@ class Parser {
                         obj.generics.end())
                         error("method type parameter shadows class parameter '" + param.name + "'");
                 method.access = access;
-                annotate(method, std::move(asset));
+                annotate(method, std::move(marks.asset));
                 obj.methods.push_back(std::move(method));
             }
         }
@@ -726,10 +806,14 @@ class Parser {
                     constants.erase(constants.begin() + before, constants.end());
                 continue;
             }
-            auto asset = annotation();
+            if (is("@") && ts[at + 1].text == "generate") {
+                m.generates.push_back(generation());
+                continue;
+            }
+            auto marks = annotations();
             auto access = visibility();
-            if (asset && !is("fn") && !is("extern") && !is("async") && !is("coroutine"))
-                error("@asset requires a function");
+            placed(marks, is("fn") || is("extern") || is("async") || is("coroutine"),
+                   is("class") || is("struct") || is("enum"), is("interface") || is("trait"));
             if (access == Access::Protected) error("protected requires a class member");
             if (eat("macro")) {
                 m.macros.push_back(macro(access));
@@ -756,7 +840,7 @@ class Parser {
                 bool calc = eat("comptime");
                 bool external = eat("extern");
                 if (external && eat("plugin")) {
-                    if (asset) error("@asset requires a function");
+                    if (marks.asset) error("@asset requires a function");
                     if (calc || access != Access::Public)
                         error("plugin declarations must be public runtime functions");
                     if (cur().kind != Kind::String || !plugin::identifier(cur().text))
@@ -778,11 +862,20 @@ class Parser {
                 if (fn.external && access != Access::Public)
                     error("external binding must be public");
                 fn.access = access;
-                annotate(fn, std::move(asset));
+                annotate(fn, std::move(marks.asset));
+                if (marks.generator &&
+                    (fn.params.empty() || !fn.generics.empty() || fn.external || fn.compileOnly ||
+                     fn.async || fn.coroutine || access != Access::Public))
+                    throw Diagnostic(path, fn.name.loc,
+                                     "a @generator is a public function whose first parameter is a "
+                                     "meta.File");
+                fn.generator = std::move(marks.generator);
                 m.functions.push_back(std::move(fn));
                 continue;
             }
             m.objects.back().access = access;
+            m.objects.back().derives = std::move(marks.derives);
+            m.objects.back().derivable = std::move(marks.derivable);
         }
         m.constants = std::move(constants);
         return m;
