@@ -43,12 +43,13 @@ struct Locator {
     std::string repo;       // Preserves original validated display casing (.git stripped)
     std::string lowerOwner; // Lowercase canonical owner
     std::string lowerRepo;  // Lowercase canonical repo
+    std::string package;    // Name after '#', for a repository with several packages
     RevisionSpec revision;
 
     bool isLocal() const noexcept { return kind == LocatorKind::LocalPath; }
     bool isGit() const noexcept { return kind == LocatorKind::GitHub; }
 
-    // Canonical identity: "github:<lowercase_owner>/<lowercase_repo>" (empty for LocalPath)
+    // Canonical identity: "github:<lowercase_owner>/<lowercase_repo>[#<package>]" (empty for LocalPath)
     std::string canonicalId() const;
 
     // Display repository slug: "<Owner>/<Repo>"
@@ -57,7 +58,7 @@ struct Locator {
     // Lowercase repository slug: "<lowercase_owner>/<lowercase_repo>"
     std::string canonicalRepoSlug() const;
 
-    // Canonical base source without revision: "github:<Owner>/<Repo>"
+    // Canonical base source without revision: "github:<Owner>/<Repo>[#<package>]"
     std::string canonicalSource() const;
 
     // Formats canonical manifest dependency specifier:

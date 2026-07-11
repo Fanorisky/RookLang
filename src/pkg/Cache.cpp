@@ -778,7 +778,8 @@ fs::path PackageCache::resolveCacheRoot() {
 }
 
 std::string PackageCache::cacheKeyForId(std::string_view canonicalId) {
-    return sha256Hex(toLowerAscii(canonicalId));
+    // Packages of one repository share its commits.
+    return sha256Hex(toLowerAscii(canonicalId.substr(0, canonicalId.find('#'))));
 }
 
 std::string PackageCache::resolveRemoteUrl(std::string_view ownerRepo,

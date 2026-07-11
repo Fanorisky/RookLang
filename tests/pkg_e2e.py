@@ -1304,6 +1304,28 @@ def scenario_23_registry():
         fresh = {"ROOK_PKG_CACHE": str(sb.work / "empty-cache"), "ROOK_REGISTRY": str(index)}
         sb.rook("install", "--frozen", "--offline", cwd=real, env_extra=fresh)
         assert sb.rook("run", "--offline", "--frozen", cwd=real, env_extra=fresh).stdout == "42\n"
+        # Packages of one repository work together.
+        for package in ("sync", "cdb"):
+            sb.rook("add", "registry:" + package, "--offline", cwd=real)
+        (real / "src/main.rook").write_text("""import scoreboard
+import sync
+import cdb
+@derive(sync.Synced)
+struct Point { var x: Int }
+fn main() {
+    print(sync.Sender<Point>().changes(Point(5)))
+    print(cdb.Table<Int>().size() + scoreboard.Scores().submit("Ada", 42))
+}
+""")
+        sb.rook("install", "--frozen", "--offline", cwd=real, env_extra=fresh)
+        assert sb.rook("run", "--offline", "--frozen", cwd=real, env_extra=fresh).stdout.endswith("42\n")
+        declared = json.loads((real / "rook.json").read_text())["dependencies"]
+        assert declared["sync"].startswith("github:Fanorisky/RookLang#sync@"), declared
+        wrong = declared["sync"].replace("#sync", "#swim")
+        err = sb.rook("add", wrong, "--offline", cwd=real, env_extra=fresh, expect_ok=False)
+        assert_err_code(err, "RPKG002")
+        sb.rook("remove", "cdb", cwd=real, env_extra=fresh)
+        assert set(json.loads((real / "rook.json").read_text())["dependencies"]) == {"scoreboard", "sync"}
         service = sb.work / "score_service"
         fixture = Path(__file__).resolve().parents[1] / "examples" / "score_service"
         shutil.copytree(fixture, service, ignore=shutil.ignore_patterns("out"))

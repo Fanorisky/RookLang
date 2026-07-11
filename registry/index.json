@@ -11,6 +11,14 @@
       "native": true
     },
     {
+      "name": "cdb",
+      "version": "1.0.0",
+      "description": "Files of the CastleDB editor as structs, checked while compiling",
+      "source": "github:Fanorisky/RookLang",
+      "commit": "b7173c48110cf23caf47c3dd31d67ca3075994b5",
+      "integrity": "sha256:554ae46939e9c8a2a909f3e6c9cd7d16e52ea5e57701e865cdbf906ffab2786d"
+    },
+    {
       "name": "grid",
       "version": "1.0.0",
       "description": "A* paths, flow fields, rays and line of sight on square cells",
@@ -59,6 +67,14 @@
       "commit": "8ba1fa481a7aca526c8907b478c3bcb04846fb77",
       "integrity": "sha256:18f71294338ad9f82347c59d2d947a6fa78210dc51c9211319bd4633fea04959",
       "native": true
+    },
+    {
+      "name": "sync",
+      "version": "1.0.0",
+      "description": "Send only the changes of a struct over a network",
+      "source": "github:Fanorisky/RookLang",
+      "commit": "92ee143047787d9d0b8debaa7bd2b211b1a85f89",
+      "integrity": "sha256:a5c431e8c71d8b6c970540599c6422a43c22c373340dc76d6e3501a90a62323c"
     },
     {
       "name": "tilemaps",
