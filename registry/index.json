@@ -15,8 +15,8 @@
       "version": "1.0.0",
       "description": "Files of the CastleDB editor as structs, checked while compiling",
       "source": "github:Fanorisky/RookLang",
-      "commit": "b7173c48110cf23caf47c3dd31d67ca3075994b5",
-      "integrity": "sha256:554ae46939e9c8a2a909f3e6c9cd7d16e52ea5e57701e865cdbf906ffab2786d"
+      "commit": "a4eae5d7307e62dcc4deb4be9d2e88e80bcdd4b8",
+      "integrity": "sha256:7c2376353f169e023a4fdcb17fa6f5508be69bb5b7f76e3594e4af1dd09ff541"
     },
     {
       "name": "grid",
@@ -73,8 +73,8 @@
       "version": "1.0.0",
       "description": "Send only the changes of a struct over a network",
       "source": "github:Fanorisky/RookLang",
-      "commit": "92ee143047787d9d0b8debaa7bd2b211b1a85f89",
-      "integrity": "sha256:a5c431e8c71d8b6c970540599c6422a43c22c373340dc76d6e3501a90a62323c"
+      "commit": "171b464e1a2ce365f66dc909d0cb78bfa6a447c2",
+      "integrity": "sha256:93a0f0e892df8081bf7d4fa7a0efbad29ebe927b3779cdebe94a4cf08e4b1a6b"
     },
     {
       "name": "tilemaps",
