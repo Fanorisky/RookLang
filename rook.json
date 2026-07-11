@@ -1,0 +1,7 @@
+{
+  "name": "cdb",
+  "version": "1.0.0",
+  "type": "library",
+  "entry": "src/lib.rook",
+  "dependencies": {}
+}

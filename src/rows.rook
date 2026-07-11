@@ -1,0 +1,71 @@
+// What the written code uses to read rows. The rows are checked before, so a value that is
+// missing here is one that the file may leave out.
+import collections
+import core
+import json
+import schema
+import table
+
+// Reads a file that has the same columns as the one the program was compiled with.
+fn matching(text: String, skip: String, signature: String) -> core.Result<File, String> {
+    let file = open(text, skip)?
+    if file.signature() != signature {
+        return Err("the columns of the file changed, compile the program again")
+    }
+    return Ok(file)
+}
+fn lines<T>(file: File, name: String, read: fn(json.Value) -> T) -> [T] {
+    match file.sheet(name) {
+        None => { return [] }
+        Some(sheet) => { return collections.map(sheet.lines, read) }
+    }
+}
+fn table<T>(file: File, name: String, key: String, read: fn(json.Value) -> T) -> Table<T> {
+    let result = Table<T>()
+    match file.sheet(name) {
+        None => {}
+        Some(sheet) => {
+            for line in sheet.lines { result.add(textOf(find(line, key)), read(line)) }
+        }
+    }
+    return result
+}
+
+fn find(row: json.Value, name: String) -> json.Value {
+    return match row {
+        Object(fields) => core.valueOr(fields.get(name), json.Value.Null)
+        _ => json.Value.Null
+    }
+}
+fn part(value: json.Value, index: Int) -> json.Value {
+    match value {
+        Array(items) => { if index < items.length { return items[index] } }
+        _ => {}
+    }
+    return json.Value.Null
+}
+fn optional<T>(value: json.Value, read: fn(json.Value) -> T) -> core.Option<T> {
+    if value == json.Value.Null { return None }
+    return Some(read(value))
+}
+fn rows<T>(value: json.Value, read: fn(json.Value) -> T) -> [T] {
+    return match value {
+        Array(items) => collections.map(items, read)
+        _ => []
+    }
+}
+fn textOf(value: json.Value) -> String { return match value { Text(text) => text, _ => "" } }
+fn flagOf(value: json.Value) -> Bool { return match value { Boolean(flag) => flag, _ => false } }
+fn wholeOf(value: json.Value) -> Int { return match json.asInt(value) { Ok(number) => number, Err(_) => 0 } }
+fn realOf(value: json.Value) -> Float { return match json.asFloat(value) { Ok(number) => number, Err(_) => 0.0 } }
+fn anyOf(value: json.Value) -> json.Value { return value }
+fn tileOf(value: json.Value) -> Tile {
+    return match json.fromValue<Tile>(value) { Ok(tile) => tile, Err(_) => Tile("", 0, 0, 0) }
+}
+// The index of a value that is stored as a number or as its name.
+fn position(value: json.Value, names: [String]) -> Int {
+    return match value {
+        Text(name) => collections.indexOf(names, name)
+        _ => wholeOf(value)
+    }
+}

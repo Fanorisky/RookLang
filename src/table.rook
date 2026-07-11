@@ -1,0 +1,39 @@
+import collections
+import core
+
+/// The rows of a sheet that has IDs.
+class Table<T> {
+    private var items: [T] = []
+    private var places: collections.Map<String, Int> = collections.Map<String, Int>()
+
+    fn size() -> Int { return this.items.length }
+    /// The rows in the order of the file.
+    fn all() -> [T] { return this.items }
+    fn has(id: String) -> Bool { return this.places.contains(id) }
+    fn find(id: String) -> core.Option<T> {
+        return match this.places.get(id) {
+            Some(place) => Some(this.items[place])
+            None => None
+        }
+    }
+    /// The row with an ID that the file is known to have, such as one of the constants.
+    fn get(id: String) -> T {
+        let place = core.valueOr(this.places.get(id), -1)
+        assert(place >= 0, "no row has the ID ${id}")
+        return this.items[place]
+    }
+    fn add(id: String, item: T) {
+        if id != "" { this.places.set(id, this.items.length) }
+        this.items.push(item)
+    }
+}
+
+/// A part of an image, measured in tiles of `size` pixels.
+struct Tile {
+    var file: String
+    var size: Int
+    var x: Int
+    var y: Int
+    var width: Int = 1
+    var height: Int = 1
+}
