@@ -943,7 +943,7 @@ def lsp():
     Path("game/assets/hero.png").write_text("")
     Path("game/rook.json").write_text('{"name": "game", "entry": "main.rook", "dependencies": {}}')
     asset = {"uri": (Path.cwd() / "game/main.rook").as_uri(), "version": 1, "languageId": "rook"}
-    loads = '@asset("png") fn load(name: String) {}\nfn main() { load("🌙.png"); print(""); print(down("🌙🌙")) }'
+    loads = '@asset("png") fn load(name: String) {}\nfn main() { load("🌙.png"); print(""); print(down("🌙🌙"))\nprint(texture("hero.png")) }'
     uri = (Path.cwd() / "new file.rook").as_uri()
     doc = {"uri": uri, "version": 1, "languageId": "rook"}
     position = {"textDocument": doc, "position": {"line": 1, "character": 19}}
@@ -973,6 +973,7 @@ fn main() { let x = t.Rank(4);  print(x.amount) }
         {"method": "textDocument/didOpen", "params": {"textDocument": {**asset, "text": loads}}},
         {"id": 10, "method": "textDocument/completion", "params": {"textDocument": asset, "position": {"line": 1, "character": 18}}},
         {"id": 11, "method": "textDocument/completion", "params": {"textDocument": asset, "position": {"line": 1, "character": 35}}},
+        {"id": 12, "method": "textDocument/completion", "params": {"textDocument": asset, "position": {"line": 2, "character": 15}}},
         {"id": 5, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -1015,7 +1016,8 @@ fn main() { let x = t.Rank(4);  print(x.amount) }
     assert [missing["range"][end]["character"] for end in ("start", "end")] == [17, 25], missing
     assert [item["label"] for item in results[12]["result"]] == ["hero.png"]
     assert len(results[13]["result"]) > 20
-    assert results[14]["result"] is None
+    assert [item["label"] for item in results[14]["result"]] == ["hero.png"], results[14]
+    assert results[15]["result"] is None
 
 
 def native():

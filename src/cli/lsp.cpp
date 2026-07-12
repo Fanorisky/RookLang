@@ -259,7 +259,9 @@ struct LanguageServer::State {
                 items.push_back({{"label", "key." + std::string(1, c)}, {"kind", 21}});
             return items;
         }
-        if (!indices.at(file).loaders.contains(function)) return std::nullopt;
+        if (function != "texture" && function != "sound" && function != "meshLoad" &&
+            !indices.at(file).loaders.contains(function))
+            return std::nullopt;
         const AssetCheck check(project(file).assets());
         for (auto& name : check.files())
             items.push_back({{"label", name}, {"kind", 17}});
