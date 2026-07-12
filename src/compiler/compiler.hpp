@@ -121,6 +121,7 @@ struct Compilation {
     };
     std::map<int, AssetParameter> assetFunctions, assetExternals;
     std::function<void(const AssetUse&)> reportAsset;
+    std::function<void(const Warning&)> warn;
 
     [[noreturn]] void fail(Loc loc, const std::string& message) const;
     // Two types that read alike are followed by the file that declares them.

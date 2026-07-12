@@ -7,6 +7,8 @@
 - Enums can implement interfaces and have methods.
 - `core.expect` takes the value of a result that must not fail.
 - `@asset("png")` before a function says that it takes the name of a file. `rook check`, `build`, `bundle` and `test` then report names that do not exist in the project's `assets` directory, `rook run` warns about them, and the language server completes them. The built-in `texture()` and `sound()` are checked the same way.
+- `rook check`, `build`, `run` and editors warn when `down()`, `pressed()` or `released()` get the name of a key that does not exist, and suggest the nearest one.
+- After a dot, the language server completes the members of that value, also while the line does not compile yet. Inside `down("")` it lists the keys.
 - `json` converts enums with values, as in `{"Poison": {"time": 3}}`, and structs that implement `json.Key`, as plain text. `json.links` lists the keys in a value.
 - `@asset("json", check)` runs a function on the text of the file while compiling, and reports mistakes with their line in that file.
 - `rook bundle` lets the SDK put the assets into one file. `--loose` keeps the folder, and `--patch` writes only what changed since an earlier bundle.

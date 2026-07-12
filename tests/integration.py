@@ -186,6 +186,19 @@ def cli():
     Path("demo/rook.json").write_text(json.dumps(manifest))
     os.environ["ROOK_PLATFORM_TOOLS"] = str(Path("tools").resolve())
     assert "no 'fake' platform" in run(rook, "build", "demo", "--target", "fake", code=1).stderr
+    keys = source("""const JUMP = "SpaceBar"
+fn use(name: String) -> Bool { return down(name) }
+fn main() {
+    use("anything")
+    print(down("w") || down("KEY.W") || down("é") || down("mouse.left") || down("Left Shift"))
+    print(down("spcae") || pressed(JUMP) || released("gamepad.a") || down("arrowup") || down("ww"))
+}
+""")
+    warned = run(rook, "check", keys).stderr
+    assert warned.count("warning: there is no key named") == 5 and "error" not in warned, warned
+    assert ":6:16: warning: there is no key named \"spcae\". Did you mean \"space\"?" in warned, warned
+    for name in ("SpaceBar", "gamepad.a", "arrowup", "ww"):
+        assert f'"{name}"' in warned, warned
     assert "requires build, run or test" in run(rook, "check", "demo", "--target", "fake", code=1).stderr
     assert "requires --target" in run(rook, "build", "demo", "--release", code=1).stderr
     if os.name != "nt":
@@ -874,12 +887,63 @@ interface Bare { fn count() -> Int }
     assert notes[0][0]["range"]["start"] == {"line": 1, "character": 20} and "a bad line" in notes[0][0]["message"], notes
 
 
+def members():
+    Path("shapes.rook").write_text("""namespace shapes
+class Shape {
+    var width: Float = 1
+    private var secret: Int = 0
+    protected var inner: Int = 0
+    fn grow(by: Float) -> Shape { return this }
+}
+class Square extends Shape { var side: Float = 2 }
+fn make() -> Square { return Square() }
+""")
+    whole = """import shapes
+enum Mode { Idle, Run(speed: Float) }
+class Hero {
+    var body: shapes.Square = shapes.Square()
+    var parts: [shapes.Shape] = []
+    private var lives: Int = 3
+    fn act(other: shapes.Shape) {
+        let made = shapes.make().grow(2)
+        for part in this.parts { part.grow(1) }
+        // HERE
+    }
+}
+fn main() { Hero().act(shapes.make()) }
+"""
+    uri = (Path.cwd() / "hero.rook").as_uri()
+    square = {"side", "width", "grow"}
+    cases = {"this.": {"body", "parts", "lives", "act"}, "this.li": {"body", "parts", "lives", "act"},
+             "shapes.": {"Shape", "Square", "make"}, "Mode.": {"Idle", "Run"},
+             "this.body.": square, "this.body.grow(1).": {"width", "grow"}, "shapes.make().": square,
+             "this.parts.": {"length", "push", "pop", "remove", "clear"}, "this.parts[0].": {"width", "grow"},
+             "made.": {"width", "grow"}, "part.": {"width", "grow"}, "other.": {"width", "grow"},
+             '"text".': {"length"}, "1.": set(), "0..": set(), "Hero().": {"body", "parts", "act", "lives"}}
+    messages = [("textDocument/didOpen", {"textDocument": {"uri": uri, "text": whole}})]
+    for i, (typed, _) in enumerate(cases.items()):
+        broken = whole.replace("// HERE", typed)
+        line = broken[:broken.index(typed + "\n")].count("\n")
+        doc = {"uri": uri}
+        messages += [("textDocument/didChange", {"textDocument": doc, "contentChanges": [{"text": broken}]}),
+                     ("textDocument/completion", {
+                         "textDocument": doc, "position": {"line": line, "character": 8 + len(typed)}})]
+    messages += [("textDocument/didChange", {"textDocument": {"uri": uri}, "contentChanges": [{"text": whole}]}),
+                 ("textDocument/hover", {"textDocument": {"uri": uri}, "position": {"line": 7, "character": 37}})]
+    found, _ = language_server(*messages)
+    for i, (typed, expected) in enumerate(cases.items()):
+        items = found[2 * i + 2]
+        names = {item["insertText"] for item in items if "insertText" in item} or {item["label"] for item in items}
+        assert names == expected, (typed, names)
+    assert found[len(messages) - 1]["contents"]["value"] == "fn Shape.grow(by: Float) -> Shape"
+
+
 def lsp():
     Path("game/assets").mkdir(parents=True)
     Path("game/assets/hero.png").write_text("")
     Path("game/rook.json").write_text('{"name": "game", "entry": "main.rook", "dependencies": {}}')
     asset = {"uri": (Path.cwd() / "game/main.rook").as_uri(), "version": 1, "languageId": "rook"}
-    loads = '@asset("png") fn load(name: String) {}\nfn main() { load("🌙.png"); print("") }'
+    loads = '@asset("png") fn load(name: String) {}\nfn main() { load("🌙.png"); print(""); print(down("🌙🌙")) }'
     uri = (Path.cwd() / "new file.rook").as_uri()
     doc = {"uri": uri, "version": 1, "languageId": "rook"}
     position = {"textDocument": doc, "position": {"line": 1, "character": 19}}
@@ -944,7 +1008,9 @@ fn main() { let x = t.Rank(4);  print(x.amount) }
     edit = results[10]["result"][0]
     assert "\nfn main() { let x = t.Rank(4); print(x.amount) }\n" in edit["newText"]
     assert "enum Action { Wait, Hit(amount: Int) }" in edit["newText"]
-    missing = results[11]["params"]["diagnostics"][0]
+    warning, missing = results[11]["params"]["diagnostics"]
+    assert warning["severity"] == 2 and "no key named" in warning["message"], warning
+    assert warning["range"]["end"]["character"] - warning["range"]["start"]["character"] == 6, warning
     assert "does not exist" in missing["message"], missing
     assert [missing["range"][end]["character"] for end in ("start", "end")] == [17, 25], missing
     assert [item["label"] for item in results[12]["result"]] == ["hero.png"]

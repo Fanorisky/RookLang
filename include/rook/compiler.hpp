@@ -56,6 +56,11 @@ struct AssetUse {
     // The function that examines the text of the file, or an empty string.
     std::string check{};
 };
+// Something that compiles but cannot be meant, at a text in the project's own code.
+struct Warning {
+    Loc loc;
+    std::string text, message;
+};
 // A mistake in the text of a file. The message starts with the path of a JSON value, such as
 // $[2].name, if there is one.
 struct ContentProblem {
@@ -97,6 +102,7 @@ struct CompileOptions {
     std::function<void(const TestCase&)> test;
     // Only the project's own code is reported, not packages or the SDK.
     std::function<void(const AssetUse&)> asset{};
+    std::function<void(const Warning&)> warning{};
     std::function<void(const Expansion&)> expansion{};
     // Where @generate finds files. The overlay is asked for their text first.
     fs::path assets{};
@@ -121,6 +127,10 @@ std::vector<ContentProblem> checkContents(const fs::path& input, CompileOptions,
                                           const std::vector<std::string>& texts);
 // The candidate that differs least from a misspelled name, or an empty string.
 std::string nearest(const std::string& name, const std::vector<std::string>& candidates);
+// Explains why down(), pressed() and released() never see a key of this name, or returns an
+// empty string.
+std::string keyProblem(const std::string& name);
+const std::vector<std::string>& keyNames();
 // Explain why live objects of the running program would change meaning under the
 // next one, or return an empty string. VM layout checks cover everything else.
 std::string reloadConflict(const SourceIdentity& running, const SourceIdentity& next);
