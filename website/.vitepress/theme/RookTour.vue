@@ -46,7 +46,7 @@ const steps = [
     <section class="band mist">
       <div class="wrap">
         <h2>Go further</h2>
-        <p>The <a :href="withBase('/documentation/language.html')">language guide</a> explains the rules behind these examples. The <a :href="withBase('/documentation/advanced.html')">advanced guide</a> adds traits, interfaces, constructors and macros.</p>
+        <p>The <a :href="withBase('/documentation/language.html')">language guide</a> explains the rules behind these examples. The <a :href="withBase('/documentation/advanced.html')">advanced guide</a> adds traits, interfaces and constructors. Libraries can also write code for you, as <a :href="withBase('/documentation/generators.html')">macros and generated code</a> shows.</p>
       </div>
     </section>
   </main>

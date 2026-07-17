@@ -251,7 +251,7 @@ Only string literals and constants are checked. A name that is put together whil
 
 ## Generated code
 
-A library can write methods for your types with `@derive(library.Name)`, and types from your files with `@generate library.name("file")`. The [guide to generated code](generators.md) shows how to use and write such libraries.
+A library can write methods for your types with `@derive(library.Name)`, and types from your files with `@generate library.name("file")`. The guide to [macros and generated code](generators.md) shows which kind to choose, and how to use and write such libraries.
 
 ## Expression macros
 

@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -80,23 +81,33 @@ with tempfile.TemporaryDirectory(prefix="rook docs ") as tmp:
     for doc in docs:
         text = doc.read_text(encoding="utf-8")
         links += check_links(doc, text)
-        # Blocks with a file name form one project per guide.
-        files = re.findall(r"^```rook \[([\w./]+)\]\n(.*?)^```", text, re.M | re.S)
-        if files:
-            project = Path(tmp) / doc.stem
-            for name, code in files:
+        # Blocks with a file name form one project per guide. In "sync:src/main.rook", the project
+        # uses the package examples/sync. The blocks "output" and "expand" hold what Rook prints.
+        projects = {}
+        for package, name, code in re.findall(r"^```\w+ \[(?:(\w+):)?([\w./]+)\]\n(.*?)^```", text, re.M | re.S):
+            projects.setdefault(package, {})[name] = code
+        for package, files in projects.items():
+            project = Path(tmp) / (doc.stem + package)
+            uses = {}
+            if package:
+                shutil.copytree(repo / "examples" / package, Path(tmp) / package)
+                uses = {package: "../" + package}
+            printed = {name: files.pop(name) for name in ("output", "expand") if name in files}
+            for name, code in files.items():
                 (project / name).parent.mkdir(parents=True, exist_ok=True)
                 (project / name).write_bytes(code.encode())
-            entry = {"name": "guide", "entry": "src/main.rook", "dependencies": {}}
+            entry = {"name": "guide", "entry": "src/main.rook", "dependencies": uses}
             (project / "rook.json").write_text(json.dumps(entry))
-            (project / "assets").mkdir()
-            for name, data in re.findall(r"^```\w+ \[(assets/[\w.]+)\]\n(.*?)^```", text, re.M | re.S):
-                (project / name).write_bytes(data.encode())
-            result = subprocess.run([rook, "run", project], capture_output=True, text=True, timeout=20)
-            expected = re.search(r"^```text \[output\]\n(.*?)^```", text, re.M | re.S)[1]
-            if result.stdout != expected:
-                raise AssertionError(f"{doc}\n{result.stdout}\n{result.stderr}")
-            count += len(files)
+            commands = [("run", printed["output"])]
+            if "expand" in printed:
+                commands.append(("expand", printed["expand"]))
+            commands += [("test " + name, None) for name in files if name.startswith("tests/")]
+            for command, expected in commands:
+                result = subprocess.run([rook, *command.split()], cwd=project, capture_output=True,
+                                        text=True, timeout=20)
+                if result.returncode or expected not in (None, result.stdout):
+                    raise AssertionError(f"{doc}: {package} {command}\n{result.stdout}\n{result.stderr}")
+            count += sum(name.endswith(".rook") for name in files)
         for block in fence.finditer(text):
             if block[1].strip() == "rook":
                 line = text[:block.start()].count("\n") + 2

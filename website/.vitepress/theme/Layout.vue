@@ -9,6 +9,7 @@ import RookTour from './RookTour.vue'
 import RookPlayground from './RookPlayground.vue'
 import RookPackages from './RookPackages.vue'
 import { release } from './release.mjs'
+import { groups, manuals } from './manuals.mjs'
 
 const { page } = useData()
 const menuOpen = ref(false)
@@ -32,6 +33,8 @@ const footer = [
     ['Playground', '/playground.html'],
     ['Language tour', '/tour.html'],
     ['Language guide', '/documentation/language.html'],
+    ['Macros and generated code', '/documentation/generators.html'],
+    ['Library reference', '/documentation/library.html'],
     ['Projects and tools', '/documentation/toolchain.html'],
     ['Native plugins', '/documentation/plugins.html']
   ] },
@@ -47,18 +50,6 @@ const footer = [
     ['CastleVM', 'https://github.com/Fanorisky/CastleVM'],
     ['Report a bug', 'https://github.com/Fanorisky/RookLang/issues']
   ] }
-]
-
-const manuals = [
-  { text: 'Introduction', href: '/documentation/' },
-  { text: 'Language guide', href: '/documentation/language.html' },
-  { text: 'Collections', href: '/documentation/collections.html' },
-  { text: 'Advanced features', href: '/documentation/advanced.html' },
-  { text: 'Application libraries', href: '/documentation/application.html' },
-  { text: 'Projects and tools', href: '/documentation/toolchain.html' },
-  { text: 'Native plugins', href: '/documentation/plugins.html' },
-  { text: 'SDK contents', href: '/documentation/sdk.html' },
-  { text: 'Embedding', href: '/documentation/embedding.html' }
 ]
 
 const path = computed(() => page.value.relativePath)
@@ -113,7 +104,7 @@ function shortcut(event) {
 
 function readOutline() {
   outline.value = isManual.value
-    ? [...document.querySelectorAll('.doc-body h2[id]')].map((heading) => ({
+    ? [...document.querySelectorAll(path.value === 'documentation/library.md' ? '.doc-body h3[id]' : '.doc-body h2[id]')].map((heading) => ({
         id: heading.id,
         text: [...heading.childNodes].filter((node) => !node.classList?.contains('header-anchor')).map((node) => node.textContent).join('').trim()
       }))
@@ -144,8 +135,7 @@ function isActive(item) {
 }
 
 function manualActive(item) {
-  if (item.href === '/documentation/') return isDocsHome.value
-  return path.value === 'documentation/' + item.href.split('/').pop().replace('.html', '.md')
+  return path.value === `documentation/${item.name}.md`
 }
 </script>
 
@@ -203,23 +193,24 @@ function manualActive(item) {
       <div v-else-if="isManual && !isMissing" class="manual-shell">
         <aside class="manual-nav" :class="{ open: manualOpen }">
           <button class="manual-toggle" type="button" :aria-expanded="manualOpen" @click="manualOpen = !manualOpen">All guides</button>
-          <p>Guides</p>
-          <a
-            v-for="item in manuals"
-            :key="item.href"
-            :href="withBase(item.href)"
-            :class="{ active: manualActive(item) }"
-          >{{ item.text }}</a>
-          <a :href="withBase('/targets.html')">Targets</a>
+          <template v-for="group in groups" :key="group.title">
+            <p>{{ group.title }}</p>
+            <template v-for="item in group.pages" :key="item.href">
+              <a :href="withBase(item.href)" :class="{ active: manualActive(item) }" :aria-current="manualActive(item) ? 'page' : undefined">{{ item.title }}</a>
+              <ul v-if="manualActive(item) && outline.length > 1" class="manual-parts">
+                <li v-for="part in outline" :key="part.id"><a :href="'#' + part.id" @click="manualOpen = false">{{ part.text }}</a></li>
+              </ul>
+            </template>
+          </template>
         </aside>
         <div class="manual-main">
           <article class="doc-body">
             <Content />
           </article>
           <nav v-if="previousManual || nextManual" class="pager" aria-label="Manual pages">
-            <a v-if="previousManual" :href="withBase(previousManual.href)">{{ previousManual.text }}</a>
+            <a v-if="previousManual" :href="withBase(previousManual.href)">{{ previousManual.title }}</a>
             <span v-else></span>
-            <a v-if="nextManual" :href="withBase(nextManual.href)">{{ nextManual.text }}</a>
+            <a v-if="nextManual" :href="withBase(nextManual.href)">{{ nextManual.title }}</a>
           </nav>
         </div>
         <nav v-if="outline.length > 1" class="outline" aria-label="On this page">

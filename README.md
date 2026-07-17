@@ -116,6 +116,8 @@ A new project contains a manifest, an entry file, and a test. Run `rook --help` 
 
 - [Language guide](docs/language.md): types, functions, control flow, classes, and imports
 - [Advanced features](docs/advanced.md): pattern matching, generics, traits, coroutines, async tasks, and compile-time evaluation
+- [Macros and generated code](docs/generators.md): methods and types that libraries write for you
+- [Library reference](docs/library.md): every function of the standard library
 - [Standard library](docs/collections.md): `Option`, `Result`, arrays, queues, and maps
 - [Application library](docs/application.md): JSON, regular expressions, files, processes, HTTP, TCP, and WebSocket
 - [Projects and command-line tools](docs/toolchain.md): packages, tests, debugging, native builds, and editor setup

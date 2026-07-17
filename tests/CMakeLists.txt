@@ -53,6 +53,8 @@ foreach(path IN LISTS language_cases)
     set_tests_properties(syntax_${name} PROPERTIES TIMEOUT 180)
 endforeach()
 
+add_test(NAME library_reference COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/library-reference.py $<TARGET_FILE:rook> --check)
 add_test(NAME documentation COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/documentation.py $<TARGET_FILE:rook>)
 set_tests_properties(documentation PROPERTIES TIMEOUT 120)
