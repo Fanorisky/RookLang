@@ -1,0 +1,4 @@
+name,health,speed,boss,drop:Int?,note,code
+Bat,4,2.5,false,,"Flies, often in pairs",007
+Golem,60,1,true,12,"Says ""no""",012
+Slime,8,,false,3,,100

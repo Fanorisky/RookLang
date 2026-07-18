@@ -1,0 +1,99 @@
+import core
+import src.lib as pixelkit
+import strings
+
+private fn draw(rows: [String], colors: [Int]) -> pixelkit.Picture {
+    let result = pixelkit.Picture(rows[0].length, rows.length)
+    for y in 0..rows.length {
+        for x in 0..rows[y].length {
+            match strings.parseInt(substring(rows[y], x, 1)) { Some(index) => result.set(x, y, colors[index]), None => {} }
+        }
+    }
+    return result
+}
+private fn show(picture: pixelkit.Picture, colors: [Int]) -> String {
+    var text = ""
+    for y in 0..picture.height {
+        if y > 0 { text += "/" }
+        for x in 0..picture.width {
+            var char = "."
+            if picture.alpha(x, y) > 0 {
+                char = "?"
+                for i in 0..colors.length { if picture.color(x, y) == colors[i] { char = str(i) } }
+            }
+            text += char
+        }
+    }
+    return text
+}
+
+test "pictures crop, paste and shrink" {
+    let picture = draw(["....", ".01.", ".10.", "...."], [0xff0000, 0x00ff00])
+    assert(picture.bounds() == core.Option<(Int, Int, Int, Int)>.Some((1, 1, 2, 2)), "bounds")
+    assert(pixelkit.Picture(3, 3).bounds() == core.Option<(Int, Int, Int, Int)>.None, "empty")
+    assert(show(picture.crop(2, 1, 3, 2), [0xff0000, 0x00ff00]) == "1../0..", "crop")
+    let copy = picture.copy()
+    copy.set(0, 0, 1)
+    assert(picture.alpha(0, 0) == 0 && copy.alpha(0, 0) == 255, "copy")
+    let small = picture.shrink(2)
+    // One of four pixels shows, so its color stays and its alpha is a quarter.
+    assert(small.color(0, 0) == 0xff0000 && small.alpha(0, 0) == 64 && small.color(1, 0) == 0x00ff00, "shrink")
+    small.harden(65)
+    assert(small.bounds() == core.Option<(Int, Int, Int, Int)>.None, "harden")
+}
+
+test "toon shading lights flat colors in steps" {
+    let colors = draw(["000"], [0x808080])
+    let normals = pixelkit.Picture(3, 1)
+    normals.set(0, 0, 0x8080ff)
+    normals.set(1, 0, 0xff8080)
+    normals.set(2, 0, 0x808000)
+    let lit = pixelkit.toon(colors, normals, (0, 0, 1), [0.5, 1])
+    assert(lit.color(0, 0) == 0x808080 && lit.color(1, 0) == 0x404040 && lit.color(2, 0) == 0x404040, "bands")
+}
+
+test "lines follow the figure, its materials and its depth" {
+    let shape = draw([".....", ".000.", ".000.", ".000.", "....."], [5])
+    assert(show(pixelkit.outline(shape, 7), [5, 7]) == ".111./10001/10001/10001/.111.", "outside")
+    assert(show(pixelkit.outline(shape, 7, true), [5, 7]) == "11111/10001/10001/10001/11111", "corners")
+    assert(show(pixelkit.outline(shape, 7, false, true), [5, 7]) == "...../.111./.101./.111./.....", "inside")
+    let flat = draw(["0000"], [5])
+    let seam = pixelkit.creases(flat, draw(["0011"], [1, 2]), draw(["0000"], [100]), 7)
+    assert(show(seam, [5, 7]) == "0100", show(seam, [5, 7]))
+    let jump = pixelkit.creases(flat, draw(["0000"], [1]), draw(["0111"], [0xffffff, 0x100000]), 7)
+    assert(show(jump, [5, 7]) == "0100", show(jump, [5, 7]))
+}
+
+test "palettes" {
+    let gray = pixelkit.Picture(16, 4)
+    for y in 0..4 { for x in 0..16 { gray.set(x, y, x * 17 * 0x010101) } }
+    let two = [0x000000, 0xffffff]
+    assert(show(pixelkit.recolor(gray, two).crop(0, 0, 16, 1), two) == "0000000011111111", "nearest")
+    let mixed = show(pixelkit.recolor(gray, two, 1).crop(6, 0, 4, 4), two)
+    var light = 0
+    for char in strings.chars(mixed) { if char == "1" { light += 1 } }
+    assert(light > 4 && light < 12, mixed)
+    let found = pixelkit.findPalette([draw(["00", "12"], [0xff0000, 0x00ff00, 0x0000ff])], 8)
+    assert(found.length == 3 && found[0] == 0x0000ff && found[2] == 0xff0000, "exact colors")
+    let few = pixelkit.findPalette([gray], 4)
+    assert(few.length == 4 && few[0] < 0x303030 && few[3] > 0xd0d0d0, "fewer colors")
+}
+
+test "an atlas shares equal pictures and keeps their places" {
+    let first = draw(["....", ".00.", ".0.."], [9])
+    let second = draw([".....", "...00", "...0."], [9])
+    let third = draw(["1111111"], [9, 8])
+    let atlas = core.expect(pixelkit.pack([first, second, third, pixelkit.Picture(4, 4)]))
+    assert(atlas.places[0].x == atlas.places[1].x && atlas.places[0].left == 1 && atlas.places[1].left == 3, "shared")
+    for (index, picture) in [(0, first), (1, second), (2, third)] {
+        let place = atlas.places[index]
+        let whole = pixelkit.Picture(place.fullWidth, place.fullHeight)
+        whole.paste(atlas.picture.crop(place.x, place.y, place.width, place.height), place.left, place.top)
+        assert(whole.pixels == picture.pixels, "picture ${index}")
+    }
+    match pixelkit.pack([third], 0, 4) { Ok(_) => assert(false, "too small"), Err(problem) => assert(strings.contains(problem, "4 x 4"), problem) }
+    let text = atlas.describe("a.png", [pixelkit.Clip("run", 0, 1, 80), pixelkit.Clip("hit", 2, 2, 40, false)])
+    for part in ["\"filename\":\"run 1\"", "\"duration\":80", "\"name\":\"hit\"", "\"repeat\":\"1\"", "\"spriteSourceSize\":{\"x\":3,\"y\":1"] {
+        assert(strings.contains(text, part), "${part} in ${text}")
+    }
+}

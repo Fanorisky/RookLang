@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Generators can read binary files. `meta.File` has the content as `bytes`, and an error can start with its line and column, as in `3:7: message`.
+- Three new packages. `sheets` turns Aseprite files and sprite sheets into animations and regions with checked names, `csv` reads tables into structs, and `pixelkit` shades, recolors, outlines and packs pictures.
+- `texture()` takes `.aseprite` files in the check of asset names.
+
 ## 0.4.0
 
 - Libraries can write code while a program compiles. `@derive(sync.Synced)` adds the methods of an interface to a struct, class or enum, and `@generate cdb.types("data.cdb")` declares types from a file. [Macros and generated code](docs/generators.md) shows how to use and write them, and `rook expand` prints what they wrote.

@@ -714,7 +714,7 @@ def language_server(*messages):
 
 
 def generate():
-    for package in ("sync", "cdb"):
+    for package in ("sync", "cdb", "csv", "sheets", "pixelkit"):
         folder = repo / "examples" / package
         run(rook, "check", folder)
         os.chdir(folder)
@@ -741,6 +741,7 @@ fn names(file: meta.File, scale: Float = 1, prefix: String = "id", small: Bool =
     for line in strings.lines(file.text) {
         if line == "" { continue }
         if line == "bad" { return Err("a bad line") }
+        if line == "worse" { return Err("2:3: a worse line") }
         code += "Entry(${meta.quote(line)}, double(${scale})), "
         ids += "const ${prefix}${line} = ${meta.quote(line)}\\n"
     }
@@ -778,6 +779,8 @@ fn main() {
     assert run(rook, "run", ".").stdout == "Ann 2 5 Ann\n"
     names.write_text("Ann\nbad\n")
     assert "names.lst:1:1: error: a bad line" in run(rook, "run", ".", code=1).stderr
+    names.write_text("Ann\nworse\n")
+    assert "names.lst:2:3: error: a worse line" in run(rook, "run", ".", code=1).stderr
 
     names.write_text("Ann\n")
     main.write_text("import data as d\nfn main() { print(d.all()[0].scale) }")

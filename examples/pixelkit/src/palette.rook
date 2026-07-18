@@ -1,0 +1,124 @@
+import bytes
+import collections
+import math
+import picture
+
+private fn distance(red: Int, green: Int, blue: Int, color: Int) -> Int {
+    let r = red - (color >> 16 & 255)
+    let g = green - (color >> 8 & 255)
+    let b = blue - (color & 255)
+    // Eyes see green best and blue worst.
+    return 3 * r * r + 6 * g * g + b * b
+}
+
+/// The index of the color in a palette of 0xRRGGBB that looks most like another one.
+fn nearest(palette: [Int], color: Int) -> Int {
+    var best = 0
+    var least = math.MAX_INT
+    for i in 0..palette.length {
+        let far = distance(color >> 16 & 255, color >> 8 & 255, color & 255, palette[i])
+        if far < least { best = i; least = far }
+    }
+    return best
+}
+
+/// Uses only the colors of a palette. `dither` from 0 to 1 mixes neighbors in a pattern of 4 x 4 pixels.
+fn recolor(picture: Picture, palette: [Int], dither: Float = 0) -> Picture {
+    assert(palette.length > 0, "the palette is empty")
+    let result = picture.copy()
+    let pattern = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+    let known = collections.Map<Int, Int>()
+    // The usual step between two colors of the palette.
+    let step = 255 / max(1, math.log2(palette.length))
+    for y in 0..picture.height {
+        for x in 0..picture.width {
+            if picture.alpha(x, y) == 0 { continue }
+            var color = picture.color(x, y)
+            if dither > 0 {
+                let shift = int((pattern[y % 4 * 4 + x % 4] / 15.0 - 0.5) * step * dither)
+                color = math.clampInt((color >> 16) + shift, 0, 255) << 16 |
+                    math.clampInt((color >> 8 & 255) + shift, 0, 255) << 8 | math.clampInt((color & 255) + shift, 0, 255)
+            }
+            let found = match known.get(color) {
+                Some(index) => index
+                None => nearest(palette, color)
+            }
+            known.set(color, found)
+            result.set(x, y, palette[found], picture.alpha(x, y))
+        }
+    }
+    return result
+}
+
+private struct Shade { var color: Int; var count: Int }
+private struct Group { var shades: [Shade]; var part: Int; var spread: Int }
+
+private fn group(shades: [Shade]) -> Group {
+    var part = 0
+    var spread = -1
+    for shift in [8, 16, 0] {
+        var low = 255
+        var high = 0
+        for shade in shades {
+            let value = shade.color >> shift & 255
+            low = math.minInt(low, value)
+            high = math.maxInt(high, value)
+        }
+        if high - low > spread { spread = high - low; part = shift }
+    }
+    return Group(shades, part, spread)
+}
+
+/// Finds at most `count` colors that fit the pictures together, so an animation keeps one palette.
+fn findPalette(pictures: [Picture], count: Int) -> [Int] {
+    assert(count > 0, "a palette needs a color")
+    let amounts = collections.Map<Int, Int>()
+    for picture in pictures {
+        for y in 0..picture.height {
+            for x in 0..picture.width {
+                if picture.alpha(x, y) == 0 { continue }
+                let color = picture.color(x, y)
+                amounts.set(color, 1 + match amounts.get(color) { Some(many) => many, None => 0 })
+            }
+        }
+    }
+    let shades: [Shade] = []
+    for (color, many) in amounts.items() { shades.push(Shade(color, many)) }
+    if shades.length == 0 { return [] }
+    // Splits the group with the widest range of colors until there are enough.
+    let groups = [group(shades)]
+    while groups.length < count {
+        var widest = 0
+        for i in 1..groups.length { if groups[i].spread > groups[widest].spread { widest = i } }
+        if groups[widest].spread <= 0 { break }
+        let shift = groups[widest].part
+        let order = collections.sorted(groups[widest].shades, fn(a: Shade, b: Shade) -> Bool {
+            let left = a.color >> shift & 255
+            let right = b.color >> shift & 255
+            return left < right || left == right && a.color < b.color
+        })
+        var total = 0
+        for shade in order { total += shade.count }
+        var half = 0
+        var end = 0
+        while end < order.length - 1 && (end == 0 || half + order[end].count <= total / 2) { half += order[end].count; end += 1 }
+        groups[widest] = group(collections.slice(order, 0, end))
+        groups.push(group(collections.slice(order, end, order.length - end)))
+    }
+    let result: [Int] = []
+    for item in groups {
+        var red = 0
+        var green = 0
+        var blue = 0
+        var total = 0
+        for shade in item.shades {
+            red += (shade.color >> 16) * shade.count
+            green += (shade.color >> 8 & 255) * shade.count
+            blue += (shade.color & 255) * shade.count
+            total += shade.count
+        }
+        let color = (red + total / 2) / total << 16 | (green + total / 2) / total << 8 | (blue + total / 2) / total
+        if !collections.contains(result, color) { result.push(color) }
+    }
+    return collections.sorted(result, fn(a: Int, b: Int) -> Bool { return a < b })
+}

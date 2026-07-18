@@ -1,0 +1,103 @@
+import bytes
+import core
+import fs
+import src.atlas as atlas
+import src.aseprite as aseprite
+import src.lib as sheets
+import strings
+import tests.hero as hero
+import tests.items as items
+import tests.run as run
+
+private fn places(animation: sheets.Animation) -> String {
+    let parts: [String] = []
+    for frame in animation.frames { parts.push("${frame.x},${frame.y}") }
+    return strings.join(parts, " ")
+}
+private fn near(left: Float, right: Float) -> Bool { return abs(left - right) < 0.000001 }
+
+test "tags of an Aseprite file become animations" {
+    assert(hero.image == "hero.aseprite" && hero.frames().frames.length == 5, "frames")
+    let clips = hero.animations()
+    // Five frames of 12 x 8 pixels lie in three columns.
+    assert(places(clips.idle) == "0,0 12,0" && clips.idle.loop, places(clips.idle))
+    assert(places(clips.walk) == "12,0 24,0 0,8 12,8 0,8 24,0" && clips.walk.loop, places(clips.walk))
+    assert(places(clips.turn_back) == "12,8 0,8 24,0", places(clips.turn_back))
+    assert(places(clips.for_) == "24,0 12,0 0,0 12,0 24,0 12,0 0,0" && !clips.for_.loop, places(clips.for_))
+    assert(near(clips.idle.durations[1], 0.15) && near(clips.idle.duration(), 0.25), "durations")
+}
+
+test "slices keep borders, pivots and numbers" {
+    let parts = hero.regions()
+    assert(parts.panel == sheets.Region(1, 1, 10, 6, 0, 0, 10, 6, 5, 6, Some(sheets.Border(2, 2, 3, 1))), "panel")
+    assert(parts.coin.length == 3, "group")
+    // This one leaves the canvas on the right and at the bottom.
+    assert(parts.coin[0] == sheets.Region(32, 4, 4, 4, 0, 0, 8, 8), "cut")
+    assert(parts.coin[1].x == 0 && parts.coin[1].y == 8 && parts.coin[2].x == 4, "sorted by number")
+}
+
+test "frames follow their durations" {
+    let clip = run.animations().run
+    assert(places(clip) == "0,0 6,0 13,0 6,0", places(clip))
+    assert(clip.frameAt(0) == 0 && clip.frameAt(0.099) == 0 && clip.frameAt(0.11) == 1 && clip.frameAt(0.2) == 2, "forward")
+    assert(clip.frameAt(0.38 + 0.11) == 1 && clip.frameAt(-0.01) == 3, "again")
+    let stop = run.animations().stop
+    assert(!stop.loop && stop.frameAt(5) == 0 && stop.at(0).x == 13, "once")
+}
+
+test "a JSON file places cut frames" {
+    assert(run.image == "run.png" && items.image == "items.png", "image")
+    let first = run.frames().frames[0]
+    assert(first.left == 2 && first.top == 1 && first.fullWidth == 16, "frame")
+    assert(run.regions().feet == sheets.Region(6, 5, 7, 3, 3, 0, 16, 8, 8, 7), "slice")
+    let parts = items.regions()
+    assert(parts.ui_heart.width == 9 && parts._2x.x == 25 && parts.coin[0].x == 17, "names")
+    assert(parts.coin[1].pivotX == 5 && parts.coin[1].pivotY == 10, "pivot")
+}
+
+private fn problem(text: String) -> String {
+    return match atlas.read("a.json", text) { Ok(_) => "", Err(problem) => problem }
+}
+test "mistakes name their place" {
+    let box = "{\"frame\": {\"x\": 0, \"y\": 0, \"w\": 4, \"h\": 4}, \"duration\": 100}"
+    let still = strings.replace(box, ", \"duration\": 100", "")
+    for (text, message) in [
+        ("{", ""),
+        ("{}", "$: the file has no frames"),
+        ("{\"frames\": []}", "$.frames: the list is empty"),
+        ("{\"frames\": [${box}, {\"frame\": 1}]}", "$.frames[1].frame"),
+        ("{\"frames\": [${box}, ${still}]}", "$.frames: some frames have no duration"),
+        ("{\"frames\": {\"a\": ${strings.replace(still, "}}", "}, \"rotated\": true}")}}}", "$.frames.a: \"a\" is rotated"),
+        ("{\"frames\": {\"a b\": ${still}, \"a-b\": ${still}}}", "$.frames.a-b: \"a-b\" and \"a b\" have the same name"),
+        ("{\"frames\": {\"a1\": ${still}, \"a_1\": ${still}}}", "$.frames.a_1: \"a_1\" and \"a1\" have the same name"),
+        ("{\"frames\": [${box}], \"meta\": {\"frameTags\": [{\"name\": \"x\", \"from\": 0, \"to\": 1}]}}", "$.meta.frameTags[0]: the tag \"x\" has frames"),
+        ("{\"frames\": [${box}], \"meta\": {\"frameTags\": [{\"name\": \"x\", \"from\": 0, \"to\": 0, \"direction\": \"up\"}]}}", "$.meta.frameTags[0]: the tag \"x\" has the unknown direction up"),
+        ("{\"frames\": [${box}], \"meta\": {\"slices\": [{\"name\": \"s\", \"keys\": [{\"frame\": 0, \"bounds\": {\"x\": 9, \"y\": 0, \"w\": 1, \"h\": 1}}]}]}}", "$.meta.slices[0]: the slice \"s\" is empty")
+    ] {
+        let found = problem(text)
+        assert(found != "" && strings.startsWith(found, message), "${message} but got ${found}")
+    }
+}
+
+test "Aseprite files that end early are refused" {
+    let whole = core.expect(fs.readBytes("assets/hero.aseprite"))
+    for i in 0..whole.length {
+        match aseprite.read("a", bytes.slice(whole, 0, i)) { Ok(_) => assert(false, "cut at ${i}"), Err(_) => {} }
+    }
+}
+
+test "damaged Aseprite files never stop the program" {
+    let whole = core.expect(fs.readBytes("assets/hero.aseprite"))
+    // Any other byte gives an error or code, but never stops the program.
+    for step in 0..whole.length / 3 {
+        let i = step * 3 + step % 3
+        let before = bytes.get(whole, i)
+        bytes.set(whole, i, [0, 1, 127, 255][(i * 7 + i / 4) % 4])
+        match aseprite.read("a", whole) { Ok(_) => {}, Err(_) => {} }
+        bytes.set(whole, i, before)
+    }
+    match aseprite.read("a", bytes.slice(whole, 4, 200)) {
+        Ok(_) => {}
+        Err(problem) => assert(problem == "this is not an Aseprite file", problem)
+    }
+}

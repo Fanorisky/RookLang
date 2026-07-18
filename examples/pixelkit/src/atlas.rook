@@ -1,0 +1,136 @@
+import collections
+import core
+import json
+import math
+import picture
+
+/// Where one picture went. The empty edges that were cut off are `left` and `top`.
+struct Place {
+    var x: Int
+    var y: Int
+    var width: Int
+    var height: Int
+    var left: Int
+    var top: Int
+    var fullWidth: Int
+    var fullHeight: Int
+}
+
+/// The frames `from` to `to` of an atlas, each for some milliseconds.
+struct Clip {
+    var name: String
+    var from: Int
+    var to: Int
+    var milliseconds: Int = 100
+    var loop: Bool = true
+}
+
+class Atlas {
+    var picture: Picture
+    var places: [Place]
+    constructor(picture: Picture, places: [Place]) { this.picture = picture; this.places = places }
+
+    /// Describes the atlas in the format of Aseprite, which the `sheets` package reads. `image` is the name of
+    /// the PNG file. The pivot is a part of the whole picture, from the top left.
+    fn describe(image: String, clips: [Clip], pivotX: Float = 0.5, pivotY: Float = 1) -> String {
+        let times: [Int] = []
+        let names: [String] = []
+        for i in 0..this.places.length { times.push(100); names.push(str(i)) }
+        for clip in clips {
+            assert(clip.from >= 0 && clip.from <= clip.to && clip.to < this.places.length, "the clip ${clip.name} has frames that do not exist")
+            assert(clip.milliseconds > 0, "the clip ${clip.name} has no duration")
+            for i in clip.from..clip.to + 1 { times[i] = clip.milliseconds; names[i] = "${clip.name} ${i - clip.from}" }
+        }
+        let frames: [FrameData] = []
+        for i in 0..this.places.length {
+            let place = this.places[i]
+            frames.push(FrameData(names[i], Box(place.x, place.y, place.width, place.height), false,
+                place.width != place.fullWidth || place.height != place.fullHeight,
+                Box(place.left, place.top, place.width, place.height), Size(place.fullWidth, place.fullHeight),
+                Point(pivotX, pivotY), times[i]))
+        }
+        let tags: [TagData] = []
+        for clip in clips { tags.push(TagData(clip.name, clip.from, clip.to, "forward", match clip.loop { true => None, false => Some("1") })) }
+        let about = About(image, "RGBA8888", Size(this.picture.width, this.picture.height), "1", tags)
+        return core.expect(json.encode(Sheet(frames, about))) + "\n"
+    }
+}
+
+private struct Box { var x: Int; var y: Int; var w: Int; var h: Int }
+private struct Size { var w: Int; var h: Int }
+private struct Point { var x: Float; var y: Float }
+private struct FrameData {
+    var filename: String
+    var frame: Box
+    var rotated: Bool
+    var trimmed: Bool
+    var spriteSourceSize: Box
+    var sourceSize: Size
+    var pivot: Point
+    var duration: Int
+}
+private struct TagData { var name: String; var from: Int; var to: Int; var direction: String; var repeat: core.Option<String> }
+private struct About { var image: String; var format: String; var size: Size; var scale: String; var frameTags: [TagData] }
+private struct Sheet { var frames: [FrameData]; var meta: About }
+
+/// Puts pictures into one, without their empty edges. Equal pictures share a place. Fails if they do not fit
+/// into `limit` x `limit` pixels.
+fn pack(pictures: [Picture], padding: Int = 1, limit: Int = 4096) -> core.Result<Atlas, String> {
+    if pictures.length == 0 { return Err("there are no pictures to pack") }
+    let parts: [Picture] = []
+    // The part of each picture, and where it was.
+    let owners: [(Int, Int, Int)] = []
+    let known = collections.Map<String, [Int]>()
+    var area = 0
+    var widest = 0
+    for picture in pictures {
+        // A picture without anything to see still needs a place.
+        let (left, top, width, height) = core.valueOr(picture.bounds(), (0, 0, 1, 1))
+        let part = picture.crop(left, top, width, height)
+        let key = "${width} ${height} ${part.color(width / 2, height / 2)} ${part.color(width / 3, height / 4)}"
+        let none: [Int] = []
+        let same = core.valueOr(known.get(key), none)
+        known.set(key, same)
+        var owner = -1
+        for i in same { if parts[i].pixels == part.pixels { owner = i } }
+        if owner < 0 {
+            owner = parts.length
+            same.push(owner)
+            parts.push(part)
+            area += (width + padding) * (height + padding)
+            widest = math.maxInt(widest, width)
+        }
+        owners.push((owner, left, top))
+    }
+    let order: [Int] = []
+    for i in 0..parts.length { order.push(i) }
+    collections.sort(order, fn(a: Int, b: Int) -> Bool {
+        return parts[a].height > parts[b].height || parts[a].height == parts[b].height && a < b
+    })
+    var width = 1
+    while width < widest || width * width < area { width *= 2 }
+    width = math.minInt(width, limit)
+    let spots: [(Int, Int)] = []
+    for i in 0..parts.length { spots.push((0, 0)) }
+    var x = 0
+    var y = 0
+    var row = 0
+    var height = 0
+    for i in order {
+        if x > 0 && x + parts[i].width > width { x = 0; y += row + padding; row = 0 }
+        spots[i] = (x, y)
+        x += parts[i].width + padding
+        row = math.maxInt(row, parts[i].height)
+        height = math.maxInt(height, y + parts[i].height)
+    }
+    if widest > limit || height > limit { return Err("the pictures do not fit into ${limit} x ${limit} pixels") }
+    let result = Picture(width, height)
+    for i in 0..parts.length { let (left, top) = spots[i]; result.paste(parts[i], left, top) }
+    let places: [Place] = []
+    for i in 0..pictures.length {
+        let (owner, left, top) = owners[i]
+        let (px, py) = spots[owner]
+        places.push(Place(px, py, parts[owner].width, parts[owner].height, left, top, pictures[i].width, pictures[i].height))
+    }
+    return Ok(Atlas(result, places))
+}

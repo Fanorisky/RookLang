@@ -9,7 +9,7 @@ Rook can do work while it compiles a program, and libraries can write code for y
 | Shorten an expression that you repeat, with the line of the call | [`macro fn`](advanced.md#expression-macros) | `trace(speed)` prints the file, the line and the value |
 | Compute a constant before the program starts | [`comptime`](advanced.md#compile-time-evaluation) | A table of sines |
 | Give a type methods that follow from its fields | [`@derive`](#methods-for-your-types) | Send a player over a network |
-| Get types from a file in `assets` | [`@generate`](#types-from-your-files) | Items from a level editor |
+| Get types from a file in `assets` | [`@generate`](#types-from-your-files) | Items from a level editor, tables, sprite sheets |
 
 Start with an ordinary function. Reach for a macro when the function would need to know the fields of a type or the contents of a file.
 
@@ -153,6 +153,111 @@ assets/data.cdb:13:81: error: $.sheets[0].lines[0].upgrade: no row of the sheet 
 
 Rook compiles the program again when the file changes during `rook run --watch`. Leave out columns that the game does not need with `@generate cdb.types("data.cdb", "items.icon,items.picture")`.
 
+### Tables
+
+The `csv` package reads tables from any spreadsheet. The first row names the columns:
+
+```csv [csv:assets/enemies.csv]
+name,health,speed,boss,drop:Int?
+Bat,4,2.5,false,
+Golem,60,1,true,12
+```
+
+```rook [csv:src/data.rook]
+import csv
+
+@generate csv.types("enemies.csv", "Enemy")
+```
+
+```rook [csv:src/main.rook]
+import core
+import data as data
+import fs
+
+fn main() {
+    for enemy in core.expect(data.load(core.expect(fs.readText("assets/enemies.csv")))) {
+        print("${enemy.name} has ${enemy.health} health, boss: ${enemy.boss}")
+        match enemy.drop {
+            Some(item) => print("It drops item ${item}")
+            None => {}
+        }
+    }
+}
+```
+
+```text [csv:output]
+Bat has 4 health, boss: false
+Golem has 60 health, boss: true
+It drops item 12
+```
+
+The cells decide the type of a column: whole numbers, numbers, `true` and `false`, or text. A column with empty cells becomes an option. Write the type after the name, such as `drop:Int?` or `code:String`, if a guess could change with the next row. A mistake names its cell, as in `assets/enemies.csv:3:7: error: "many" is not a whole number`. Without a generator, `csv.parse(text)` and `csv.write(rows)` work with plain rows.
+
+### Sprite sheets
+
+The `sheets` package reads Aseprite files, and the JSON files that Aseprite and TexturePacker export. These need Rook 0.5.
+
+```json [sheets:assets/slime.json]
+{
+  "frames": [
+    { "frame": { "x": 0, "y": 0, "w": 16, "h": 16 }, "duration": 100 },
+    { "frame": { "x": 16, "y": 0, "w": 16, "h": 16 }, "duration": 300 },
+    { "frame": { "x": 32, "y": 0, "w": 16, "h": 16 }, "duration": 100 }
+  ],
+  "meta": {
+    "image": "slime.png",
+    "frameTags": [
+      { "name": "idle", "from": 0, "to": 1, "direction": "forward" },
+      { "name": "jump", "from": 1, "to": 2, "direction": "forward", "repeat": "1" }
+    ],
+    "slices": [
+      { "name": "eye", "keys": [{ "frame": 0, "bounds": { "x": 4, "y": 5, "w": 3, "h": 2 } }] }
+    ]
+  }
+}
+```
+
+```rook [sheets:src/slime.rook]
+import sheets
+
+@generate sheets.json("slime.json")
+```
+
+Tags become animations, and slices become regions of the image:
+
+```rook [sheets:src/main.rook]
+import slime as slime
+
+fn main() {
+    let clips = slime.animations()
+    print("${clips.idle.frames.length} frames in ${clips.idle.duration()} seconds")
+    let frame = clips.idle.at(0.6)
+    print("${slime.image} from ${frame.x}, ${frame.y}")
+    print("The jump repeats: ${clips.jump.loop}")
+    print("The eye is ${slime.regions().eye.width} pixels wide")
+}
+```
+
+```text [sheets:output]
+2 frames in 0.4 seconds
+slime.png from 16, 0
+The jump repeats: false
+The eye is 3 pixels wide
+```
+
+A tag that the artist renames is an error in the line that uses it. Write `@generate sheets.aseprite("slime.aseprite")` to skip the export. Castrel loads the same file as a texture.
+
+| `sheets` | Meaning |
+| --- | --- |
+| `animations()`, `regions()` | A field for each tag, and for each slice. A file without either has its frames as regions |
+| `frames()` | Every frame with its duration, if the file has durations |
+| `image` | The image that belongs to the file, inside `assets` |
+| `coin_1`, `coin_2`, `coin_10` | Names with a number at the end become one array, `coin` |
+| `region.x`, `y`, `width`, `height` | The place in the image |
+| `region.left`, `top`, `fullWidth`, `fullHeight` | The place in the whole picture, if the tool cut off its empty edges |
+| `region.pivotX`, `pivotY`, `border` | The pivot, and the border of a 9-slice |
+| `animation.at(time)`, `duration()`, `loop` | The region at a time in seconds, the length, and whether it repeats |
+
 ## See the generated code
 
 ```sh
@@ -245,7 +350,7 @@ struct Button { var click: fn() -> Int }
 src/main.rook:4:21: error: a function has no label
 ```
 
-For a file, start with a JSON path such as `$.items[2].price: message`. Without one, the error points to the first line of the file.
+For a file, start with a JSON path such as `$.items[2].price: message`. Start with a line and column, as in `3:7: message`, for other text files (Rook 0.5). Without either, the error points to the first line of the file.
 
 ### Test a library
 
@@ -277,7 +382,7 @@ These rules make generated code predictable:
 - A generator can compute but not reach files, the network, the system or `extern` functions. Its instructions and memory are limited. The same input must give the same code, because Rook reuses the result.
 - A generator cannot run on a file that it depends on. Keep the library and the types that use it in different files.
 
-[Publish the library](toolchain.md#publish-a-package) like any other. The packages [`sync`](../examples/sync/src/generator.rook) and [`cdb`](../examples/cdb/src/generator.rook) are complete examples.
+[Publish the library](toolchain.md#publish-a-package) like any other. The packages [`sync`](../examples/sync/src/generator.rook) and [`cdb`](../examples/cdb/src/generator.rook) are complete examples. [`sheets`](../examples/sheets/src/aseprite.rook) reads a binary file.
 
 ## The meta module
 
@@ -307,4 +412,4 @@ These rules make generated code predictable:
 
 `meta.Kind` is `Int`, `Float`, `Float32`, `Bool`, `String`, `Bytes`, `Array`, `Option`, `Map`, `Tuple`, `Function`, `Struct`, `Class`, `Enum`, `Interface`, `Parameter` for a type parameter, or `Other`.
 
-`meta.Variant` has a `name` and `fields`. `meta.File` has the `name` of the file inside `assets` and its `text`. `meta.quote(text)` turns any text into a string literal.
+`meta.Variant` has a `name` and `fields`. `meta.File` has the `name` of the file inside `assets` and its `text`, which is empty if the file is not UTF-8. Since Rook 0.5, `bytes` holds the content of any file, such as an image. `meta.quote(text)` turns any text into a string literal.

@@ -1,0 +1,79 @@
+//! Reads and writes CSV tables. `@generate csv.types("enemies.csv")` writes a struct with a field
+//! for each column and `load(text)`, which gives the rows.
+import core
+import meta
+import strings
+import table
+
+/// Writes the struct of a table. The first row names the columns. A name can end with a type, as in
+/// `price:Int` or `speed:Float?`. Without one, the cells of the column decide.
+@generator("csv", "tsv")
+fn types(file: meta.File, name: String = "Row", separator: String = "") -> core.Result<String, String> {
+    let split = match separator {
+        "" => match strings.endsWith(strings.lower(file.name), ".tsv") { true => "\t", false => "," }
+        _ => separator
+    }
+    let rows = cells(file.text, split)?
+    if rows.length == 0 { return Err("1:1: the table has no header") }
+    var fields = ""
+    var reads: [String] = []
+    var signature: [String] = []
+    let seen: [String] = []
+    for i in 0..rows[0].length {
+        let column = columnOf(rows, i)?
+        for other in seen {
+            if other == column.field { return Err("${rows[0][i].place()}: another column is called ${column.field}") }
+        }
+        seen.push(column.field)
+        signature.push(rows[0][i].text)
+        fields += "var ${column.field}: ${column.type()}\n"
+        reads.push("${column.reader()}(row[${i}], problems)")
+    }
+    let code = "struct ${name} {\n${fields}}\n" +
+        "fn load(text: String) -> core.Result<[${name}], String> {\n" +
+        "let result: [${name}] = []\n" +
+        "let problems: [String] = []\n" +
+        "for row in body(text, ${meta.quote(split)}, ${meta.quote(strings.join(signature, "\n"))})? {\n" +
+        "result.push(${name}(${strings.join(reads, ", ")}))\n" +
+        "if problems.length > 0 { return Err(problems[0]) }\n}\n" +
+        "return Ok(result)\n}\n"
+    // The same functions read the file now, so mistakes stop the compiler.
+    for row in rows {
+        if row.length != rows[0].length { return Err(uneven(row, rows[0].length)) }
+    }
+    for i in 0..rows[0].length {
+        let column = columnOf(rows, i)?
+        for j in 1..rows.length {
+            let problem = column.check(rows[j][i])
+            if problem != "" { return Err(problem) }
+        }
+    }
+    return Ok(code)
+}
+
+/// The cells of a table, row by row. Cells in quotes can hold separators, line breaks and, written
+/// twice, quotes. An error starts with its line and column.
+fn parse(text: String, separator: String = ",") -> core.Result<[[String]], String> {
+    let result: [[String]] = []
+    for row in cells(text, separator)? {
+        let values: [String] = []
+        for cell in row { values.push(cell.text) }
+        result.push(values)
+    }
+    return Ok(result)
+}
+
+/// Writes rows as text that `parse` reads back.
+fn write(rows: [[String]], separator: String = ",") -> String {
+    var text = ""
+    for row in rows {
+        let parts: [String] = []
+        for value in row {
+            let quoted = strings.contains(value, separator) || strings.contains(value, "\"") ||
+                strings.contains(value, "\n") || strings.contains(value, "\r") || (value == "" && row.length == 1)
+            parts.push(match quoted { true => "\"${strings.replace(value, "\"", "\"\"")}\"", false => value })
+        }
+        text += strings.join(parts, separator) + "\n"
+    }
+    return text
+}

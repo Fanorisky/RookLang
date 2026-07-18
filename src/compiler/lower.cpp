@@ -789,7 +789,7 @@ class Lower {
             auto& b = builtins()[i];
             if (name != b.name) continue;
             static const std::map<std::string, std::vector<std::string>> loaders{
-                {"texture", {"png", "jpg", "jpeg"}}, {"sound", {"wav", "ogg"}},
+                {"texture", {"png", "jpg", "jpeg", "aseprite", "ase"}}, {"sound", {"wav", "ogg"}},
                 {"meshLoad", {"obj", "gltf", "glb"}}};
             if (auto it = loaders.find(name); it != loaders.end()) noteAsset(e, {0, &it->second});
             if (name == "down" || name == "pressed" || name == "released") noteKey(e);

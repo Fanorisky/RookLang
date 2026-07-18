@@ -1,0 +1,222 @@
+// The cells of a table with their places, and the types of its columns.
+import core
+import strings
+
+private const Keywords = " as async await break class comptime const constructor continue coroutine else enum extends extern false fn for if implements import in interface let macro match namespace operator override private protected public return struct super test this trait true var while yield "
+
+struct Cell {
+    var text: String
+    var line: Int
+    var column: Int
+    fn place() -> String { return "${this.line}:${this.column}" }
+}
+
+fn cells(text: String, separator: String) -> core.Result<[[Cell]], String> {
+    let points = strings.codePoints(text)
+    let marks = strings.codePoints(separator)
+    if marks.length != 1 || marks[0] == 34 || marks[0] == 10 || marks[0] == 13 { return Err("1:1: the separator is not one character") }
+    let rows: [[Cell]] = []
+    var row: [Cell] = []
+    var at = 0
+    if points.length > 0 && points[0] == 0xfeff { at = 1 }
+    var line = 1
+    var column = 1
+    var quoted = false
+    while at < points.length {
+        // One cell for each turn.
+        let place = Cell("", line, column)
+        var value: [Int] = []
+        if points[at] == 34 {
+            var open = true
+            quoted = true
+            at += 1
+            column += 1
+            while open {
+                if at >= points.length { return Err("${place.place()}: the quote does not end") }
+                let point = points[at]
+                at += 1
+                column += 1
+                if point == 34 {
+                    if at < points.length && points[at] == 34 { at += 1; column += 1; value.push(34) }
+                    else { open = false }
+                } else {
+                    value.push(point)
+                    if point == 10 { line += 1; column = 1 }
+                }
+            }
+            if at < points.length && points[at] != marks[0] && points[at] != 10 && points[at] != 13 {
+                return Err("${line}:${column}: a separator is missing after the quote")
+            }
+        } else {
+            while at < points.length && points[at] != marks[0] && points[at] != 10 && points[at] != 13 {
+                if points[at] == 34 { return Err("${line}:${column}: a cell with quotes must start with one") }
+                value.push(points[at])
+                at += 1
+                column += 1
+            }
+        }
+        match strings.fromCodePoints(value) {
+            Ok(content) => row.push(Cell(content, place.line, place.column))
+            Err(problem) => { return Err("${place.place()}: ${problem}") }
+        }
+        if at < points.length && points[at] == marks[0] {
+            at += 1
+            column += 1
+            // A separator at the end of the file opens one more cell.
+            if at < points.length && points[at] != 10 && points[at] != 13 { continue }
+            row.push(Cell("", line, column))
+        }
+        if at < points.length && points[at] == 13 { at += 1 }
+        if at < points.length && points[at] == 10 { at += 1 }
+        line += 1
+        column = 1
+        // Blank lines are no rows.
+        if row.length > 1 || row[0].text != "" || quoted { rows.push(row) }
+        row = []
+        quoted = false
+    }
+    return Ok(rows)
+}
+
+fn uneven(row: [Cell], count: Int) -> String {
+    return "${row[0].place()}: the row has ${row.length} cells instead of ${count}"
+}
+
+// The rows below a header that has not changed.
+fn body(text: String, separator: String, signature: String) -> core.Result<[[Cell]], String> {
+    let rows = cells(text, separator)?
+    let names: [String] = []
+    if rows.length > 0 { for cell in rows[0] { names.push(cell.text) } }
+    if strings.join(names, "\n") != signature { return Err("1:1: the columns of the table changed") }
+    let result: [[Cell]] = []
+    for i in 1..rows.length {
+        if rows[i].length != names.length { return Err(uneven(rows[i], names.length)) }
+        result.push(rows[i])
+    }
+    return Ok(result)
+}
+
+enum Kind { Int, Float, Bool, Text }
+
+struct Column {
+    var field: String
+    var kind: Kind
+    var optional: Bool
+
+    fn type() -> String {
+        let name = match this.kind { Kind.Int => "Int", Kind.Float => "Float", Kind.Bool => "Bool", Kind.Text => "String" }
+        if this.optional { return "core.Option<${name}>" }
+        return name
+    }
+    fn reader() -> String {
+        let name = match this.kind { Kind.Int => "whole", Kind.Float => "real", Kind.Bool => "flag", Kind.Text => "words" }
+        if this.optional { return "${name}OrNone" }
+        return name
+    }
+    fn check(cell: Cell) -> String {
+        if this.optional && cell.text == "" { return "" }
+        let problems: [String] = []
+        match this.kind {
+            Kind.Int => { whole(cell, problems) }
+            Kind.Float => { real(cell, problems) }
+            Kind.Bool => { flag(cell, problems) }
+            Kind.Text => {}
+        }
+        if problems.length == 0 { return "" }
+        return problems[0]
+    }
+}
+
+private fn letter(point: Int) -> Bool {
+    return point >= 97 && point <= 122 || point >= 65 && point <= 90 || point >= 48 && point <= 57
+}
+private fn fieldName(name: String) -> String {
+    var result = ""
+    for char in strings.chars(strings.trim(name)) {
+        let point = strings.codePoints(char)[0]
+        if letter(point) || point == 95 { result += char } else { result += "_" }
+    }
+    if result == "" || strings.codePoints(result)[0] < 65 { result = "_" + result }
+    if strings.contains(Keywords, " ${result} ") { return result + "_" }
+    return result
+}
+
+fn columnOf(rows: [[Cell]], index: Int) -> core.Result<Column, String> {
+    let cell = rows[0][index]
+    let title = strings.trim(cell.text)
+    if title == "" { return Err("${cell.place()}: the column has no name") }
+    match strings.lastIndexOf(title, ":") {
+        None => { return Ok(guess(rows, index, fieldName(title))) }
+        Some(at) => {
+            let name = fieldName(substring(title, 0, at))
+            var type = strings.trim(substring(title, at + 1, title.length - at - 1))
+            let optional = strings.endsWith(type, "?")
+            if optional { type = substring(type, 0, type.length - 1) }
+            return match type {
+                "Int" => Ok(Column(name, Kind.Int, optional))
+                "Float" => Ok(Column(name, Kind.Float, optional))
+                "Bool" => Ok(Column(name, Kind.Bool, optional))
+                "String" => Ok(Column(name, Kind.Text, optional))
+                _ => Err("${cell.place()}: ${type} is not Int, Float, Bool or String")
+            }
+        }
+    }
+}
+private fn guess(rows: [[Cell]], index: Int, field: String) -> Column {
+    var empty = false
+    var filled = false
+    var ints = true
+    var floats = true
+    var bools = true
+    for i in 1..rows.length {
+        if index >= rows[i].length { continue }
+        let text = strings.trim(rows[i][index].text)
+        if text == "" { empty = true; continue }
+        filled = true
+        // Codes such as 007 keep their zeros.
+        if text.length > 1 && strings.startsWith(text, "0") && !strings.startsWith(text, "0.") { ints = false; floats = false }
+        if ints { ints = match strings.parseInt(text) { Some(_) => true, None => false } }
+        if floats { floats = match strings.parseFloat(text) { Some(_) => true, None => false } }
+        if bools { bools = text == "true" || text == "false" }
+    }
+    if filled {
+        if ints { return Column(field, Kind.Int, empty) }
+        if floats { return Column(field, Kind.Float, empty) }
+        if bools { return Column(field, Kind.Bool, empty) }
+    }
+    return Column(field, Kind.Text, false)
+}
+
+private fn refuse(cell: Cell, wanted: String, problems: [String]) {
+    problems.push("${cell.place()}: \"${cell.text}\" is not ${wanted}")
+}
+fn whole(cell: Cell, problems: [String]) -> Int {
+    match strings.parseInt(strings.trim(cell.text)) { Some(value) => { return value }, None => refuse(cell, "a whole number", problems) }
+    return 0
+}
+fn real(cell: Cell, problems: [String]) -> Float {
+    match strings.parseFloat(strings.trim(cell.text)) { Some(value) => { return value }, None => refuse(cell, "a number", problems) }
+    return 0
+}
+fn flag(cell: Cell, problems: [String]) -> Bool {
+    let text = strings.trim(cell.text)
+    if text != "true" && text != "false" { refuse(cell, "true or false", problems) }
+    return text == "true"
+}
+fn words(cell: Cell, problems: [String]) -> String { return cell.text }
+fn wholeOrNone(cell: Cell, problems: [String]) -> core.Option<Int> {
+    if cell.text == "" { return None }
+    return Some(whole(cell, problems))
+}
+fn realOrNone(cell: Cell, problems: [String]) -> core.Option<Float> {
+    if cell.text == "" { return None }
+    return Some(real(cell, problems))
+}
+fn flagOrNone(cell: Cell, problems: [String]) -> core.Option<Bool> {
+    if cell.text == "" { return None }
+    return Some(flag(cell, problems))
+}
+fn wordsOrNone(cell: Cell, problems: [String]) -> core.Option<String> {
+    if cell.text == "" { return None }
+    return Some(cell.text)
+}

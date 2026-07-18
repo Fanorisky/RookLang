@@ -1,0 +1,60 @@
+import core
+import fs
+import src.lib as csv
+import strings
+import tests.enemies as data
+
+private fn source() -> String { return core.expect(fs.readText("assets/enemies.csv")) }
+private fn problem(text: String) -> String {
+    return match data.load(text) { Ok(_) => "", Err(problem) => problem }
+}
+private fn broken(text: String) -> String {
+    return match csv.parse(text) { Ok(_) => "", Err(problem) => problem }
+}
+
+private fn same(left: [[String]], right: [[String]]) -> Bool {
+    if left.length != right.length { return false }
+    for i in 0..left.length {
+        if strings.join(left[i], "|") != strings.join(right[i], "|") || left[i].length != right[i].length { return false }
+    }
+    return true
+}
+
+test "columns become typed fields" {
+    let enemies = core.expect(data.load(source()))
+    assert(enemies.length == 3, "rows")
+    assert(enemies[0] == data.Enemy("Bat", 4, Some(2.5), false, None, "Flies, often in pairs", "007"), "first row")
+    assert(enemies[1].drop == core.Option<Int>.Some(12) && enemies[1].boss && enemies[1].note == "Says \"no\"", "second row")
+    assert(enemies[2].speed == core.Option<Float>.None && enemies[2].note == "" && enemies[2].code == "100", "empty cells")
+}
+
+test "a changed table is checked again" {
+    let text = source()
+    assert(core.expect(data.load(text + "Imp,1,3,false,,,1"))[3].name == "Imp", "new row")
+    for (part, other, message) in [
+        ("Golem,60", "Golem,many", "3:7: \"many\" is not a whole number"),
+        ("1,true,12", "1,yes,12", "3:12: \"yes\" is not true or false"),
+        ("2.5", "2.5.1", "2:7: \"2.5.1\" is not a number"),
+        ("health", "life", "1:1: the columns of the table changed"),
+        ("Slime,8,,", "Slime,8,", "4:1: the row has 6 cells instead of 7")
+    ] {
+        let found = problem(strings.replace(text, part, other))
+        assert(found == message, "${message} but got ${found}")
+    }
+}
+
+test "cells follow the rules of quotes and line breaks" {
+    let rows = core.expect(csv.parse("a,\"b\r\nc\",\r\n\r\n\"\"\n\"x\"\"y\",é,z"))
+    assert(same(rows, [["a", "b\r\nc", ""], [""], ["x\"y", "é", "z"]]), str(rows.length))
+    assert(core.expect(csv.parse("")).length == 0 && core.expect(csv.parse("a;b", ";"))[0].length == 2, "small tables")
+    assert(same(core.expect(csv.parse("a,")), [["a", ""]]), "last cell")
+    assert(broken("a\n\"b") == "2:1: the quote does not end", broken("a\n\"b"))
+    assert(broken("a,\"b\"c") == "1:6: a separator is missing after the quote", broken("a,\"b\"c"))
+    assert(broken("a,b\"c") == "1:4: a cell with quotes must start with one", broken("a,b\"c"))
+}
+
+test "written rows can be read again" {
+    let rows = [["plain", "a,b", "say \"hi\"", "two\nlines", ""], [""], ["é"]]
+    assert(same(core.expect(csv.parse(csv.write(rows))), rows), csv.write(rows))
+    assert(same(core.expect(csv.parse(csv.write(rows, ";"), ";")), rows), "other separator")
+}

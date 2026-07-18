@@ -1,5 +1,6 @@
 #include "compiler.hpp"
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
 #include <mutex>
 
@@ -457,8 +458,15 @@ void Compilation::generateModules(const CompileOptions& opts) {
             if (result[0] != "ok") {
                 if (!opts.locate) fail(asset.loc, result[1]);
                 const auto name = path.generic_u8string();
-                Diagnostic error({name.begin(), name.end()}, opts.locate(*text, result[1]),
-                                 result[1]);
+                auto problem = result[1];
+                Loc place;
+                int end = 0;
+                if (std::sscanf(problem.c_str(), "%9d:%9d: %n", &place.line, &place.column, &end) == 2 &&
+                    end && place.line > 0 && place.column > 0)
+                    problem.erase(0, size_t(end));
+                else
+                    place = opts.locate(*text, problem);
+                Diagnostic error({name.begin(), name.end()}, place, problem);
                 error.from = p.files[i];
                 error.fromLoc = asset.loc;
                 throw error;
