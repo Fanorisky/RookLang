@@ -61,7 +61,18 @@ struct Declaration {
 struct File {
     /// The path inside the assets directory.
     var name: String
+    /// The content, or an empty text if the file is not UTF-8.
     var text: String
+    /// The content of any file, such as an image. See the `bytes` module.
+    var bytes: Bytes = __rook_bytes_from_array([])
+}
+
+private fn opened(name: String, content: String, hex: Bool) -> File {
+    var data = __rook_bytes_from_raw_string(content)
+    if hex { data = __rook_hex_decode(content)[0] }
+    let texts = __rook_decode_utf8(data)
+    if texts.length == 0 { return File(name, "", data) }
+    return File(name, texts[0], data)
 }
 
 /// A string literal for generated code.

@@ -20,6 +20,16 @@ std::string quote(const std::string& text) {
     return out + "\"";
 }
 
+std::string hex(const std::string& data) {
+    std::string out;
+    out.reserve(data.size() * 2);
+    for (unsigned char c : data) {
+        out += "0123456789abcdef"[c >> 4];
+        out += "0123456789abcdef"[c & 15];
+    }
+    return out;
+}
+
 struct Declared {
     int module;
     Object* object;
@@ -420,8 +430,10 @@ void Compilation::generateModules(const CompileOptions& opts) {
             }
             if (text->size() > 16 * 1024 * 1024) fail(asset.loc, "the file exceeds 16 MiB");
             if (text->starts_with("\xef\xbb\xbf")) text->erase(0, 3);
-            std::string call =
-                "generator__(File__(" + quote(asset.text) + ", " + quote(*text) + ")";
+            // A literal cannot hold a zero byte.
+            const bool binary = text->find('\0') != text->npos;
+            std::string call = "generator__(opened__(" + quote(asset.text) + ", " +
+                               quote(binary ? hex(*text) : *text) + (binary ? ", true)" : ", false)");
             for (size_t j = 1; j < mark.arguments.size(); ++j) {
                 const Expr* e = &mark.arguments[j];
                 call += ", ";
@@ -435,9 +447,12 @@ void Compilation::generateModules(const CompileOptions& opts) {
             auto scope = space.empty() ? "" : space + "::";
             for (size_t at = 0; (at = scope.find('.')) != scope.npos;)
                 scope.replace(at, 1, "::");
+            std::string meta;
+            for (int module : closure(library))
+                if (sdkOwned[module] && modules[module].space == "meta") meta = moduleIds[module];
             const auto result = generate(library, {call + ")"},
                                          {{"generator__", moduleIds[library] + "::" + scope + name},
-                                          {"File__", "meta::File"}},
+                                          {"opened__", meta + "::opened"}},
                                          {loc}, opts)[0];
             if (result[0] != "ok") {
                 if (!opts.locate) fail(asset.loc, result[1]);

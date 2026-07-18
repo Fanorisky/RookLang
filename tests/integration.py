@@ -726,6 +726,7 @@ def generate():
     names, data, main = Path("assets/names.lst"), Path("src/data.rook"), Path("src/main.rook")
     Path("src/gen.rook").write_text("""namespace gen
 import core
+import encoding
 import env
 import meta
 import strings
@@ -745,6 +746,10 @@ fn names(file: meta.File, scale: Float = 1, prefix: String = "id", small: Bool =
     }
     if small { ids = "" }
     return Ok(code + "]}\\n" + ids)
+}
+@generator("bin")
+fn raw(file: meta.File) -> core.Result<String, String> {
+    return Ok("const raw = ${meta.quote(encoding.hex(file.bytes))}\\nconst size = ${file.text.length}")
 }
 @generator() fn home(file: meta.File) -> core.Result<String, String> { return Ok("//" + core.valueOr(env.get("HOME"), "")) }
 @generator() fn endless(file: meta.File) -> core.Result<String, String> {
@@ -777,6 +782,12 @@ fn main() {
     names.write_text("Ann\n")
     main.write_text("import data as d\nfn main() { print(d.all()[0].scale) }")
     assert run(rook, "build", ".", "--native", "-o", "native") and run("./native").stdout == "5\n"
+
+    for content, length in ((bytes(range(256)) * 2, 0), (b"a\r\n\t$\"\\\0b", 9), (b"", 0)):
+        Path("assets/any.bin").write_bytes(content)
+        data.write_text('import gen\n@generate gen.raw("any.bin")\n')
+        main.write_text("import data as d\nfn main() { print(d.raw)\nprint(d.size) }")
+        assert run(rook, "run", ".").stdout == f"{content.hex()}\n{length}\n", content
 
     main.write_text("import data as d\nfn main() {}")
 

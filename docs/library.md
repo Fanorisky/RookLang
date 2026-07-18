@@ -538,7 +538,10 @@ struct Declaration {
 struct File {
     // The path inside the assets directory.
     var name: String
+    // The content, or an empty text if the file is not UTF-8.
     var text: String
+    // The content of any file, such as an image. See the `bytes` module.
+    var bytes: Bytes = __rook_bytes_from_array([])
 }
 // A string literal for generated code.
 fn quote(text: String) -> String

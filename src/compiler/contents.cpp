@@ -10,10 +10,11 @@ constexpr auto report = reportName, blocked = "$blocked";
 
 // The library that reads a file may use these besides the pure computations.
 bool harmless(int64_t op) {
-    return pureBuiltin(op) || op == CV_StdHash ||
+    return pureBuiltin(op) || op == CV_StdHash || op == CV_StdBytesFromRawString ||
            (op >= CV_StdPathJoin && op <= CV_StdPathExtension) ||
            (op >= CV_StdJsonTokens && op <= CV_StdDecodeUtf8) ||
-           (op >= CV_StdTextFind && op <= CV_StdTextFromPoints);
+           (op >= CV_StdTextFind && op <= CV_StdFmod) || op == CV_StdSha256 ||
+           op == CV_StdHmacSha256 || (op >= CV_StdBase64Encode && op <= CV_StdHexDecode);
 }
 CvValue collect(CvContext* ctx, const CvValue* args, int, void* data) {
     auto& reports = *static_cast<std::vector<std::vector<std::string>>*>(data);
