@@ -2,9 +2,6 @@ name: Rook release
 # Run it by hand on main to draft a release. Publishing the draft creates the tag.
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - 'v*'
 permissions:
   contents: write
 jobs:
@@ -18,14 +15,10 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ninja-build nlohmann-json3-dev
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build -j 2
-      - name: Check tag version
+      - name: Read the version
         run: |
+          test "$GITHUB_REF" = refs/heads/main
           tag="v$(build/rook --version | awk '{print $2}')"
-          if [[ $GITHUB_REF_TYPE == tag ]]; then
-            test "$tag" = "$GITHUB_REF_NAME"
-          else
-            test "$GITHUB_REF" = refs/heads/main
-          fi
           echo "TAG=$tag" >> "$GITHUB_ENV"
       - run: ctest --test-dir build --output-on-failure -j 2
       - run: tools/package.sh build dist
