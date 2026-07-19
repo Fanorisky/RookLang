@@ -1,0 +1,7 @@
+//! Works on pictures as numbers: toon shading, palettes, outlines and sprite sheets. Pictures come from
+//! any source, such as `RenderTarget.pixels()` in Castrel.
+import bytes
+public import atlas
+public import palette
+public import picture
+public import shade

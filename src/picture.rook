@@ -1,0 +1,111 @@
+import bytes
+import core
+import math
+
+private fn filled(count: Int) -> Bytes {
+    var data = core.expect(bytes.fromArray([0, 0, 0, 0, 0, 0, 0, 0]))
+    while data.length < count { data = bytes.concat(data, data) }
+    return bytes.slice(data, 0, count)
+}
+
+/// Red, green, blue and alpha of each pixel, from the top left.
+class Picture {
+    var width: Int
+    var height: Int
+    var pixels: Bytes
+    /// Without pixels, the picture starts transparent.
+    constructor(width: Int, height: Int, pixels: core.Option<Bytes> = None) {
+        assert(width > 0 && height > 0, "a picture needs a size")
+        this.width = width
+        this.height = height
+        this.pixels = match pixels { Some(data) => data, None => filled(width * height * 4) }
+        assert(this.pixels.length == width * height * 4, "a picture needs four bytes for each pixel")
+    }
+
+    fn copy() -> Picture { return Picture(this.width, this.height, Some(bytes.slice(this.pixels, 0, this.pixels.length))) }
+    fn inside(x: Int, y: Int) -> Bool { return x >= 0 && y >= 0 && x < this.width && y < this.height }
+    /// The color as 0xRRGGBB. Outside the picture, the color and alpha are 0.
+    fn color(x: Int, y: Int) -> Int {
+        if !this.inside(x, y) { return 0 }
+        let at = (y * this.width + x) * 4
+        return bytes.get(this.pixels, at) << 16 | bytes.get(this.pixels, at + 1) << 8 | bytes.get(this.pixels, at + 2)
+    }
+    fn alpha(x: Int, y: Int) -> Int {
+        if !this.inside(x, y) { return 0 }
+        return bytes.get(this.pixels, (y * this.width + x) * 4 + 3)
+    }
+    fn set(x: Int, y: Int, color: Int, alpha: Int = 255) {
+        if !this.inside(x, y) { return }
+        let at = (y * this.width + x) * 4
+        bytes.set(this.pixels, at, color >> 16 & 255)
+        bytes.set(this.pixels, at + 1, color >> 8 & 255)
+        bytes.set(this.pixels, at + 2, color & 255)
+        bytes.set(this.pixels, at + 3, alpha)
+    }
+    fn crop(x: Int, y: Int, width: Int, height: Int) -> Picture {
+        let result = Picture(width, height)
+        result.paste(this, -x, -y)
+        return result
+    }
+    /// Replaces pixels, including the transparent ones.
+    fn paste(other: Picture, x: Int, y: Int) {
+        for row in math.maxInt(0, -y)..math.minInt(other.height, this.height - y) {
+            for column in math.maxInt(0, -x)..math.minInt(other.width, this.width - x) {
+                this.set(x + column, y + row, other.color(column, row), other.alpha(column, row))
+            }
+        }
+    }
+    /// Left, top, width and height of everything that shows, or `None`.
+    fn bounds() -> core.Option<(Int, Int, Int, Int)> {
+        var left = this.width
+        var top = this.height
+        var right = -1
+        var bottom = -1
+        for y in 0..this.height {
+            for x in 0..this.width {
+                if bytes.get(this.pixels, (y * this.width + x) * 4 + 3) == 0 { continue }
+                left = math.minInt(left, x)
+                right = math.maxInt(right, x)
+                top = math.minInt(top, y)
+                bottom = y
+            }
+        }
+        if right < 0 { return None }
+        return Some((left, top, right - left + 1, bottom - top + 1))
+    }
+    /// Pixels show fully from this alpha on and not at all below it.
+    fn harden(limit: Int = 128) {
+        for i in 0..this.width * this.height {
+            if bytes.get(this.pixels, i * 4 + 3) >= limit { bytes.set(this.pixels, i * 4 + 3, 255) }
+            else { for part in 0..4 { bytes.set(this.pixels, i * 4 + part, 0) } }
+        }
+    }
+    /// Averages squares of `factor` pixels, for pictures that were drawn larger.
+    fn shrink(factor: Int) -> Picture {
+        assert(factor > 0 && this.width % factor == 0 && this.height % factor == 0, "the size is not a multiple of the factor")
+        let result = Picture(this.width / factor, this.height / factor)
+        for y in 0..result.height {
+            for x in 0..result.width {
+                var red = 0
+                var green = 0
+                var blue = 0
+                var weight = 0
+                for row in 0..factor {
+                    for column in 0..factor {
+                        let at = ((y * factor + row) * this.width + x * factor + column) * 4
+                        let alpha = bytes.get(this.pixels, at + 3)
+                        red += bytes.get(this.pixels, at) * alpha
+                        green += bytes.get(this.pixels, at + 1) * alpha
+                        blue += bytes.get(this.pixels, at + 2) * alpha
+                        weight += alpha
+                    }
+                }
+                if weight == 0 { continue }
+                let half = weight / 2
+                let color = (red + half) / weight << 16 | (green + half) / weight << 8 | (blue + half) / weight
+                result.set(x, y, color, (weight + factor * factor / 2) / (factor * factor))
+            }
+        }
+        return result
+    }
+}
