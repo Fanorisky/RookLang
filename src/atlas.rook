@@ -1,0 +1,145 @@
+// Reads the JSON that Aseprite, TexturePacker and similar tools write next to an image.
+import aseprite as aseprite
+import collections
+import core
+import json
+import model
+import strings
+import writer
+
+struct Box { var x: Int; var y: Int; var w: Int; var h: Int }
+struct Size { var w: Int; var h: Int }
+struct Point { var x: Float; var y: Float }
+struct Frame {
+    var filename: core.Option<String>
+    var frame: Box
+    var rotated: core.Option<Bool>
+    var spriteSourceSize: core.Option<Box>
+    var sourceSize: core.Option<Size>
+    var pivot: core.Option<Point>
+    var duration: core.Option<Int>
+}
+struct TagData {
+    var name: String
+    var from: Int
+    var to: Int
+    var direction: core.Option<String>
+    var repeat: core.Option<json.Value>
+}
+struct Key {
+    var frame: Int
+    var bounds: Box
+    var center: core.Option<Box>
+    var pivot: core.Option<Point>
+}
+struct SliceData { var name: String; var keys: [Key] }
+struct Meta {
+    var image: core.Option<String>
+    var frameTags: core.Option<[TagData]>
+    var slices: core.Option<[SliceData]>
+}
+
+// Runs into the path that the JSON module reports, which starts at its own root.
+private fn at<T>(path: String, result: core.Result<T, String>) -> core.Result<T, String> {
+    return match result {
+        Ok(value) => Ok(value)
+        Err(problem) => Err(match strings.startsWith(problem, "$") {
+            true => path + substring(problem, 1, problem.length - 1)
+            false => "${path}: ${problem}"
+        })
+    }
+}
+private fn member(value: json.Value, name: String) -> core.Option<json.Value> {
+    return match value { json.Value.Object(fields) => fields.get(name), _ => None }
+}
+private fn title(name: String) -> String {
+    for ending in [".png", ".aseprite", ".ase", ".jpg", ".webp"] {
+        if strings.endsWith(strings.lower(name), ending) { return substring(name, 0, name.length - ending.length) }
+    }
+    return name
+}
+
+fn read(name: String, text: String) -> core.Result<String, String> {
+    let file = json.parse(text)?
+    let list: [(String, String, Frame)] = []
+    match member(file, "frames") {
+        Some(json.Value.Array(items)) => {
+            for i in 0..items.length {
+                let path = "$.frames[${i}]"
+                let frame = at(path, json.fromValue<Frame>(items[i]))?
+                list.push((core.valueOr(frame.filename, str(i)), path, frame))
+            }
+        }
+        Some(json.Value.Object(fields)) => {
+            for (key, value) in fields.items() {
+                // A name with a dot has no path that points to its line.
+                let path = match strings.contains(key, ".") { true => "$.frames", false => "$.frames.${key}" }
+                list.push((key, path, at(path, json.fromValue<Frame>(value))?))
+            }
+        }
+        _ => { return Err("$: the file has no frames") }
+    }
+    if list.length == 0 { return Err("$.frames: the list is empty") }
+    let about = match member(file, "meta") {
+        Some(value) => at("$.meta", json.fromValue<Meta>(value))?
+        None => Meta(None, None, None)
+    }
+    let frames: [Region] = []
+    let durations: [Int] = []
+    let names: [Named] = []
+    for (key, path, frame) in list {
+        if core.valueOr(frame.rotated, false) { return Err("${path}: \"${key}\" is rotated. Turn rotation off in the tool that wrote the file") }
+        let box = frame.frame
+        let source = core.valueOr(frame.spriteSourceSize, Box(0, 0, box.w, box.h))
+        let whole = core.valueOr(frame.sourceSize, Size(box.w, box.h))
+        let pivot = core.valueOr(frame.pivot, Point(0, 0))
+        let region = Region(box.x, box.y, box.w, box.h, source.x, source.y, whole.w, whole.h, pivot.x * whole.w, pivot.y * whole.h)
+        frames.push(region)
+        match frame.duration {
+            Some(time) => {
+                if time <= 0 { return Err("${path}.duration: the duration must be positive") }
+                durations.push(time)
+            }
+            None => {}
+        }
+        names.push(Named(title(key), path, region))
+    }
+    if durations.length > 0 && durations.length < frames.length { return Err("$.frames: some frames have no duration") }
+    let tags: [Tag] = []
+    let noTags: [TagData] = []
+    let noSlices: [SliceData] = []
+    let found = core.valueOr(about.frameTags, noTags)
+    for i in 0..found.length {
+        let path = "$.meta.frameTags[${i}]"
+        if durations.length == 0 { return Err("${path}: the frames have no duration") }
+        // Aseprite writes this number as text.
+        let repeat = match found[i].repeat {
+            None => 0
+            Some(json.Value.Text(value)) => core.valueOr(strings.parseInt(value), 0)
+            Some(value) => match json.asInt(value) { Ok(count) => count, Err(_) => 0 }
+        }
+        tags.push(Tag(found[i].name, path, found[i].from, found[i].to, core.valueOr(found[i].direction, "forward"), repeat))
+    }
+    let slices = core.valueOr(about.slices, noSlices)
+    let parts: [Named] = []
+    for i in 0..slices.length {
+        let path = "$.meta.slices[${i}]"
+        if slices[i].keys.length == 0 { continue }
+        let key = slices[i].keys[0]
+        if key.frame < 0 || key.frame >= frames.length { return Err("${path}: the slice \"${slices[i].name}\" is on a frame that does not exist") }
+        var slice = aseprite.Slice(slices[i].name, key.frame, key.bounds.x, key.bounds.y, key.bounds.w, key.bounds.h)
+        match key.center { Some(box) => { slice.center = Some((box.x, box.y, box.w, box.h)) }, None => {} }
+        match key.pivot { Some(point) => { slice.pivot = Some((int(point.x), int(point.y))) }, None => {} }
+        parts.push(Named(slice.name, path, at(path, aseprite.place(slice, frames))?))
+    }
+    // Without tags and slices, the frames are the pictures of the file.
+    if tags.length == 0 && parts.length == 0 { for item in names { parts.push(item) } }
+    var image = core.valueOr(about.image, "")
+    if image != "" {
+        // Beside the JSON file, whatever folder the tool wrote.
+        let parts = strings.split(strings.replace(image, "\\", "/"), "/")
+        image = parts[parts.length - 1]
+        match strings.lastIndexOf(name, "/") { Some(end) => { image = substring(name, 0, end + 1) + image }, None => {} }
+    }
+    return write(image, frames, durations, tags, parts)
+}

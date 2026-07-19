@@ -1,0 +1,16 @@
+//! Names and times from sprite sheets, checked while compiling. `@generate sheets.aseprite("hero.aseprite")`
+//! writes `animations()` with a field for each tag and `regions()` with a field for each slice.
+import aseprite as file
+import atlas as atlas
+import core
+import meta
+public import model
+
+/// Reads an Aseprite file. The regions fit the image that Castrel makes of it, where the frames lie in
+/// `ceil(sqrt(count))` columns.
+@generator("aseprite", "ase")
+fn aseprite(source: meta.File) -> core.Result<String, String> { return file.read(source.name, source.bytes) }
+
+/// Reads the JSON that Aseprite, TexturePacker and similar tools write next to an image.
+@generator("json")
+fn json(source: meta.File) -> core.Result<String, String> { return atlas.read(source.name, source.text) }

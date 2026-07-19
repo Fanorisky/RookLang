@@ -1,0 +1,51 @@
+import core
+
+/// The space on each side of a picture that keeps its size when the picture grows.
+struct Border {
+    var left: Int
+    var top: Int
+    var right: Int
+    var bottom: Int
+}
+
+/// A part of an image, in pixels.
+struct Region {
+    var x: Int
+    var y: Int
+    var width: Int
+    var height: Int
+    /// Where the part sits in the whole picture, if empty edges were cut off.
+    var left: Int = 0
+    var top: Int = 0
+    var fullWidth: Int = 0
+    var fullHeight: Int = 0
+    /// The point of the whole picture that marks its position.
+    var pivotX: Float = 0
+    var pivotY: Float = 0
+    var border: core.Option<Border> = None
+}
+
+/// Regions with the seconds that each one stays.
+struct Animation {
+    var frames: [Region]
+    var durations: [Float]
+    var loop: Bool = true
+
+    fn duration() -> Float {
+        var total = 0.0
+        for seconds in this.durations { total += seconds }
+        return total
+    }
+    /// The index of the frame at a time since the start.
+    fn frameAt(time: Float) -> Int {
+        let whole = this.duration()
+        var rest = time
+        if this.loop { rest -= floor(time / whole) * whole }
+        for i in 0..this.durations.length {
+            rest -= this.durations[i]
+            if rest < 0 { return i }
+        }
+        return this.durations.length - 1
+    }
+    fn at(time: Float) -> Region { return this.frames[this.frameAt(time)] }
+}

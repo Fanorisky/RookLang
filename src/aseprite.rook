@@ -1,0 +1,131 @@
+// Reads the frames, tags and slices of an .aseprite file. The engine draws the layers.
+import bytes
+import collections
+import core
+import math
+import model
+import strings
+import writer
+
+private class Reader {
+    private var data: Bytes
+    var at: Int = 0
+    var broken: Bool = false
+    constructor(data: Bytes) { this.data = data }
+
+    fn byte() -> Int {
+        if this.at < 0 || this.at >= this.data.length { this.broken = true; return 0 }
+        this.at += 1
+        return bytes.get(this.data, this.at - 1)
+    }
+    fn word() -> Int { let low = this.byte(); return low + this.byte() * 256 }
+    fn whole() -> Int { let low = this.word(); return low + this.word() * 65536 }
+    fn signed() -> Int { let value = this.whole(); return match value >= 0x80000000 { true => value - 0x100000000, false => value } }
+    fn text() -> String {
+        let count = this.word()
+        if this.at + count > this.data.length { this.broken = true; return "" }
+        this.at += count
+        return match bytes.decodeUtf8(bytes.slice(this.data, this.at - count, count)) { Ok(text) => text, Err(_) => "" }
+    }
+}
+
+struct Slice {
+    var name: String
+    var frame: Int
+    var x: Int
+    var y: Int
+    var width: Int
+    var height: Int
+    var center: core.Option<(Int, Int, Int, Int)> = None
+    var pivot: core.Option<(Int, Int)> = None
+}
+
+fn read(name: String, data: Bytes) -> core.Result<String, String> {
+    let file = Reader(data)
+    file.at = 4
+    if file.word() != 0xa5e0 { return Err("this is not an Aseprite file") }
+    let count = file.word()
+    let width = file.word()
+    let height = file.word()
+    if count == 0 || width == 0 || height == 0 { return Err("the file has no frames") }
+    let columns = int(ceil(sqrt(count)))
+    let frames: [Region] = []
+    let durations: [Int] = []
+    let tags: [Tag] = []
+    let slices: [Slice] = []
+    var start = 128
+    for i in 0..count {
+        frames.push(Region(i % columns * width, i / columns * height, width, height, 0, 0, width, height))
+        file.at = start
+        let size = file.whole()
+        if file.word() != 0xf1fa { return Err("frame ${i + 1} is damaged") }
+        let old = file.word()
+        durations.push(math.maxInt(1, file.word()))
+        file.at += 2
+        let many = file.whole()
+        var chunk = start + 16
+        for j in 0..match many { 0 => old, _ => many } {
+            file.at = chunk
+            let length = file.whole()
+            let kind = file.word()
+            if file.broken || length < 6 { return Err("frame ${i + 1} is damaged") }
+            if kind == 0x2018 {
+                let amount = file.word()
+                file.at += 8
+                for k in 0..amount {
+                    let from = file.word()
+                    let to = file.word()
+                    let way = file.byte()
+                    let repeat = file.word()
+                    file.at += 10
+                    let direction = match way { 0 => "forward", 1 => "reverse", 2 => "pingpong", 3 => "pingpong_reverse", _ => str(way) }
+                    tags.push(Tag(file.text(), "$", from, to, direction, repeat))
+                    if file.broken { return Err("the tags are damaged") }
+                }
+            } else if kind == 0x2022 {
+                let keys = file.whole()
+                let flags = file.whole()
+                file.at += 4
+                let title = file.text()
+                // The first key holds from its frame on.
+                if keys > 0 {
+                    let frame = file.whole()
+                    let x = file.signed()
+                    let y = file.signed()
+                    var slice = Slice(title, frame, x, y, file.whole(), file.whole())
+                    if flags & 1 == 1 { slice.center = Some((file.signed(), file.signed(), file.whole(), file.whole())) }
+                    if flags & 2 == 2 { slice.pivot = Some((file.signed(), file.signed())) }
+                    if slice.frame >= count { return Err("the slices are damaged") }
+                    slices.push(slice)
+                }
+                if file.broken { return Err("the slices are damaged") }
+            }
+            chunk += length
+        }
+        start += size
+        if chunk > start || start > data.length { return Err("frame ${i + 1} is damaged") }
+    }
+    let parts: [Named] = []
+    for slice in slices { parts.push(Named(slice.name, "$", place(slice, frames)?)) }
+    return write(name, frames, durations, tags, parts)
+}
+
+fn place(slice: Slice, frames: [Region]) -> core.Result<Region, String> {
+    match cut(frames[slice.frame], slice.x, slice.y, slice.width, slice.height) {
+        None => { return Err("$: the slice \"${slice.name}\" is empty") }
+        Some(region) => {
+            var result = region
+            match slice.center {
+                None => {}
+                Some((x, y, width, height)) => {
+                    result.border = Some(Border(x, y, slice.width - x - width, slice.height - y - height))
+                }
+            }
+            match slice.pivot {
+                None => {}
+                Some((x, y)) => { result.pivotX = x; result.pivotY = y }
+            }
+            return Ok(result)
+        }
+    }
+}

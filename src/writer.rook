@@ -1,0 +1,179 @@
+// Everything that both readers have in common: names, the order of frames and the generated code.
+import collections
+import core
+import math
+import meta
+import model
+import strings
+
+private const Keywords = " as async await break class comptime const constructor continue coroutine else enum extends extern false fn for if implements import in interface let macro match namespace operator override private protected public return struct super test this trait true var while yield "
+private const LongestAnimation = 4096
+
+struct Named { var name: String; var place: String; var region: Region }
+struct Tag {
+    var name: String
+    var place: String
+    var from: Int
+    var to: Int
+    var direction: String
+    var repeat: Int
+}
+struct Group { var field: String; var many: Bool; var items: [Named] }
+
+private fn digit(point: Int) -> Bool { return point >= 48 && point <= 57 }
+private fn letter(point: Int) -> Bool {
+    return point >= 97 && point <= 122 || point >= 65 && point <= 90 || digit(point) || point == 95
+}
+fn fieldName(name: String) -> String {
+    var result = ""
+    for char in strings.chars(name) {
+        if letter(strings.codePoints(char)[0]) { result += char } else { result += "_" }
+    }
+    if result == "" || digit(strings.codePoints(result)[0]) { result = "_" + result }
+    if strings.contains(Keywords, " ${result} ") { return result + "_" }
+    return result
+}
+// "coin_03" belongs to "coin" and has the number 3.
+private fn numbered(name: String) -> core.Option<(String, Int)> {
+    let points = strings.codePoints(name)
+    var end = points.length
+    while end > 0 && digit(points[end - 1]) { end -= 1 }
+    if end == points.length || points.length - end > 9 { return None }
+    let number = core.valueOr(strings.parseInt(substring(name, end, name.length - end)), 0)
+    while end > 0 && !(letter(points[end - 1]) && points[end - 1] != 95) { end -= 1 }
+    if end == 0 { return None }
+    return Some((substring(name, 0, end), number))
+}
+
+fn groups(items: [Named]) -> core.Result<[Group], String> {
+    let result: [Group] = []
+    let numbers: [[Int]] = []
+    let known = collections.Map<String, Int>()
+    for item in items {
+        let (field, number) = match numbered(item.name) {
+            Some((base, number)) => (fieldName(base), number)
+            None => (fieldName(item.name), -1)
+        }
+        match known.get(field) {
+            None => {
+                known.set(field, result.length)
+                result.push(Group(field, number >= 0, [item]))
+                numbers.push([number])
+            }
+            Some(at) => {
+                if number < 0 || !result[at].many || collections.contains(numbers[at], number) {
+                    return Err("${item.place}: \"${item.name}\" and \"${result[at].items[0].name}\" have the same name in Rook")
+                }
+                var place = numbers[at].length
+                while place > 0 && numbers[at][place - 1] > number { place -= 1 }
+                collections.insert(numbers[at], place, number)
+                collections.insert(result[at].items, place, item)
+            }
+        }
+    }
+    return Ok(result)
+}
+
+// The frames of a tag in the order in which they show.
+private fn order(tag: Tag, count: Int) -> core.Result<[Int], String> {
+    if tag.from < 0 || tag.to < tag.from || tag.to >= count { return Err("${tag.place}: the tag \"${tag.name}\" has frames that do not exist") }
+    let pingpong = strings.startsWith(tag.direction, "pingpong")
+    if !pingpong && tag.direction != "forward" && tag.direction != "reverse" {
+        return Err("${tag.place}: the tag \"${tag.name}\" has the unknown direction ${tag.direction}")
+    }
+    var back = strings.endsWith(tag.direction, "reverse")
+    var passes = match tag.repeat { 0 => match pingpong { true => 2, false => 1 }, _ => tag.repeat }
+    let length = tag.to - tag.from + 1
+    if length * passes > LongestAnimation { return Err("${tag.place}: the tag \"${tag.name}\" is too long") }
+    let result: [Int] = []
+    for pass in 0..passes {
+        for i in 0..length {
+            // The frame where a ping-pong turns shows once.
+            if pingpong && pass > 0 && i == 0 && length > 1 { continue }
+            if pingpong && tag.repeat == 0 && pass == 1 && i == length - 1 { continue }
+            result.push(match back { true => tag.to - i, false => tag.from + i })
+        }
+        if pingpong { back = !back }
+    }
+    return Ok(result)
+}
+
+private fn number(value: Float) -> String {
+    let text = str(value)
+    if strings.contains(text, ".") || strings.contains(text, "e") { return text }
+    return text + ".0"
+}
+private fn region(value: Region) -> String {
+    let border = match value.border {
+        Some(b) => "Some(Border(${b.left}, ${b.top}, ${b.right}, ${b.bottom}))"
+        None => "None"
+    }
+    return "Region(${value.x}, ${value.y}, ${value.width}, ${value.height}, ${value.left}, ${value.top}, " +
+        "${value.fullWidth}, ${value.fullHeight}, ${number(value.pivotX)}, ${number(value.pivotY)}, ${border})"
+}
+private fn animation(order: [Int], durations: [Int], loop: Bool) -> String {
+    let frames: [String] = []
+    let seconds: [String] = []
+    for i in order {
+        frames.push("all[${i}]")
+        seconds.push(number(durations[i] / 1000.0))
+    }
+    return "Animation([${strings.join(frames, ", ")}], [${strings.join(seconds, ", ")}], ${loop})"
+}
+
+// `durations` are milliseconds and empty if the file has none.
+fn write(image: String, frames: [Region], durations: [Int], tags: [Tag], slices: [Named]) -> core.Result<String, String> {
+    var code = "const image = ${meta.quote(image)}\n"
+    let known = collections.Map<String, String>()
+    if durations.length > 0 {
+        let lines: [String] = []
+        let every: [Int] = []
+        for i in 0..frames.length { lines.push(region(frames[i])); every.push(i) }
+        code += "private fn regionsOfFrames() -> [Region] {\nreturn [${strings.join(lines, ",\n")}]\n}\n"
+        code += "fn frames() -> Animation {\nlet all = regionsOfFrames()\nreturn ${animation(every, durations, true)}\n}\n"
+        if tags.length > 0 {
+            var fields = ""
+            let values: [String] = []
+            for tag in tags {
+                let field = fieldName(tag.name)
+                match known.get(field) {
+                    Some(other) => { return Err("${tag.place}: \"${tag.name}\" and \"${other}\" have the same name in Rook") }
+                    None => known.set(field, tag.name)
+                }
+                fields += "var ${field}: Animation\n"
+                values.push(animation(order(tag, frames.length)?, durations, tag.repeat == 0))
+            }
+            code += "struct Animations {\n${fields}}\nfn animations() -> Animations {\nlet all = regionsOfFrames()\n" +
+                "return Animations(${strings.join(values, ",\n")})\n}\n"
+        }
+    }
+    let parts = groups(slices)?
+    if parts.length > 0 {
+        var fields = ""
+        let values: [String] = []
+        for part in parts {
+            let items: [String] = []
+            for item in part.items { items.push(region(item.region)) }
+            if part.many {
+                fields += "var ${part.field}: [Region]\n"
+                values.push("[${strings.join(items, ", ")}]")
+            } else {
+                fields += "var ${part.field}: Region\n"
+                values.push(items[0])
+            }
+        }
+        code += "struct Regions {\n${fields}}\nfn regions() -> Regions {\nreturn Regions(${strings.join(values, ",\n")})\n}\n"
+    }
+    return Ok(code)
+}
+
+// The part of a frame inside a rectangle of the whole picture.
+fn cut(frame: Region, x: Int, y: Int, width: Int, height: Int) -> core.Option<Region> {
+    let left = math.maxInt(x, frame.left)
+    let top = math.maxInt(y, frame.top)
+    let right = math.minInt(x + width, frame.left + frame.width)
+    let bottom = math.minInt(y + height, frame.top + frame.height)
+    if right <= left || bottom <= top { return None }
+    return Some(Region(frame.x + left - frame.left, frame.y + top - frame.top, right - left, bottom - top,
+        left - x, top - y, width, height))
+}
