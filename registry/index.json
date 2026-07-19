@@ -19,6 +19,14 @@
       "integrity": "sha256:7c2376353f169e023a4fdcb17fa6f5508be69bb5b7f76e3594e4af1dd09ff541"
     },
     {
+      "name": "csv",
+      "version": "1.0.0",
+      "description": "Tables in CSV files as structs, checked while compiling",
+      "source": "github:Fanorisky/RookLang",
+      "commit": "964935b98011b80095fff52cb43204764d949340",
+      "integrity": "sha256:817a6a1987038b9ff6d91558c7d766139dfdb0a4840b9adf8ea9cc62ed21f7a7"
+    },
+    {
       "name": "grid",
       "version": "1.0.0",
       "description": "A* paths, flow fields, rays and line of sight on square cells",
@@ -52,12 +60,28 @@
       "integrity": "sha256:2e22c5f96f12169006474ee6953247b24c81c4898004ea228fec970f462f71ee"
     },
     {
+      "name": "pixelkit",
+      "version": "1.0.0",
+      "description": "Toon shading, palettes, outlines and sprite sheets for pictures in memory",
+      "source": "github:Fanorisky/RookLang",
+      "commit": "478621f1c12044ee9c06e9ac90f45cc1388f06d4",
+      "integrity": "sha256:37ea7c1b097ff861d6d98c10e7d22934ab93cb75721b4f21539e35621b1a4843"
+    },
+    {
       "name": "scoreboard",
       "version": "1.0.0",
       "description": "Track the highest score submitted by each player.",
       "source": "github:Fanorisky/RookLang",
       "commit": "98f9d67bbcfeb675a0063c8234ff6a0f6d14c4a5",
       "integrity": "sha256:e2cfa7343c5274bb001c812afaf53a6f53dae4d55db9a74c37c55ed89d970173"
+    },
+    {
+      "name": "sheets",
+      "version": "1.0.0",
+      "description": "Animations and regions of Aseprite files and sprite sheets, checked while compiling",
+      "source": "github:Fanorisky/RookLang",
+      "commit": "d6bd83893577db8fa8e30f58505ab711ec675c68",
+      "integrity": "sha256:923277da4250c23330c2797884b61f1721b2d53b867b90e0cc95bf4b3af095c7"
     },
     {
       "name": "sqlite",
