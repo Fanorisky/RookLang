@@ -1,0 +1,113 @@
+import src.lib as geometry
+
+fn near(a: Float, b: Float) -> Bool { return abs(a - b) < 1e-6 }
+fn scattered(count: Int, seed: Int) -> [geometry.Point] {
+    let result: [geometry.Point] = []
+    var state = seed
+    for i in 0..count {
+        state = (state * 1103515245 + 12345) & 0x7fffffff
+        let x = state / 65536 % 1000
+        state = (state * 1103515245 + 12345) & 0x7fffffff
+        result.push(geometry.Point(x / 10.0, state / 65536 % 1000 / 10.0))
+    }
+    return result
+}
+
+test "noise is smooth and repeats with its seed" {
+    let a = geometry.Noise(7)
+    let b = geometry.Noise(7)
+    let c = geometry.Noise(8)
+    var low = 0.0
+    var high = 0.0
+    var differs = false
+    for i in 0..800 {
+        let x = i * 0.637 - 200
+        let y = i * 0.071
+        let value = a.at(x, y, i * 0.01)
+        assert(value == b.at(x, y, i * 0.01), "same seed")
+        differs = differs || abs(value - c.at(x, y, i * 0.01)) > 0.1
+        assert(abs(a.at(x + 0.001, y) - a.at(x, y)) < 0.01, "smooth")
+        if value < low { low = value }
+        if value > high { high = value }
+        assert(abs(a.layers(x, y)) <= 1.1, "layers")
+    }
+    assert(differs && low < -0.5 && high > 0.5 && low > -1.1 && high < 1.1, "range ${low} ${high}")
+    assert(a.at(-3, 5) == 0, "whole numbers")
+}
+
+test "the hull holds every point" {
+    let points = scattered(200, 3)
+    let ring = geometry.hull(points)
+    for i in 0..ring.length {
+        for p in points { assert(geometry.turn(points[ring[i]], points[ring[(i + 1) % ring.length]], p) >= 0, "outside") }
+    }
+    let square = [geometry.Point(0, 0), geometry.Point(2, 0), geometry.Point(1, 0), geometry.Point(2, 2), geometry.Point(0, 2), geometry.Point(1, 1)]
+    assert(geometry.hull(square) == [0, 1, 3, 4] || geometry.hull(square).length == 4, "square")
+}
+
+test "triangles are even and cover the hull" {
+    let points = scattered(150, 5)
+    let triangles = geometry.triangulate(points)
+    var covered = 0.0
+    for t in triangles {
+        let a = points[t.a]
+        let b = points[t.b]
+        let c = points[t.c]
+        assert(geometry.turn(a, b, c) > 0, "direction")
+        covered += geometry.turn(a, b, c) / 2
+        // No other point lies in the circle through the corners.
+        for p in points {
+            let ax = a.x - p.x
+            let ay = a.y - p.y
+            let bx = b.x - p.x
+            let by = b.y - p.y
+            let cx = c.x - p.x
+            let cy = c.y - p.y
+            let inside = (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) +
+                         (cx * cx + cy * cy) * (ax * by - bx * ay)
+            assert(inside < 1e-4, "a point in the circle ${inside}")
+        }
+    }
+    let ring: [geometry.Point] = []
+    for i in geometry.hull(points) { ring.push(points[i]) }
+    assert(abs(covered - geometry.area(ring)) < 0.5, "covered ${covered} of ${geometry.area(ring)}")
+    assert(geometry.triangulate([geometry.Point(0, 0), geometry.Point(1, 1), geometry.Point(2, 2)]).length == 0, "a line")
+    // A grid, where many points share a circle.
+    let grid: [geometry.Point] = []
+    for i in 0..36 { grid.push(geometry.Point(i % 6, i / 6)) }
+    var size = 0.0
+    for t in geometry.triangulate(grid) { size += geometry.turn(grid[t.a], grid[t.b], grid[t.c]) / 2 }
+    assert(near(size, 25), "grid ${size}")
+}
+
+test "cells divide the rectangle" {
+    for points in [scattered(80, 11), [geometry.Point(20, 50), geometry.Point(80, 50)], [geometry.Point(5, 5)]] {
+        var whole = 0.0
+        for cell in geometry.cells(points, 0, 0, 100, 100) {
+            whole += abs(geometry.area(cell.corners))
+            let p = points[cell.point]
+            for corner in cell.corners {
+                for q in points { assert(geometry.distance(corner, p) <= geometry.distance(corner, q) + 1e-6, "closest") }
+            }
+        }
+        assert(abs(whole - 10000) < 1e-3, "area ${whole}")
+    }
+    let two = geometry.cells([geometry.Point(20, 50), geometry.Point(80, 50)], 0, 0, 100, 100)
+    assert(two[0].neighbors == [1] || two[0].neighbors.length == 1, "neighbors")
+}
+
+test "polygons" {
+    let bay = [geometry.Point(0, 0), geometry.Point(4, 0), geometry.Point(4, 4), geometry.Point(2, 1), geometry.Point(0, 4)]
+    assert(near(geometry.area(bay), 10) && !geometry.convex(bay), "area ${geometry.area(bay)}")
+    assert(geometry.contains(bay, geometry.Point(1, 1)) && !geometry.contains(bay, geometry.Point(2, 3)), "contains")
+    var filled = 0.0
+    for t in geometry.fill(bay) { filled += geometry.turn(bay[t.a], bay[t.b], bay[t.c]) / 2 }
+    assert(geometry.fill(bay).length == 3 && near(filled, 10), "fill ${filled}")
+    let window = [geometry.Point(1, 0), geometry.Point(1, 1), geometry.Point(3, 1), geometry.Point(3, 0)]
+    assert(near(abs(geometry.area(geometry.clip(bay, window))), 2), "clip")
+    let middle = geometry.center([geometry.Point(1, 1), geometry.Point(5, 1), geometry.Point(5, 3), geometry.Point(1, 3)])
+    assert(near(middle.x, 3) && near(middle.y, 2), "center")
+    let line = [geometry.Point(0, 0), geometry.Point(1, 0.1), geometry.Point(2, 0), geometry.Point(3, 2), geometry.Point(4, 0)]
+    assert(geometry.simplify(line, 0.2).length == 4, "simplify")
+    assert(geometry.smooth(bay, 2).length == 20 && geometry.smooth(line, 1, false).length == 10, "smooth")
+}

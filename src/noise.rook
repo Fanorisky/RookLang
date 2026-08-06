@@ -1,0 +1,76 @@
+/// Smooth random values. The same seed always gives the same landscape.
+class Noise {
+    private var order: [Int] = []
+
+    constructor(seed: Int = 1) {
+        for i in 0..256 { this.order.push(i) }
+        var state = seed
+        for step in 0..255 {
+            let i = 255 - step
+            // A small generator is enough to shuffle 256 numbers.
+            state = (state * 1103515245 + 12345) & 0x7fffffff
+            let j = state / 65536 % (i + 1)
+            let kept = this.order[i]
+            this.order[i] = this.order[j]
+            this.order[j] = kept
+        }
+        for i in 0..256 { this.order.push(this.order[i]) }
+    }
+
+    /// A value from about -1 to 1. It is 0 at whole numbers, and changes over a distance of one.
+    fn at(x: Float, y: Float, z: Float = 0) -> Float {
+        let left = floor(x)
+        let top = floor(y)
+        let near = floor(z)
+        let i = int(left) & 255
+        let j = int(top) & 255
+        let k = int(near) & 255
+        let u = x - left
+        let v = y - top
+        let w = z - near
+        let p = this.order
+        let a = p[i] + j
+        let b = p[i + 1] + j
+        let aa = p[a] + k
+        let ab = p[a + 1] + k
+        let ba = p[b] + k
+        let bb = p[b + 1] + k
+        let fu = fade(u)
+        let fv = fade(v)
+        let front = mix(mix(slope(p[aa], u, v, w), slope(p[ba], u - 1, v, w), fu),
+                        mix(slope(p[ab], u, v - 1, w), slope(p[bb], u - 1, v - 1, w), fu), fv)
+        if w == 0 { return front }
+        let back = mix(mix(slope(p[aa + 1], u, v, w - 1), slope(p[ba + 1], u - 1, v, w - 1), fu),
+                       mix(slope(p[ab + 1], u, v - 1, w - 1), slope(p[bb + 1], u - 1, v - 1, w - 1), fu), fv)
+        return mix(front, back, fade(w))
+    }
+
+    /// Several layers of noise, each finer and weaker than the one before, for mountains and clouds.
+    fn layers(x: Float, y: Float, count: Int = 5, detail: Float = 2, strength: Float = 0.5, z: Float = 0) -> Float {
+        var sum = 0.0
+        var whole = 0.0
+        var weight = 1.0
+        var scale = 1.0
+        for i in 0..count {
+            sum += this.at(x * scale, y * scale, z * scale) * weight
+            whole += weight
+            weight *= strength
+            scale *= detail
+        }
+        if whole == 0 { return 0 }
+        return sum / whole
+    }
+}
+
+private fn fade(t: Float) -> Float { return t * t * t * (t * (t * 6 - 15) + 10) }
+private fn mix(a: Float, b: Float, t: Float) -> Float { return a + (b - a) * t }
+private fn slope(hash: Int, x: Float, y: Float, z: Float) -> Float {
+    let h = hash & 15
+    var u = y
+    if h < 8 { u = x }
+    var v = z
+    if h < 4 { v = y } else if h == 12 || h == 14 { v = x }
+    if (h & 1) != 0 { u = -u }
+    if (h & 2) != 0 { v = -v }
+    return u + v
+}

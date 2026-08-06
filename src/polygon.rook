@@ -1,0 +1,154 @@
+import math
+import points
+
+/// The area. Negative if the corners turn from the y axis to the x axis.
+fn area(corners: [Point]) -> Float {
+    var sum = 0.0
+    for i in 0..corners.length {
+        let a = corners[i]
+        let b = corners[(i + 1) % corners.length]
+        sum += a.x * b.y - b.x * a.y
+    }
+    return sum / 2
+}
+
+/// The middle of the area.
+fn center(corners: [Point]) -> Point {
+    var x = 0.0
+    var y = 0.0
+    var whole = 0.0
+    if corners.length == 0 { return Point(0, 0) }
+    let start = corners[0]
+    for i in 0..corners.length {
+        let a = corners[i]
+        let b = corners[(i + 1) % corners.length]
+        let part = turn(start, a, b)
+        whole += part
+        x += (start.x + a.x + b.x) * part
+        y += (start.y + a.y + b.y) * part
+    }
+    if whole == 0 { return start }
+    return Point(x / (3 * whole), y / (3 * whole))
+}
+
+fn contains(corners: [Point], p: Point) -> Bool {
+    var inside = false
+    for i in 0..corners.length {
+        let a = corners[i]
+        let b = corners[(i + 1) % corners.length]
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { inside = !inside }
+    }
+    return inside
+}
+
+/// Whether no corner points inwards.
+fn convex(corners: [Point]) -> Bool {
+    var sign = 0.0
+    for i in 0..corners.length {
+        let bend = turn(corners[i], corners[(i + 1) % corners.length], corners[(i + 2) % corners.length])
+        if bend * sign < 0 { return false }
+        if bend != 0 { sign = bend }
+    }
+    return true
+}
+
+/// The part of a polygon that lies in a convex one. A polygon with bays can stay joined by edges
+/// without width.
+fn clip(corners: [Point], window: [Point]) -> [Point] {
+    assert(convex(window), "the window has to be convex")
+    var result = corners
+    let forward = area(window) >= 0
+    for i in 0..window.length {
+        let a = window[i]
+        let b = window[(i + 1) % window.length]
+        if forward { result = keepSide(result, a, b) } else { result = keepSide(result, b, a) }
+    }
+    return result
+}
+
+/// Fills any polygon without crossings with triangles between its corners.
+fn fill(corners: [Point]) -> [Triangle] {
+    let result: [Triangle] = []
+    let left: [Int] = []
+    let forward = area(corners) >= 0
+    for i in 0..corners.length { if forward { left.push(i) } else { left.push(corners.length - 1 - i) } }
+    var at = 0
+    var misses = 0
+    while left.length >= 3 && misses <= left.length {
+        let n = left.length
+        let a = left[(at + n - 1) % n]
+        let b = left[at % n]
+        let c = left[(at + 1) % n]
+        let bend = turn(corners[a], corners[b], corners[c])
+        var ear = bend > 0
+        if ear {
+            for i in left {
+                if i == a || i == b || i == c { continue }
+                let p = corners[i]
+                if turn(corners[a], corners[b], p) >= 0 && turn(corners[b], corners[c], p) >= 0 &&
+                   turn(corners[c], corners[a], p) >= 0 { ear = false; break }
+            }
+        }
+        if ear { result.push(Triangle(a, b, c)) }
+        if ear || bend == 0 { left.remove(at % n); misses = 0; if at >= left.length { at = 0 } }
+        else { at = (at + 1) % n; misses += 1 }
+    }
+    return result
+}
+
+/// Leaves out points that lie closer than a distance to the line without them.
+fn simplify(line: [Point], tolerance: Float) -> [Point] {
+    if line.length < 3 { return line }
+    let keep: [Bool] = []
+    for p in line { keep.push(false) }
+    keep[0] = true
+    keep[line.length - 1] = true
+    let parts = [0, line.length - 1]
+    while parts.length > 0 {
+        let last = parts.pop()
+        let first = parts.pop()
+        var most = tolerance
+        var found = -1
+        for i in first + 1..last {
+            let away = fromLine(line[i], line[first], line[last])
+            if away > most { most = away; found = i }
+        }
+        if found < 0 { continue }
+        keep[found] = true
+        for i in [first, found, found, last] { parts.push(i) }
+    }
+    let result: [Point] = []
+    for i in 0..line.length { if keep[i] { result.push(line[i]) } }
+    return result
+}
+
+/// How far a point is from the line between two others.
+fn fromLine(p: Point, a: Point, b: Point) -> Float {
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let square = dx * dx + dy * dy
+    var t = 0.0
+    if square > 0 { t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / square }
+    if t < 0 { t = 0 }
+    if t > 1 { t = 1 }
+    return math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y)
+}
+
+/// Cuts every corner, which makes a line rounder with each step.
+fn smooth(corners: [Point], steps: Int = 1, closed: Bool = true) -> [Point] {
+    var result = corners
+    for step in 0..steps {
+        let next: [Point] = []
+        var count = result.length
+        if !closed { count -= 1; if count >= 0 { next.push(result[0]) } }
+        for i in 0..count {
+            let a = result[i]
+            let b = result[(i + 1) % result.length]
+            next.push(Point(a.x * 0.75 + b.x * 0.25, a.y * 0.75 + b.y * 0.25))
+            next.push(Point(a.x * 0.25 + b.x * 0.75, a.y * 0.25 + b.y * 0.75))
+        }
+        if !closed && count >= 0 { next.push(result[result.length - 1]) }
+        result = next
+    }
+    return result
+}
