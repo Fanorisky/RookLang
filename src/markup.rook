@@ -1,0 +1,152 @@
+import core
+import strings
+
+// An element of the file: its tag, attributes, text and children.
+class Element {
+    var tag: String
+    var line: Int
+    var names: [String] = []
+    var values: [String] = []
+    var text: String = ""
+    var children: [Element] = []
+
+    fn has(name: String) -> Bool {
+        for item in this.names { if item == name { return true } }
+        return false
+    }
+    fn get(name: String, fallback: String = "") -> String {
+        for i in 0..this.names.length { if this.names[i] == name { return this.values[i] } }
+        return fallback
+    }
+}
+
+private class Reader {
+    var letters: [String]
+    var at: Int = 0
+    var line: Int = 1
+
+    fn done() -> Bool { return this.at >= this.letters.length }
+    fn peek(ahead: Int = 0) -> String {
+        if this.at + ahead >= this.letters.length { return "" }
+        return this.letters[this.at + ahead]
+    }
+    fn next() -> String {
+        let letter = this.peek()
+        this.at += 1
+        if letter == "\n" { this.line += 1 }
+        return letter
+    }
+    fn space() -> Bool { let c = this.peek(); return c == " " || c == "\n" || c == "\t" || c == "\r" }
+    fn skip() { while this.space() { this.next() } }
+    fn starts(value: String) -> Bool {
+        let wanted = strings.chars(value)
+        for i in 0..wanted.length { if this.peek(i) != wanted[i] { return false } }
+        return true
+    }
+    // Skips up to the end of a value, or returns false at the end of the file.
+    fn pass(value: String) -> Bool {
+        while !this.done() {
+            if this.starts(value) { for i in 0..value.length { this.next() } return true }
+            this.next()
+        }
+        return false
+    }
+    fn name() -> String {
+        var result = ""
+        while !this.done() && !this.space() {
+            let c = this.peek()
+            if c == "=" || c == ">" || c == "/" || c == "<" { break }
+            result += this.next()
+        }
+        return result
+    }
+}
+
+private fn plain(value: String) -> String {
+    if !strings.contains(value, "&") { return value }
+    var result = value
+    result = strings.replace(result, "&lt;", "<")
+    result = strings.replace(result, "&gt;", ">")
+    result = strings.replace(result, "&quot;", "\"")
+    return strings.replace(result, "&amp;", "&")
+}
+// Line breaks and indentation count as one space.
+private fn joined(value: String) -> String {
+    var result = ""
+    var gap = false
+    for letter in strings.chars(value) {
+        if letter == " " || letter == "\n" || letter == "\t" || letter == "\r" { gap = true; continue }
+        if gap && result != "" { result += " " }
+        gap = false
+        result += letter
+    }
+    return result
+}
+
+// Reads the single element at the top of a file.
+fn parse(text: String) -> core.Result<Element, String> {
+    let reader = Reader(strings.chars(text))
+    let open: [Element] = []
+    let roots: [Element] = []
+    while true {
+        var words = ""
+        while !reader.done() && reader.peek() != "<" { words += reader.next() }
+        words = joined(plain(words))
+        if words != "" {
+            if open.length == 0 { return Err("line ${reader.line}: text outside of an element") }
+            let last = open[open.length - 1]
+            if last.text != "" { last.text += " " }
+            last.text += words
+        }
+        if reader.done() { break }
+        if reader.starts("<!--") {
+            if !reader.pass("-->") { return Err("line ${reader.line}: a comment has no end") }
+            continue
+        }
+        let line = reader.line
+        reader.next()
+        if reader.peek() == "/" {
+            reader.next()
+            let tag = reader.name()
+            reader.skip()
+            if reader.next() != ">" { return Err("line ${line}: expected > after </${tag}") }
+            if open.length == 0 { return Err("line ${line}: </${tag}> closes nothing") }
+            let last = open.pop()
+            if last.tag != tag { return Err("line ${line}: </${tag}> found, but <${last.tag}> of line ${last.line} is open") }
+            continue
+        }
+        let element = Element(reader.name(), line)
+        if element.tag == "" { return Err("line ${line}: expected a name after <") }
+        var closed = false
+        while true {
+            reader.skip()
+            if reader.done() { return Err("line ${line}: <${element.tag} has no end") }
+            if reader.peek() == ">" { reader.next(); break }
+            if reader.peek() == "/" && reader.peek(1) == ">" { reader.next(); reader.next(); closed = true; break }
+            let name = reader.name()
+            if name == "" { return Err("line ${reader.line}: unexpected ${reader.peek()} in <${element.tag}>") }
+            if element.has(name) { return Err("line ${reader.line}: ${name} appears twice in <${element.tag}>") }
+            var value = "true"
+            reader.skip()
+            if reader.peek() == "=" {
+                reader.next()
+                reader.skip()
+                if reader.next() != "\"" { return Err("line ${reader.line}: put the value of ${name} in quotes") }
+                value = ""
+                while !reader.done() && reader.peek() != "\"" { value += reader.next() }
+                if reader.next() != "\"" { return Err("line ${line}: the value of ${name} has no end") }
+            }
+            element.names.push(name)
+            element.values.push(plain(value))
+        }
+        if open.length > 0 { open[open.length - 1].children.push(element) }
+        else { roots.push(element) }
+        if !closed { open.push(element) }
+    }
+    if open.length > 0 {
+        let last = open[open.length - 1]
+        return Err("line ${last.line}: <${last.tag}> is not closed")
+    }
+    if roots.length != 1 { return Err("expected one element around all others") }
+    return Ok(roots[0])
+}

@@ -1,0 +1,101 @@
+import core
+import strings
+import markup as markup
+
+class Rule {
+    // The type, class or id that it is for, and how much it counts.
+    var kind: String
+    var name: String
+    var weight: Int
+    var names: [String]
+    var values: [String]
+
+    fn fits(element: markup.Element) -> Bool {
+        if this.kind == "#" { return element.get("id") == this.name }
+        if this.kind == "." {
+            for item in strings.split(element.get("class"), " ") { if item == this.name { return true } }
+            return false
+        }
+        return this.name == "*" || element.tag == this.name
+    }
+}
+
+// Reads rules such as `.card, button { width: 50%; padding: 4 8 }`.
+fn parse(text: String) -> core.Result<[Rule], String> {
+    let rules: [Rule] = []
+    var rest = ""
+    var line = 1
+    var selectors = ""
+    var opened = 0
+    let letters = strings.chars(text)
+    var i = 0
+    while i < letters.length {
+        let letter = letters[i]
+        if letter == "\n" { line += 1 }
+        if letter == "/" && i + 1 < letters.length && letters[i + 1] == "*" {
+            i += 2
+            while i + 1 < letters.length && !(letters[i] == "*" && letters[i + 1] == "/") {
+                if letters[i] == "\n" { line += 1 }
+                i += 1
+            }
+            i += 2
+            continue
+        }
+        i += 1
+        if letter == "{" {
+            if opened > 0 { return Err("line ${line}: the block of line ${opened} is not closed") }
+            selectors = rest
+            rest = ""
+            opened = line
+        } else if letter == "}" {
+            if opened == 0 { return Err("line ${line}: } closes nothing") }
+            let names: [String] = []
+            let values: [String] = []
+            for entry in strings.split(rest, ";") {
+                if strings.trim(entry) == "" { continue }
+                let parts = strings.split(entry, ":")
+                if parts.length != 2 { return Err("line ${line}: expected name: value, got ${strings.trim(entry)}") }
+                names.push(strings.trim(parts[0]))
+                values.push(strings.trim(parts[1]))
+            }
+            for item in strings.split(selectors, ",") {
+                var name = strings.trim(item)
+                if name == "" { return Err("line ${opened}: a block needs a name") }
+                var kind = substring(name, 0, 1)
+                var weight = 0
+                if kind == "#" { weight = 2 } else if kind == "." { weight = 1 } else { kind = "" }
+                if kind != "" { name = substring(name, 1, name.length - 1) }
+                if strings.contains(name, " ") || strings.contains(name, ".") || strings.contains(name, ":") {
+                    return Err("line ${opened}: a rule is for one type, .class or #id, not ${strings.trim(item)}")
+                }
+                rules.push(Rule(kind, name, weight, names, values))
+            }
+            rest = ""
+            opened = 0
+        } else { rest += letter }
+    }
+    if opened > 0 { return Err("line ${opened}: a block is not closed") }
+    if strings.trim(rest) != "" { return Err("line ${line}: text outside of a block") }
+    return Ok(rules)
+}
+
+// All properties of an element, the strongest last. Its own attributes count most.
+fn apply(rules: [Rule], element: markup.Element) -> markup.Element {
+    let result = markup.Element(element.tag, element.line)
+    for weight in 0..3 {
+        for rule in rules {
+            if rule.weight == weight && rule.fits(element) {
+                for i in 0..rule.names.length { put(result, rule.names[i], rule.values[i]) }
+            }
+        }
+    }
+    for i in 0..element.names.length { put(result, element.names[i], element.values[i]) }
+    return result
+}
+private fn put(element: markup.Element, name: String, value: String) {
+    for i in 0..element.names.length {
+        if element.names[i] == name { element.values[i] = value; return }
+    }
+    element.names.push(name)
+    element.values.push(value)
+}

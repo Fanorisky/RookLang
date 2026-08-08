@@ -1,0 +1,416 @@
+//! Interfaces for Castrel that a file describes, with a style sheet. Both are read again when they change
+//! while the game runs with `rook run --watch`.
+import collections
+import core
+import game
+import game.assets as assets
+import game.events as events
+import game.graphics as gfx
+import game.sprites as sprites
+import game.ui as ui
+import markup as markup
+import strings
+import style as style
+
+private class Handler {
+    var id: String
+    var run: fn(String)
+}
+private class Maker {
+    var tag: String
+    var make: fn(markup.Element) -> ui.Control
+}
+// A control with an ID, as text for its value and with its signals.
+private class Entry {
+    var id: String
+    var control: ui.Control
+    var read: fn() -> String
+    var write: fn(String)
+}
+
+/// Reads an interface and its style sheets from the assets. Later sheets win over earlier ones.
+@asset()
+fn load(path: String, styles: [String] = []) -> View { return View(assets.textFile(path), sheets(styles)) }
+private fn sheets(paths: [String]) -> [assets.TextFile] {
+    let result: [assets.TextFile] = []
+    for path in paths { result.push(assets.TextFile(path)) }
+    return result
+}
+
+/// The controls of a file. Add it to a `ui.Root`. It fills the root, and its first element is placed with
+/// the property `anchor`.
+class View extends ui.Control {
+    /// Why the last version of the files is not shown, or an empty text.
+    var problem: String = ""
+    /// Sent after the controls were made, at the start and again when a file changes.
+    var built: events.Signal<View> = events.Signal<View>()
+    private var file: assets.TextFile
+    private var styles: [assets.TextFile]
+    private var revisions: [Int] = []
+    private var entries: [Entry] = []
+    private var clicks: [Handler] = []
+    private var changes: [Handler] = []
+    private var makers: [Maker] = []
+    private var started: Bool = false
+    // The control that was made last, if it is a container.
+    private var box: [ui.Container] = []
+
+    constructor(file: assets.TextFile, styles: [assets.TextFile]) {
+        super()
+        this.file = file
+        this.styles = styles
+        this.sizing.partWidth = 1
+        this.sizing.partHeight = 1
+    }
+
+    /// Runs when the button with this ID is clicked. It also holds for the buttons after a reload.
+    fn onClick(id: String, run: fn(String)) { this.clicks.push(Handler(id, run)) }
+    /// Runs with the new value as text when the player changes the control with this ID.
+    fn onChange(id: String, run: fn(String)) { this.changes.push(Handler(id, run)) }
+    /// Adds a tag of your own. Call it before the first `build()`.
+    fn element(tag: String, make: fn(markup.Element) -> ui.Control) { this.makers.push(Maker(tag, make)) }
+
+    private fn entry(id: String) -> Entry {
+        this.build()
+        for item in this.entries { if item.id == id { return item } }
+        assert(false, "no control has the ID ${id}")
+        return this.entries[0]
+    }
+    fn has(id: String) -> Bool {
+        this.build()
+        for item in this.entries { if item.id == id { return true } }
+        return false
+    }
+    /// The control with this ID, to hide it or move the focus. A reload makes a new one.
+    fn find(id: String) -> ui.Control { return this.entry(id).control }
+    /// The text, number, checked state or choice of a control.
+    fn value(id: String) -> String { return this.entry(id).read() }
+    fn number(id: String) -> Float {
+        return match strings.parseFloat(this.value(id)) { Some(result) => result, None => 0 }
+    }
+    fn checked(id: String) -> Bool { return this.value(id) == "true" }
+    fn set(id: String, value: String) { this.entry(id).write(value) }
+
+    override fn layout(theme: ui.Theme) { this.build(); super.layout(theme) }
+    /// Reads the files again if they changed. The root calls it.
+    fn build() {
+        let now = [this.file.revision()]
+        for item in this.styles { now.push(item.revision()) }
+        var same = now.length == this.revisions.length
+        if same { for i in 0..now.length { same = same && now[i] == this.revisions[i] } }
+        if same { return }
+        this.revisions = now
+        let old = this.entries
+        match this.read() {
+            Ok(control) => {
+                this.problem = ""
+                super.clear()
+                this.add(control)
+            }
+            Err(problem) => {
+                this.entries = old
+                this.problem = problem
+                assert(this.started, "invalid interface: " + problem)
+                print("The interface keeps its last version: " + problem)
+                return
+            }
+        }
+        for item in old { for entry in this.entries { if entry.id == item.id { entry.write(item.read()) } } }
+        this.started = true
+        this.built.emit(this)
+    }
+    private fn read() -> core.Result<ui.Control, String> {
+        let rules: [style.Rule] = []
+        for sheet in this.styles {
+            match style.parse(sheet.read()) {
+                Ok(more) => { for rule in more { rules.push(rule) } }
+                Err(problem) => { return Err("style: " + problem) }
+            }
+        }
+        this.entries = []
+        match markup.parse(this.file.read()) {
+            Ok(element) => { return this.make(element, rules) }
+            Err(problem) => { return Err(problem) }
+        }
+    }
+
+    private fn make(source: markup.Element, rules: [style.Rule]) -> core.Result<ui.Control, String> {
+        let element = style.apply(rules, source)
+        element.text = source.text
+        element.children = source.children
+        let id = element.get("id")
+        for item in this.entries { if id != "" && item.id == id { return Err("line ${element.line}: two elements have the ID ${id}") } }
+        this.box = []
+        match this.control(element) {
+            Err(problem) => { return Err("line ${element.line}: ${problem}") }
+            Ok(control) => {
+                match dress(control, this.box, element) {
+                    Err(problem) => { return Err("line ${element.line}: ${problem}") }
+                    Ok(_) => {}
+                }
+                for child in source.children {
+                    if child.tag == "item" { continue }
+                    match this.make(child, rules) {
+                        Ok(made) => { control.add(made) }
+                        Err(problem) => { return Err(problem) }
+                    }
+                }
+                return Ok(control)
+            }
+        }
+    }
+    private fn keep(id: String, control: ui.Control, read: fn() -> String, write: fn(String)) {
+        if id != "" { this.entries.push(Entry(id, control, read, write)) }
+    }
+    private fn changed(id: String, value: String) {
+        for item in this.changes { if item.id == id { item.run(value) } }
+    }
+
+    private fn control(e: markup.Element) -> core.Result<ui.Control, String> {
+        let id = e.get("id")
+        let view = this
+        for maker in this.makers {
+            if maker.tag != e.tag { continue }
+            let own = maker.make(e)
+            this.keep(id, own, fn() -> String { return "" }, fn(value: String) {})
+            return Ok(own)
+        }
+        let width = length(e.get("width"))
+        let height = length(e.get("height"))
+        if e.tag == "column" || e.tag == "row" || e.tag == "grid" || e.tag == "panel" {
+            let box = ui.Column(0, 0, 0)
+            if e.tag == "row" { box.columns = 2147483647 }
+            if e.tag == "grid" { box.columns = int(max(1, number(e, "columns", 2))) }
+            box.filled = e.tag == "panel"
+            this.box = [box]
+            this.keep(id, box, fn() -> String { return "" }, fn(value: String) {})
+            return Ok(box)
+        }
+        if e.tag == "scroll" {
+            let list = ui.ScrollView(0, 0, width, height)
+            list.autoSize = !e.has("height")
+            this.box = [list]
+            this.keep(id, list, fn() -> String { return "${list.scrollY}" }, fn(value: String) { list.scrollY = parsed(value) })
+            return Ok(list)
+        }
+        if e.tag == "space" {
+            let space = ui.Control()
+            space.place(0, 0, width, height)
+            this.keep(id, space, fn() -> String { return "" }, fn(value: String) {})
+            return Ok(space)
+        }
+        if e.tag == "label" {
+            let label = ui.Label(e.get("value", e.text), 0, 0)
+            if e.get("wrap") == "true" { label.wrap = ui.FIT }
+            // The file decides about the text again after a reload.
+            let written = [label.value]
+            this.keep(id, label, fn() -> String {
+                if label.value == written[0] { return KEEP }
+                return label.value
+            }, fn(value: String) { if value != KEEP { label.value = value } })
+            return Ok(label)
+        }
+        if e.tag == "button" {
+            var tall = 22.0
+            if height > 0 { tall = height }
+            let button = TextButton(e.get("value", e.text), width, tall)
+            button.clicked.connect(fn(unused: Int) { for item in view.clicks { if item.id == id { item.run(id) } } })
+            let written = [button.label]
+            this.keep(id, button, fn() -> String {
+                if button.label == written[0] { return KEEP }
+                return button.label
+            }, fn(value: String) { if value != KEEP { button.label = value } })
+            return Ok(button)
+        }
+        if e.tag == "progress" {
+            let bar = ui.ProgressBar(0, 0, sized(width, 100), sized(height, 8))
+            bar.value = number(e, "value", 0)
+            this.keep(id, bar, fn() -> String { return "${bar.value}" }, fn(value: String) { bar.value = parsed(value) })
+            return Ok(bar)
+        }
+        if e.tag == "checkbox" {
+            let box = ui.CheckBox(e.text, 0, 0)
+            box.checked = e.get("value") == "true"
+            box.changed.connect(fn(value: Bool) { view.changed(id, "${value}") })
+            this.keep(id, box, fn() -> String { return "${box.checked}" }, fn(value: String) { box.checked = value == "true" })
+            return Ok(box)
+        }
+        if e.tag == "slider" {
+            let slider = ui.Slider(0, 0, sized(width, 100))
+            slider.minimum = number(e, "min", 0)
+            slider.maximum = number(e, "max", 1)
+            slider.step = number(e, "step", 0.05)
+            slider.value = number(e, "value", slider.minimum)
+            if !(slider.maximum > slider.minimum) { return Err("min must be below max") }
+            slider.changed.connect(fn(value: Float) { view.changed(id, "${value}") })
+            this.keep(id, slider, fn() -> String { return "${slider.value}" }, fn(value: String) {
+                slider.value = clamp(parsed(value), slider.minimum, slider.maximum)
+            })
+            return Ok(slider)
+        }
+        if e.tag == "input" || e.tag == "area" {
+            var field = ui.TextInput(0, 0, sized(width, 140), sized(height, 22))
+            if e.tag == "area" { field = ui.TextArea(0, 0, sized(width, 140), sized(height, 60)) }
+            field.value = e.get("value", e.text)
+            field.placeholder = e.get("placeholder")
+            field.changed.connect(fn(value: String) { view.changed(id, value) })
+            this.keep(id, field, fn() -> String { return field.value }, fn(value: String) { field.value = value })
+            return Ok(field)
+        }
+        if e.tag == "tabs" || e.tag == "dropdown" {
+            let items: [String] = []
+            for child in e.children { if child.tag == "item" { items.push(child.text) } }
+            if items.length == 0 { return Err("<${e.tag}> needs an <item>") }
+            let choice = made(e.tag, items, sized(width, 120), sized(height, 22))
+            choice.select(int(number(e, "value", 0)))
+            choice.changed.connect(fn(value: Int) { view.changed(id, "${value}") })
+            this.keep(id, choice, fn() -> String { return "${choice.selected}" }, fn(value: String) { choice.select(int(parsed(value))) })
+            return Ok(choice)
+        }
+        if e.tag == "image" {
+            if e.get("src") == "" { return Err("<image> needs src") }
+            let handle = texture(e.get("src"))
+            var part = sprites.Region(handle, 0, 0, gfx.imageWidth(handle), gfx.imageHeight(handle))
+            let numbers = list(e.get("part"))
+            if numbers.length == 4 { part = sprites.Region(handle, int(numbers[0]), int(numbers[1]), int(numbers[2]), int(numbers[3])) }
+            let image = ui.Image(part, 0, 0)
+            if width > 0 { image.width = width }
+            if height > 0 { image.height = height }
+            this.keep(id, image, fn() -> String { return "" }, fn(value: String) {})
+            return Ok(image)
+        }
+        return Err("unknown element <${e.tag}>")
+    }
+}
+private const KEEP = "<unchanged>"
+
+// As wide as its label, unless the file says otherwise.
+private class TextButton extends ui.Button {
+    private var own: Float
+    constructor(label: String, width: Float, height: Float) {
+        super(label, 0, 0, width, height)
+        this.own = width
+    }
+    override fn measure() { if this.own <= 0 { this.width = this.theme.measure(this.label) + 20 } }
+}
+
+private fn made(tag: String, items: [String], width: Float, height: Float) -> ui.Choice {
+    if tag == "tabs" { return ui.Tabs(items, 0, 0, width, height) }
+    return ui.Dropdown(items, 0, 0, width, height)
+}
+private fn parsed(value: String) -> Float {
+    return match strings.parseFloat(value) { Some(result) => result, None => 0 }
+}
+private fn number(e: markup.Element, name: String, fallback: Float) -> Float {
+    if !e.has(name) { return fallback }
+    return parsed(e.get(name))
+}
+private fn sized(value: Float, fallback: Float) -> Float {
+    if value > 0 { return value }
+    return fallback
+}
+// A number of canvas pixels. A part such as 50% counts as 0 here.
+private fn length(value: String) -> Float {
+    if strings.endsWith(value, "%") { return 0 }
+    return parsed(value)
+}
+private fn list(value: String) -> [Float] {
+    let result: [Float] = []
+    for part in strings.split(value, " ") { if part != "" { result.push(parsed(part)) } }
+    return result
+}
+private fn alignment(value: String) -> Int {
+    if value == "start" { return ui.START }
+    if value == "center" { return ui.CENTER }
+    if value == "end" { return ui.END }
+    if value == "stretch" { return ui.STRETCH }
+    if value == "between" { return ui.BETWEEN }
+    return -2
+}
+private fn color(value: String) -> Int {
+    if strings.startsWith(value, "#") && value.length == 7 { return gfx.hex(value).rgb }
+    return -2
+}
+
+private const CONTENT = " id class value placeholder min max step columns src part wrap "
+
+// Properties that every control has.
+private fn dress(control: ui.Control, box: [ui.Container], e: markup.Element) -> core.Result<Bool, String> {
+    let s = control.sizing
+    for i in 0..e.names.length {
+        let name = e.names[i]
+        let value = e.values[i]
+        let wrong = "${value} is not a value for ${name}"
+        if strings.contains(CONTENT, " ${name} ") { continue }
+        if name == "width" || name == "height" {
+            let part = strings.endsWith(value, "%")
+            match strings.parseFloat(strings.replace(value, "%", "")) {
+                None => { return Err(wrong) }
+                Some(size) => {
+                    if part && name == "width" { s.partWidth = size / 100 }
+                    else if part { s.partHeight = size / 100 }
+                    else if box.length > 0 && name == "width" { s.minWidth = size; s.maxWidth = size }
+                    else if box.length > 0 { s.minHeight = size; s.maxHeight = size }
+                }
+            }
+            continue
+        }
+        if name == "min-width" || name == "max-width" || name == "min-height" || name == "max-height" ||
+           name == "grow" || name == "radius" || name == "spacing" {
+            match strings.parseFloat(value) {
+                None => { return Err(wrong) }
+                Some(size) => {
+                    if name == "min-width" { s.minWidth = size }
+                    else if name == "max-width" { s.maxWidth = size }
+                    else if name == "min-height" { s.minHeight = size }
+                    else if name == "max-height" { s.maxHeight = size }
+                    else if name == "grow" { s.grow = size }
+                    else if name == "radius" { control.style.radius = size }
+                    else if box.length > 0 { box[0].spacing = size }
+                    else { return Err("<${e.tag}> has no spacing") }
+                }
+            }
+            continue
+        }
+        if name == "fill" || name == "color" {
+            let rgb = color(value)
+            if rgb < 0 { return Err(wrong) }
+            if name == "color" { control.style.foreground = rgb }
+            else {
+                control.style.fill = rgb
+                if box.length > 0 { box[0].filled = true }
+            }
+            continue
+        }
+        if name == "align-x" || name == "align-y" || name == "items-x" || name == "items-y" || name == "spread" {
+            let align = alignment(value)
+            if align < 0 || (align == ui.BETWEEN) != (name == "spread" && value == "between") { return Err(wrong) }
+            if name == "align-x" { s.alignX = align }
+            else if name == "align-y" { s.alignY = align }
+            else if box.length == 0 { return Err("<${e.tag}> has no ${name}") }
+            else if name == "items-x" { box[0].itemsX = align }
+            else if name == "items-y" { box[0].itemsY = align }
+            else { box[0].spread = align }
+            continue
+        }
+        if name == "wraps" && box.length > 0 { box[0].wraps = value == "true"; continue }
+        if name == "visible" { control.visible = value == "true"; continue }
+        if name == "enabled" { control.enabled = value == "true"; continue }
+        if name == "padding" || name == "anchor" {
+            let numbers = list(value)
+            if name == "anchor" {
+                if numbers.length == 2 { control.setAnchor(ui.Anchor(numbers[0], numbers[1])) }
+                else if numbers.length == 4 { control.setAnchor(ui.Anchor(numbers[0], numbers[1], numbers[2], numbers[3])) }
+                else { return Err(wrong) }
+                continue
+            }
+            if numbers.length == 1 { control.style.padding = ui.Padding(numbers[0], numbers[0], numbers[0], numbers[0]) }
+            else if numbers.length == 2 { control.style.padding = ui.Padding(numbers[1], numbers[0], numbers[1], numbers[0]) }
+            else if numbers.length == 4 { control.style.padding = ui.Padding(numbers[3], numbers[0], numbers[1], numbers[2]) }
+            else { return Err(wrong) }
+            continue
+        }
+        return Err("unknown property ${name}")
+    }
+    return Ok(true)
+}

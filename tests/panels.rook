@@ -1,0 +1,56 @@
+import core
+import game
+import game.ui as ui
+import src.lib as panels
+import src.markup as markup
+import src.style as style
+
+class Log { var text: String = "" }
+
+fn failure(text: String) -> String {
+    return match markup.parse(text) { Ok(_) => "read", Err(problem) => problem }
+}
+
+test "reads a file" {
+    let root = core.expect(markup.parse("<!-- x --><a b=\"1 &lt; 2\" c>\n one\n  two <d/> three</a>"))
+    assert(root.tag == "a" && root.get("b") == "1 < 2" && root.get("c") == "true", "attributes")
+    assert(root.text == "one two three" && root.children.length == 1 && root.children[0].line == 3, "text")
+    assert(failure("<a>\n<b></a>") == "line 2: </a> found, but <b> of line 2 is open", failure("<a>\n<b></a>"))
+    assert(failure("<a>") == "line 1: <a> is not closed", failure("<a>"))
+    assert(failure("<a b=1/>") == "line 1: put the value of b in quotes", failure("<a b=1/>"))
+    assert(failure("<a/><b/>") == "expected one element around all others", failure("<a/><b/>"))
+}
+
+test "orders style rules" {
+    let rules = core.expect(style.parse("#x { a: 3 } /* no */ .y, .z { a: 2; b: 2 } button { a: 1; b: 1; c: 1; d: 1 }"))
+    let e = markup.Element("button", 1)
+    e.names = ["class", "id", "d"]
+    e.values = ["w z", "x", "4"]
+    let all = style.apply(rules, e)
+    assert(all.get("a") == "3" && all.get("b") == "2" && all.get("c") == "1" && all.get("d") == "4", "order")
+    assert(match style.parse("a {\n b: 1") { Ok(_) => false, Err(p) => p == "line 1: a block is not closed" }, "open block")
+}
+
+test "fits its page" {
+    window(320, 180, "Panels", 1)
+    let root = ui.Root()
+    root.place(0, 0, 320, 180)
+    let view = panels.load("settings.ui", ["settings.style"])
+    let log = Log()
+    view.onClick("close", fn(id: String) { log.text += id })
+    view.onChange("shake", fn(value: String) { log.text += value })
+    root.add(view)
+    root.reflow()
+    let page = view.find("page")
+    assert(page.width == 288 && page.x == 16, "the page fills a small canvas ${page.x} ${page.width}")
+    let music = view.find("music")
+    assert(music.width > 190 && view.number("music") == 0.7, "slider ${music.width}")
+    root.width = 800
+    root.reflow()
+    assert(view.find("page").width == 300 && view.find("page").x == 250, "but not a large one")
+    view.find("close").activate()
+    view.find("shake").activate()
+    assert(log.text == "closefalse" && !view.checked("shake"), log.text)
+    view.set("name", "Ayu")
+    assert(view.value("name") == "Ayu" && !view.has("nobody"), "values")
+}

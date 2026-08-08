@@ -1,0 +1,8 @@
+{
+  "name": "panels",
+  "version": "1.0.0",
+  "type": "library",
+  "entry": "src/lib.rook",
+  "rook": ">=0.5.0",
+  "dependencies": {}
+}

@@ -1,0 +1,19 @@
+<!-- A settings page for phones and monitors -->
+<panel id="page" class="card" anchor="0.5 0.5">
+    <label class="title">Settings</label>
+    <row class="line">
+        <label class="name">Music</label>
+        <slider id="music" value="0.7" grow="1"/>
+    </row>
+    <row class="line">
+        <label class="name">Name</label>
+        <input id="name" placeholder="Your name" grow="1"/>
+    </row>
+    <checkbox id="shake" value="true">Shake the screen</checkbox>
+    <label wrap="true" class="hint">Changes are saved &amp; used
+        at once.</label>
+    <row class="buttons">
+        <button id="reset">Reset</button>
+        <button id="close" class="main">Close</button>
+    </row>
+</panel>

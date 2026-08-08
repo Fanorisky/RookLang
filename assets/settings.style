@@ -1,0 +1,8 @@
+/* The page fills a phone, but not a monitor. */
+.card { width: 90%; max-width: 300; padding: 12 14; spacing: 8; items-x: stretch; fill: #243047 }
+.line { spacing: 8; items-y: center }
+.name { min-width: 48 }
+.hint { color: #8797ad }
+.buttons { spacing: 6; spread: end; wraps: true }
+button { height: 22 }
+.main { fill: #2b7a64 }
