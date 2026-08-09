@@ -714,7 +714,7 @@ def language_server(*messages):
 
 
 def generate():
-    for package in ("sync", "cdb", "csv", "sheets", "pixelkit"):
+    for package in ("sync", "cdb", "csv", "sheets", "pixelkit", "geometry"):
         folder = repo / "examples" / package
         run(rook, "check", folder)
         os.chdir(folder)

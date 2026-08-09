@@ -1305,7 +1305,7 @@ def scenario_23_registry():
         sb.rook("install", "--frozen", "--offline", cwd=real, env_extra=fresh)
         assert sb.rook("run", "--offline", "--frozen", cwd=real, env_extra=fresh).stdout == "42\n"
         # Packages of one repository work together.
-        for package in ("sync", "cdb", "csv", "pixelkit", "sheets"):
+        for package in ("sync", "cdb", "csv", "pixelkit", "sheets", "geometry"):
             sb.rook("add", "registry:" + package, "--offline", cwd=real)
         (real / "src/main.rook").write_text("""import scoreboard
 import sync
@@ -1313,11 +1313,13 @@ import cdb
 import csv
 import pixelkit
 import sheets
+import geometry
 @derive(sync.Synced)
 struct Point { var x: Int }
 fn main() {
     print(sync.Sender<Point>().changes(Point(5)))
     print("${csv.write([["a", "b"]])}${pixelkit.Picture(2, 3).pixels.length} ${sheets.Region(1, 2, 3, 4).height}")
+    assert(geometry.hull([geometry.Point(0, 0), geometry.Point(1, 0), geometry.Point(0, 1)]).length == 3, "hull")
     print(cdb.Table<Int>().size() + scoreboard.Scores().submit("Ada", 42))
 }
 """)
@@ -1329,7 +1331,7 @@ fn main() {
         err = sb.rook("add", wrong, "--offline", cwd=real, env_extra=fresh, expect_ok=False)
         assert_err_code(err, "RPKG002")
         sb.rook("remove", "cdb", cwd=real, env_extra=fresh)
-        assert set(json.loads((real / "rook.json").read_text())["dependencies"]) == {"scoreboard", "sync", "csv", "pixelkit", "sheets"}
+        assert set(json.loads((real / "rook.json").read_text())["dependencies"]) == {"scoreboard", "sync", "csv", "pixelkit", "sheets", "geometry"}
         service = sb.work / "score_service"
         fixture = Path(__file__).resolve().parents[1] / "examples" / "score_service"
         shutil.copytree(fixture, service, ignore=shutil.ignore_patterns("out"))

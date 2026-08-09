@@ -27,6 +27,14 @@
       "integrity": "sha256:817a6a1987038b9ff6d91558c7d766139dfdb0a4840b9adf8ea9cc62ed21f7a7"
     },
     {
+      "name": "geometry",
+      "version": "1.0.0",
+      "description": "Noise, triangulation, cells around points, hulls and polygons",
+      "source": "github:Fanorisky/RookLang",
+      "commit": "678545358d57b670a6a45cf902eb57781389f0fe",
+      "integrity": "sha256:17a9a7d0f645289c56e03457f19e7356d4b5b3e93e76bcda9eb92fac64f5e13c"
+    },
+    {
       "name": "grid",
       "version": "1.0.0",
       "description": "A* paths, flow fields, rays and line of sight on square cells",
@@ -58,6 +66,14 @@
       "source": "github:Fanorisky/rook-netplay",
       "commit": "a9af4c2feb185baed229b264461e81e2c36a0dd6",
       "integrity": "sha256:2e22c5f96f12169006474ee6953247b24c81c4898004ea228fec970f462f71ee"
+    },
+    {
+      "name": "panels",
+      "version": "1.0.0",
+      "description": "Interfaces for Castrel 0.5 from a file with a style sheet and hot reload",
+      "source": "github:Fanorisky/RookLang",
+      "commit": "4eeac92fb76db3c2b4ddf5b0dc7804ed7ef0ea80",
+      "integrity": "sha256:aba194642690871f854f68759afe6d52e8a12e1588ef1bc737163b0335954050"
     },
     {
       "name": "pixelkit",

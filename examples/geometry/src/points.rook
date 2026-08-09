@@ -1,0 +1,222 @@
+import math
+
+struct Point {
+    var x: Float
+    var y: Float
+}
+/// Three places in the list of points.
+struct Triangle {
+    var a: Int
+    var b: Int
+    var c: Int
+}
+/// The area that is closer to one point than to any other.
+class Cell {
+    var point: Int
+    var corners: [Point]
+    /// The points of the cells next to it.
+    var neighbors: [Int]
+}
+
+/// Twice the area of a triangle. Positive if the corners turn from the x axis to the y axis.
+fn turn(a: Point, b: Point, c: Point) -> Float { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) }
+fn distance(a: Point, b: Point) -> Float { return math.hypot(a.x - b.x, a.y - b.y) }
+
+private fn sorted(points: [Point]) -> [Int] {
+    var order: [Int] = []
+    for i in 0..points.length { order.push(i) }
+    // Merges runs of growing length.
+    var run = 1
+    while run < order.length {
+        let next: [Int] = []
+        var start = 0
+        while start < order.length {
+            var i = start
+            var j = start + run
+            var middle = j
+            if middle > order.length { middle = order.length }
+            var end = j + run
+            if end > order.length { end = order.length }
+            while i < middle || j < end {
+                if j >= end || i < middle && !before(points[order[j]], points[order[i]]) { next.push(order[i]); i += 1 }
+                else { next.push(order[j]); j += 1 }
+            }
+            start += run * 2
+        }
+        order = next
+        run *= 2
+    }
+    return order
+}
+private fn before(a: Point, b: Point) -> Bool { return a.x < b.x || a.x == b.x && a.y < b.y }
+
+/// The outline around all points, as places in the list. Points on its edges are left out.
+fn hull(points: [Point]) -> [Int] {
+    let order = sorted(points)
+    if order.length < 3 { return order }
+    let result: [Int] = []
+    for pass in 0..2 {
+        let start = result.length
+        for step in 0..order.length {
+            var i = order[step]
+            if pass == 1 { i = order[order.length - 1 - step] }
+            while result.length >= start + 2 &&
+                  turn(points[result[result.length - 2]], points[result[result.length - 1]], points[i]) <= 0 {
+                result.pop()
+            }
+            result.push(i)
+        }
+        result.pop()
+    }
+    return result
+}
+
+private class Face {
+    var a: Int
+    var b: Int
+    var c: Int
+    var x: Float = 0
+    var y: Float = 0
+    // The square of the radius of the circle through the corners.
+    var reach: Float = 0
+}
+private fn face(points: [Point], a: Int, b: Int, c: Int) -> Face {
+    let result = Face(a, b, c)
+    if turn(points[a], points[b], points[c]) < 0 { result.b = c; result.c = b }
+    let p = points[result.a]
+    let bx = points[result.b].x - p.x
+    let by = points[result.b].y - p.y
+    let cx = points[result.c].x - p.x
+    let cy = points[result.c].y - p.y
+    let d = 2 * (bx * cy - by * cx)
+    if d == 0 { result.reach = 1e300; return result }
+    let q = bx * bx + by * by
+    let r = cx * cx + cy * cy
+    let x = (cy * q - by * r) / d
+    let y = (bx * r - cx * q) / d
+    result.x = p.x + x
+    result.y = p.y + y
+    result.reach = x * x + y * y
+    return result
+}
+
+// Includes triangles with three corners far outside, which follow the points in the list.
+private fn mesh(points: [Point]) -> [Face] {
+    let done: [Face] = []
+    if points.length < 3 { return done }
+    var low = points[0]
+    var high = points[0]
+    for p in points {
+        if p.x < low.x { low.x = p.x }
+        if p.y < low.y { low.y = p.y }
+        if p.x > high.x { high.x = p.x }
+        if p.y > high.y { high.y = p.y }
+    }
+    var size = high.x - low.x
+    if high.y - low.y > size { size = high.y - low.y }
+    if size == 0 { return done }
+    let all: [Point] = []
+    for p in points { all.push(p) }
+    let middle = Point((low.x + high.x) / 2, (low.y + high.y) / 2)
+    let n = points.length
+    all.push(Point(middle.x - 3000 * size, middle.y - 1000 * size))
+    all.push(Point(middle.x + 3000 * size, middle.y - 1000 * size))
+    all.push(Point(middle.x, middle.y + 3000 * size))
+    var open: [Face] = [face(all, n, n + 1, n + 2)]
+    var last = -1
+    for i in sorted(points) {
+        let p = points[i]
+        if last >= 0 && points[last] == p { continue }
+        last = i
+        let keep: [Face] = []
+        let edges: [Int] = []
+        for f in open {
+            let dx = p.x - f.x
+            // The points come from left to right, so nothing can reach this circle again.
+            if dx > 0 && dx * dx > f.reach { done.push(f); continue }
+            let dy = p.y - f.y
+            if dx * dx + dy * dy >= f.reach { keep.push(f); continue }
+            for pair in [f.a, f.b, f.b, f.c, f.c, f.a] { edges.push(pair) }
+        }
+        var e = 0
+        while e < edges.length {
+            var shared = false
+            var other = 0
+            while other < edges.length && !shared {
+                shared = other != e && edges[other] == edges[e + 1] && edges[other + 1] == edges[e]
+                other += 2
+            }
+            if !shared && turn(all[edges[e]], all[edges[e + 1]], p) != 0 { keep.push(face(all, edges[e], edges[e + 1], i)) }
+            e += 2
+        }
+        open = keep
+    }
+    for f in open { done.push(f) }
+    return done
+}
+
+/// Joins points with triangles that are as even as possible (Delaunay). Equal points count once.
+fn triangulate(points: [Point]) -> [Triangle] {
+    let result: [Triangle] = []
+    let n = points.length
+    for f in mesh(points) { if f.a < n && f.b < n && f.c < n { result.push(Triangle(f.a, f.b, f.c)) } }
+    return result
+}
+
+/// Divides a rectangle into the areas around each point (Voronoi).
+fn cells(points: [Point], x: Float, y: Float, width: Float, height: Float) -> [Cell] {
+    let near: [[Int]] = []
+    for i in 0..points.length { near.push([]) }
+    for f in mesh(points) {
+        link(near, f.a, f.b)
+        link(near, f.b, f.c)
+        link(near, f.c, f.a)
+    }
+    let result: [Cell] = []
+    for i in 0..points.length {
+        var corners = [Point(x, y), Point(x + width, y), Point(x + width, y + height), Point(x, y + height)]
+        // Without triangles, such as for points in a line, every point may be a neighbor.
+        var others = near[i]
+        if others.length == 0 { for j in 0..points.length { if j != i { others.push(j) } } }
+        let touching: [Int] = []
+        for j in others {
+            let p = points[i]
+            let q = points[j]
+            if p == q { continue }
+            let middle = Point((p.x + q.x) / 2, (p.y + q.y) / 2)
+            corners = keepSide(corners, middle, Point(middle.x - (q.y - p.y), middle.y + (q.x - p.x)))
+        }
+        for j in others {
+            for corner in corners {
+                let a = distance(corner, points[i])
+                if abs(a - distance(corner, points[j])) <= 1e-7 * (a + 1) { touching.push(j); break }
+            }
+        }
+        result.push(Cell(i, corners, touching))
+    }
+    return result
+}
+private fn link(near: [[Int]], a: Int, b: Int) {
+    if a >= near.length || b >= near.length { return }
+    for item in near[a] { if item == b { return } }
+    near[a].push(b)
+    near[b].push(a)
+}
+
+/// Cuts a polygon along the line through two points, and returns the part where `turn(a, b, p)` is
+/// positive.
+fn keepSide(corners: [Point], a: Point, b: Point) -> [Point] {
+    let result: [Point] = []
+    for i in 0..corners.length {
+        let p = corners[i]
+        let q = corners[(i + 1) % corners.length]
+        let from = turn(a, b, p)
+        let to = turn(a, b, q)
+        if from >= 0 { result.push(p) }
+        if from > 0 && to < 0 || from < 0 && to > 0 {
+            let t = from / (from - to)
+            result.push(Point(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t))
+        }
+    }
+    return result
+}

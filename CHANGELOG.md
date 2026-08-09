@@ -1,5 +1,8 @@
 # Changelog
 
+- `geometry` has noise, triangulation, cells around points, hulls and polygons.
+- `panels` builds interfaces for Castrel 0.5 from a file with a style sheet.
+
 ## 0.5.0
 
 - Generators can read binary files. `meta.File` has the content as `bytes`, and an error can start with its line and column, as in `3:7: message`.
