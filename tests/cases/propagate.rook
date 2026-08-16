@@ -111,8 +111,8 @@ async fn main() {
     assert(show(expanded("two")) == "20" && show(expanded("q")) == "bad number 'q'", "macro")
 
     let reader = Reader()
-    reader.read("one")
-    reader.read("none")
+    _ = reader.read("one")
+    _ = reader.read("none")
     assert(reader.closed == 1, "method")
     let twice = fn(text: String) -> core.Result<Int, String> {
         return core.Result<Int, String>.Ok(parse(text)? * 2)

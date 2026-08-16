@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <fstream>
 #include <set>
+#include <tuple>
 
 namespace rook {
 Diagnostic::Diagnostic(std::string path, Loc loc, std::string msg)
@@ -667,7 +668,14 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Extend&
     c.evaluateConstants();
     c.recordClosures = opts.identity;
     c.reportAsset = opts.asset;
-    c.warn = opts.warning;
+    // Report each site once across specializations. A failed reload must not
+    // leave warnings whose file indices belong to a discarded program.
+    std::map<std::tuple<int, int, int, Warning::Kind>, Warning> warnings;
+    if (opts.warning)
+        c.warn = [&](const Warning& warning) {
+            auto at = warning.loc;
+            warnings.try_emplace(std::tuple{at.file, at.line, at.column, warning.kind}, warning);
+        };
     if (extend) extend(c);
     c.link(opts.requireMain);
     if (extend) c.isolate();
@@ -683,6 +691,8 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Extend&
         *opts.identity = {};
         c.identify(*opts.identity);
     }
+    for (auto& [_, warning] : warnings)
+        opts.warning(warning);
     return std::move(c.p);
 }
 } // namespace rook

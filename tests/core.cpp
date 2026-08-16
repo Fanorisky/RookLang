@@ -34,6 +34,22 @@ Program source(const std::string& text) {
     opts.overlay = [&](const fs::path&) { return text; };
     return compile("unit.rook", opts);
 }
+void warnings() {
+    CompileOptions opts;
+    std::vector<Warning> found;
+    opts.warning = [&](const Warning& warning) { found.push_back(warning); };
+    std::string body = "async fn save<T>(x: T) {}\nfn f<T>(x: T) { save<T>(x) }\n";
+    opts.overlay = [&](const fs::path&) { return body; };
+    body += "fn main() { f(1); f(false) }";
+    compile("warnings.rook", opts);
+    check(found.size() == 1 && found.front().kind == Warning::Kind::UnusedTask &&
+              found.front().text == "save" && found.front().loc.line == 2,
+          "one warning per discarded task across specializations");
+    found.clear();
+    body += "\nfn fail() { save(1); unknown() }";
+    reject([&] { compile("warnings.rook", opts); }, "unknown function");
+    check(found.empty(), "a failed compilation left stale warnings");
+}
 void codec() {
     auto p = source("fn main() -> Int { let a = 42; if true { return a } return 0 }");
     std::ostringstream out;
@@ -900,6 +916,7 @@ void watchModules() {
 } // namespace
 int main() {
     try {
+        warnings();
         codec();
         dispatch();
         constructorIdentity();

@@ -28,7 +28,8 @@ class Room {
         // Other tasks can leave the room while a send waits.
         let everyone: [websocket.Connection] = []
         for member in this.members { everyone.push(member) }
-        for member in everyone { await member.send(line) }
+        // A disconnected member should not stop delivery to the others.
+        for member in everyone { _ = await member.send(line) }
     }
 }
 
@@ -37,7 +38,10 @@ async fn main() {
         Ok(listener) => {
             let room = Room()
             print("Chat on ws://127.0.0.1:8080")
-            await websocket.serve(listener, room.join)
+            match await websocket.serve(listener, room.join) {
+                Ok(_) => {}
+                Err(message) => print(message)
+            }
         }
         Err(message) => print(message)
     }

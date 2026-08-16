@@ -597,13 +597,14 @@ class Lower {
             c.reportAsset(
                 {*text, *asset.types, e.children[asset.index + 1].token.loc, asset.check});
     }
+    bool ownSource(Loc at) const {
+        return at.file >= 0 && !c.origins.contains(at.file) && !c.sdkOwned.at(at.file) &&
+               c.moduleOwners.at(at.file).empty();
+    }
     // The text of a literal or constant in the project's own code.
     const std::string* ownText(const Expr& given) {
         const auto* argument = &given;
-        const auto loc = argument->token.loc;
-        if (loc.file < 0 || c.origins.contains(loc.file) || c.sdkOwned.at(loc.file) ||
-            !c.moduleOwners.at(loc.file).empty())
-            return nullptr;
+        if (!ownSource(given.token.loc)) return nullptr;
         if (argument->kind == E::Name && !local(argument->token.text))
             if (auto it = c.constants.find(argument->token.text); it != c.constants.end())
                 argument = &it->second;
@@ -614,6 +615,27 @@ class Lower {
         if (const auto* text = ownText(e.children[1]))
             if (const auto problem = keyProblem(*text); !problem.empty())
                 c.warn({e.children[1].token.loc, *text, problem});
+    }
+    void expressionStatement(const Expr& e) {
+        int r = expr(e);
+        if (!c.warn || r < 0) return;
+        const auto& t = f.regs[r].type;
+        const bool task = t.starts_with("Task<");
+        if (!task && !t.starts_with("core::Result<")) return;
+
+        // Highlight the name as written, without the module or type arguments.
+        const auto& token = e.kind == E::Call ? e.children.front().token : e.token;
+        if (!ownSource(token.loc)) return;
+        auto name = baseName(token.text);
+        name.erase(0, name.find_last_of(":.") + 1);
+        if (task)
+            c.warn({token.loc, name, "unused Task. " + taskHint(t) + " or save the task for later",
+                    Warning::Kind::UnusedTask});
+        else
+            c.warn({token.loc, name,
+                    "unused core.Result. Handle errors with match, propagate them with '?' or "
+                    "use '_ =' to ignore the result",
+                    Warning::Kind::UnusedResult});
     }
     int call(const Expr& e, const std::string& expected = {}, bool parentConstructor = false) {
         auto& target = e.children[0];
@@ -917,10 +939,10 @@ class Lower {
                     terminal = block(branch.body, false);
                 else if (branch.kind == E::Match)
                     terminal = match(branch, {}, true).second;
-                else if (branch.kind == E::Call || branch.kind == E::Try)
-                    expr(branch);
+                else if (branch.kind == E::Call || branch.kind == E::Await || branch.kind == E::Try)
+                    expressionStatement(branch);
                 else
-                    error("statement arm requires a call or block");
+                    error("statement arm requires a call, await, '?' or a block");
             } else {
                 if (branch.kind == E::Block) error("match value requires expression arms");
                 int r = value(branch, resultType);
@@ -1143,6 +1165,10 @@ class Lower {
     void assign(const Stmt& s) {
         auto& lhs = s.exprs[0];
         bool compound = s.token.text != "=";
+        if (!compound && lhs.kind == E::Name && lhs.token.text == "_" && !local("_")) {
+            value(s.exprs[1]);
+            return;
+        }
         auto op = s.token.text.substr(0, s.token.text.size() - 1);
         bool direct = initializing() && onThis(lhs);
         int field = direct ? c.field(owner, lhs.token.text) : -1;
@@ -1563,7 +1589,7 @@ class Lower {
             if (x[0].kind == E::Match) return match(x[0], {}, true).second;
             if (x[0].kind != E::Call && x[0].kind != E::Await && x[0].kind != E::Try)
                 error("only calls and await expressions can be used as expression statements");
-            expr(x[0]);
+            expressionStatement(x[0]);
             break;
         case S::Yield:
             suspend(s);

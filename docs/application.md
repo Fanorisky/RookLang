@@ -371,7 +371,7 @@ import tcp
 
 async fn shout(connection: tcp.Connection) {
     match await connection.readLine() {
-        Ok(line) => { await connection.writeText("${line ?? ""}!\n") }
+        Ok(line) => core.expect(await connection.writeText("${line ?? ""}!\n"))
         Err(message) => print(message)
     }
 }
@@ -379,7 +379,7 @@ async fn shout(connection: tcp.Connection) {
 async fn greet(listener: tcp.Listener) {
     match await tcp.connect("127.0.0.1", listener.port) {
         Ok(connection) => {
-            await connection.writeText("hello\n")
+            core.expect(await connection.writeText("hello\n"))
             match await connection.readLine() {
                 Ok(line) => print(line ?? "no answer")
                 Err(message) => print(message)

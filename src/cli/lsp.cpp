@@ -182,7 +182,7 @@ struct LanguageServer::State {
             indices[file] = index(program, symbols);
             for (auto& warning : warnings) {
                 if (warning.loc.file != 0) continue;
-                int width = 2;
+                int width = warning.kind == Warning::Kind::Key ? 2 : 0;
                 for (unsigned char ch : warning.text)
                     width += units(ch);
                 diagnostics.push_back({{"range", range(warning.loc.line - 1,

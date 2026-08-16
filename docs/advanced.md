@@ -181,6 +181,11 @@ async fn main() -> Int {
 
 Calling an `async fn` creates a lazy `Task<T>`. `await` returns its result when the task completes and suspends the current task when the awaited task reports that it is still pending. `async fn main()` is resumed by the runtime until it completes. A task can also be driven manually with `resume()`, checked with `done()`, and read with `value()` after completion. Tasks cooperate on the calling thread.
 
+A call like `save()` on its own discards the task before the body runs. Rook warns about
+unused tasks. Write `await save()` to run it or `let pending = save()` to keep it for later.
+If the task returns a [result](collections.md#optional-values-and-results), handle it with
+`match await save()` or pass the error to your caller with `await save()?`.
+
 Use a bare `yield` to let the caller run another task. Calling `cancel()` on
 an unstarted or suspended task marks it done, cancels its awaited child,
 and releases active process and HTTP operations owned by the task. It has
