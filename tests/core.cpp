@@ -50,6 +50,28 @@ void warnings() {
     reject([&] { compile("warnings.rook", opts); }, "unknown function");
     check(found.empty(), "a failed compilation left stale warnings");
 }
+void matchCoverage() {
+    // Bits stand for (false,false), (false,true), (true,false), (true,true).
+    // Compare every nonempty subset of the eight restricted patterns with
+    // the four concrete inputs, independently of the compiler's algorithm.
+    const char* patterns[] = {"(false, false)", "(false, true)", "(true, false)", "(true, true)",
+                              "(false, _)", "(_, false)", "(_, true)", "(true, _)"};
+    const int masks[] = {1, 2, 4, 8, 3, 5, 10, 12};
+    for (int subset = 1; subset < 256; ++subset) {
+        std::string code = "fn main() -> Int { return match (true, false) {";
+        int covered = 0;
+        for (int i = 0; i < 8; ++i) {
+            if (!(subset & (1 << i))) continue;
+            covered |= masks[i];
+            code += std::string(patterns[i]) + " => " + std::to_string(i) + ", ";
+        }
+        code += "} }";
+        if (covered == 15)
+            source(code);
+        else
+            reject([&] { source(code); }, "non-exhaustive match");
+    }
+}
 void codec() {
     auto p = source("fn main() -> Int { let a = 42; if true { return a } return 0 }");
     std::ostringstream out;
@@ -917,6 +939,7 @@ void watchModules() {
 int main() {
     try {
         warnings();
+        matchCoverage();
         codec();
         dispatch();
         constructorIdentity();

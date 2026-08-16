@@ -1,0 +1,10 @@
+// non-exhaustive match, missing 'Some'. Cover the remaining values with Some(_)
+import core
+fn describe(value: core.Option<Bool>, ready: Bool) -> Int {
+    return match value {
+        None => 0
+        Some(true) => 1
+        Some(false) if ready => 2
+    }
+}
+fn main() {}

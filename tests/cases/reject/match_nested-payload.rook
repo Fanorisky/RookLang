@@ -1,0 +1,9 @@
+// non-exhaustive match, missing 'Pair'
+enum Data { Pair(a: Bool, b: Bool), Empty }
+fn main() {
+    print(match Pair(false, true) {
+        Empty => 0
+        Pair(true, true) => 1
+        Pair(false, false) => 2
+    })
+}

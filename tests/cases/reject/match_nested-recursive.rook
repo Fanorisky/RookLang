@@ -1,0 +1,8 @@
+// non-exhaustive match, missing 'Cons'
+enum List { Nil, Cons(value: Int, tail: List) }
+fn main() {
+    print(match Nil {
+        Nil => 0
+        Cons(_, Cons(_, _)) => 2
+    })
+}

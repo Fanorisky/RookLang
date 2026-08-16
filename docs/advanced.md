@@ -36,7 +36,34 @@ enum Suit {
 fn main() { print(Suit.Spades.red()) }
 ```
 
-A match expression requires compatible result types. A match statement may call functions or run blocks. Patterns accept nested enum variants, [tuples](language.md#tuples) such as `(Some(x), 0)`, integer, Boolean and string literals, and the wildcard `_`. Guards and restricted payload patterns still need a fallback. Integer and string subjects require a wildcard. A tuple subject requires a wildcard or a pattern that accepts every element, such as `(x, y)`. See the [pattern tests](../tests/cases/match.rook).
+A match expression requires compatible result types. A match statement may call functions,
+await tasks or run blocks. Patterns accept nested enum variants, [tuples](language.md#tuples)
+such as `(Some(x), 0)`, integer, Boolean and string literals, and the wildcard `_`.
+
+Rook checks combinations of variants, Boolean values and tuple elements across arms.
+This example covers all three states of an optional setting.
+
+```rook
+import core
+
+fn label(setting: core.Option<Bool>) -> String {
+    return match setting {
+        None => "default"
+        Some(true) => "on"
+        Some(false) => "off"
+    }
+}
+
+fn main() {
+    assert(label(Some(false)) == "off" && label(None) == "default", "setting")
+}
+```
+
+A guard can fail, so only unguarded arms count towards coverage. The tuple patterns
+`(true, _)` and `(_, true)` still leave `(false, false)` uncovered. Integer and string
+literals always need a fallback for other values. If a large set of overlapping patterns
+exceeds the compiler's analysis limit, add a fallback arm or split the match.
+See the [nested examples](../tests/cases/match_nested.rook).
 
 ## Construction and inheritance
 
