@@ -37,7 +37,8 @@ The fallback has type `T` and runs only when the option is empty. In a chain suc
 
 When a caller needs a reason for failure, return `core.Result<T, E>`. Its variants are `Ok(value)` and `Err(error)`. The function `core.mapResult(result, transform)` transforms a successful value and passes an error through unchanged.
 
-Rook warns when a call or an `await` discards a `core.Result`. Handle both outcomes with
+`rook check`, `build`, `bundle`, `test` and the language server warn when a call or an
+`await` discards a `core.Result`. Handle both outcomes with
 `match` or [pass the error to your caller](#pass-errors-to-the-caller) with `?`. For a
 best-effort operation, write `_ = await member.send(line)` to wait for the send and
 intentionally ignore its result. Writing `_ = member.send(line)` discards the task before

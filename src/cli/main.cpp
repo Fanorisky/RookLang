@@ -414,7 +414,7 @@ int execute(int argc, char** argv) {
     AssetLog named;
     if (cmd != "disasm" && cmd != "emit-c" && !staging) named.collect(proj.opts);
     WarningLog warnings;
-    if (cmd != "disasm" && cmd != "emit-c" && !staging) warnings.collect(proj.opts);
+    if (cmd != "disasm" && cmd != "emit-c" && !staging) warnings.collect(proj.opts, run);
     bool bytecode = proj.entry.extension() == ".rbc";
     if (bytecode) {
         std::ifstream in(proj.entry, std::ios::binary);

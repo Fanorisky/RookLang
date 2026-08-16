@@ -222,7 +222,8 @@ async fn main() {
         assert f":{place}: warning: unused core.Result" in warned, warned
     assert "match" in warned and "'?'" in warned and "'_ ='" in warned
     result = run(rook, "run", ignored)
-    assert result.stdout == "7\n" and result.stderr == warned, result
+    assert result.stdout == "7\n" and result.stderr.count("warning: unused Task") == 2, result
+    assert "unused core.Result" not in result.stderr, result
     assert run(rook, "build", ignored, "-o", "ignored.rbc").stderr == warned
     assert not run(rook, "run", "ignored.rbc").stderr
     assert not run(rook, "check", repo / "tests/cases/discard.rook").stderr
