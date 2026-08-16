@@ -143,6 +143,25 @@ fn main() {
 
 The compiler specializes generic functions, classes, structs, enums, interfaces, and traits at use sites. Write explicit arguments when no input determines the type, as in `Box<Float>(1)`. A bound such as `T: Rated` requires a matching contract. Bounds can refer to other type parameters, for example `U: Source<T>`.
 
+Rook checks return paths and known scalar types in generic bodies even before the first
+call. For example, a function declared as `fn price<T>(item: T) -> Int` cannot return
+`"free"`. Only the selected branch of a `comptime if` contributes to these checks.
+
+Operations that depend on a type argument still need a concrete use. In the example
+below, `+` works for both specializations. A call to `twice(true)` would report the
+operator error in `twice<Bool>` and point to the call. Include representative calls to
+your public generics in [tests](toolchain.md#tests) so that `rook check` checks those
+specializations too.
+
+```rook
+fn twice<T>(x: T) -> T { return x + x }
+
+test "double a number or repeat text" {
+    assert(twice(3) == 6, "sum")
+    assert(twice("ha") == "haha", "text")
+}
+```
+
 Class and struct methods can introduce their own type parameters. A reference to a generic method can select a specialization such as `count.map<String>`. Generic methods use static specialization and cannot be overridden. Calls to virtual methods inside them still dispatch on the receiver. See [type constraints](../tests/cases/generics.rook) and [generic methods](../tests/cases/methods.rook).
 
 ## Functions and closures

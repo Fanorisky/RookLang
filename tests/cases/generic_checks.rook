@@ -1,0 +1,54 @@
+import core
+
+fn twice<T>(item: T) -> T { return item + item }
+fn constant<T>() -> T { return 7 }
+fn widen<T>(value: T) -> (Float, [Float32]) { return (1, [1, 2]) }
+
+class Box<T> {
+    var item: T
+    fn value() -> T { return this.item }
+    fn convert<U>(transform: fn(T) -> U) -> U { return transform(this.item) }
+}
+
+fn pick<T>(x: T, available: Bool) -> Int {
+    let count = "outer"
+    let item: core.Option<Int> = Some(7)
+    if available {
+        match item {
+            Some(count) => { return count }
+            None => { return 0 }
+        }
+    }
+    let describe = fn() -> String { return count }
+    return describe().length
+}
+
+fn active<T>(item: T) -> String {
+    comptime if false { return 1 }
+    return "active"
+}
+
+async fn later<T>(item: T) -> T {
+    yield
+    return item
+}
+
+coroutine fn one<T>(item: T) -> Int {
+    yield 4
+    return
+}
+
+async fn main() {
+    assert(twice("x") == "xx" && twice(2) == 4, "specialized operators")
+    assert(constant<Float>() == 7.0, "contextual literal")
+    let (wide, narrow) = widen(false)
+    assert(wide == 1.0 && narrow[1] == float32(2.0), "numeric conversions")
+    let box = Box(7)
+    assert(box.value() == 7 && box.convert(float) == 7.0, "generic method")
+    assert(pick(1, true) == 7 && pick(1, false) == 5, "nested scopes")
+    assert(active(5) == "active", "inactive branch")
+    assert(await later(true), "async result")
+    let sequence = one(5)
+    assert(sequence.resume() && sequence.value() == 4, "coroutine")
+    print("ok")
+}

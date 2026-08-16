@@ -14,9 +14,6 @@ class Fields {
     std::map<std::string, const Fn*> functions;
     std::set<const Object*> active, done;
 
-    static int rank(const std::string& t) {
-        return t == "Int" ? 1 : t == "Float32" ? 2 : t == "Float" ? 3 : 0;
-    }
     const Object* object(const std::string& type) const {
         auto it = objects.find(baseName(type));
         if (it == objects.end()) return nullptr;
@@ -57,54 +54,18 @@ class Fields {
         auto builtin = std::ranges::find(builtins(), name, &Builtin::name);
         return builtin == builtins().end() || builtin->result == "Void" ? "" : builtin->result;
     }
-    std::string binary(const Expr& e) {
-        auto& op = e.token.text;
-        if (op == "&&" || op == "||" || op == "==" || op == "!=" || op == "<" || op == "<=" ||
-            op == ">" || op == ">=")
-            return "Bool";
-        auto left = infer(e.children[0]);
-        if (op == "??") return optionItem(left);
-        auto right = infer(e.children[1]);
-        if (left == "String" && right == left && op == "+") return left;
-        if (!rank(left) || !rank(right)) return {};
-        return rank(left) < rank(right) ? right : left;
-    }
     std::string name(const Expr& e) const {
         auto& name = e.token.text;
         if (name == "__LINE__") return "Int";
         if (name == "__FILE__") return "String";
-        if (auto it = c.constants.find(name); it != c.constants.end()) {
-            switch (it->second.kind) {
-            case E::Int:
-                return "Int";
-            case E::Float:
-                return "Float";
-            case E::Float32:
-                return "Float32";
-            case E::Bool:
-                return "Bool";
-            case E::String:
-                return "String";
-            default:
-                return {};
-            }
-        }
+        if (auto it = c.constants.find(name); it != c.constants.end())
+            return literalType(it->second.kind);
         auto it = functions.find(name);
         if (it == functions.end() || !it->second->generics.empty()) return {};
         return functionType(it->second->result, it->second->params);
     }
     std::string infer(const Expr& e) {
         switch (e.kind) {
-        case E::Int:
-            return "Int";
-        case E::Float:
-            return "Float";
-        case E::Float32:
-            return "Float32";
-        case E::Bool:
-            return "Bool";
-        case E::String:
-            return "String";
         case E::Name:
             return name(e);
         case E::Member:
@@ -112,11 +73,11 @@ class Fields {
         case E::Call:
             return call(e);
         case E::Binary:
-            return binary(e);
+            return binaryType(e, [&](const Expr& child) { return infer(child); });
         case E::Unary: {
             auto type = infer(e.children[0]);
             if (e.token.text == "!") return type == "Bool" ? type : "";
-            return rank(type) ? type : "";
+            return numericRank(type) ? type : "";
         }
         case E::Array: {
             if (e.children.empty()) return {};
@@ -135,7 +96,7 @@ class Fields {
             if (std::ranges::any_of(e.params, [](auto& p) { return p.type.empty(); })) return {};
             return functionType(e.result, e.params);
         default:
-            return {};
+            return literalType(e.kind);
         }
     }
 

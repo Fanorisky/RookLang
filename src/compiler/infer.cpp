@@ -6,10 +6,6 @@ namespace rook {
 namespace {
 using namespace ast;
 
-bool numeric(const std::string& t) {
-    return t == "Int" || t == "Float" || t == "Float32";
-}
-
 struct Signature {
     std::vector<std::string> params;
     std::string result;
@@ -102,15 +98,11 @@ class Infer {
                            const std::string& expected, bool& changed) {
         switch (e.kind) {
         case E::Int:
-            return "Int";
         case E::Float:
-            return "Float";
         case E::Float32:
-            return "Float32";
         case E::Bool:
-            return "Bool";
         case E::String:
-            return "String";
+            return literalType(e.kind);
         case E::Name: {
             if (locals.contains(e.token.text)) {
                 if (locals[e.token.text].empty() && !expected.empty())
@@ -146,7 +138,7 @@ class Infer {
                 left = expression(e.children[0], fn, locals, right, changed);
             if (right.empty() && !left.empty())
                 right = expression(e.children[1], fn, locals, left, changed);
-            if (left.empty() && right.empty() && numeric(expected)) {
+            if (left.empty() && right.empty() && numericRank(expected)) {
                 left = expression(e.children[0], fn, locals, expected, changed);
                 right = expression(e.children[1], fn, locals, expected, changed);
             }

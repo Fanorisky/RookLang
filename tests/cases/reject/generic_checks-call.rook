@@ -1,0 +1,3 @@
+// expected Int, got String
+fn label() -> String { return "free" }
+fn price<T>(item: T) -> Int { return label() }

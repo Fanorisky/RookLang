@@ -30,7 +30,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_library(rook_compiler STATIC src/compiler/lexer.cpp src/compiler/parser.cpp
-    src/compiler/compiler.cpp src/compiler/modules.cpp src/compiler/generics.cpp src/compiler/symbols.cpp
+    src/compiler/compiler.cpp src/compiler/modules.cpp src/compiler/generics.cpp
+    src/compiler/generic_checks.cpp src/compiler/symbols.cpp
     src/compiler/captures.cpp src/compiler/constants.cpp src/compiler/contents.cpp src/compiler/coroutines.cpp src/compiler/fields.cpp src/compiler/infer.cpp
     src/compiler/identity.cpp src/compiler/json.cpp src/compiler/keys.cpp src/compiler/generate.cpp src/compiler/format.cpp src/compiler/document.cpp
     src/compiler/lower.cpp src/compiler/patterns.cpp

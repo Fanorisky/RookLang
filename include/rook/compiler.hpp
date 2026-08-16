@@ -9,7 +9,7 @@ namespace rook {
 struct Diagnostic : std::runtime_error {
     std::string path, message;
     Loc loc;
-    // The annotation that led to a mistake in another file, or an empty path.
+    // The annotation or generic use that led to this error, or an empty path.
     std::string from{};
     Loc fromLoc{};
     Diagnostic(std::string path, Loc loc, std::string msg);

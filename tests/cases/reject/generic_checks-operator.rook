@@ -1,0 +1,6 @@
+// operator '+' is undefined for Bool and Bool (in Box<Int>.twice<Bool>)
+class Box<T> {
+    var item: T
+    fn twice<U>(n: U) -> U { return n + n }
+}
+fn main() { print(Box(1).twice(false)) }

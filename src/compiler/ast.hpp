@@ -55,6 +55,22 @@ enum class E {
     // A destructured value. The token holds the number of elements it must have.
     Unpack
 };
+inline std::string literalType(E kind) {
+    switch (kind) {
+    case E::Int:
+        return "Int";
+    case E::Float:
+        return "Float";
+    case E::Float32:
+        return "Float32";
+    case E::Bool:
+        return "Bool";
+    case E::String:
+        return "String";
+    default:
+        return {};
+    }
+}
 struct Stmt;
 struct Expr {
     E kind;

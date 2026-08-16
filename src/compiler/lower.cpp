@@ -149,12 +149,12 @@ class Lower {
         auto t = type(r);
         if (t == "Void") error("expected a value, got Void");
         if (expected.empty() || expected == "*" || p.assignable(t, expected)) return r;
-        if ((t == "Int" || t == "Float32") && expected == "Float") {
+        if (promotes(t, expected) && expected == "Float") {
             int dst = reg("Float");
             emit(t == "Int" ? Op::Widen : Op::WidenF32, dst, r);
             return dst;
         }
-        if (t == "Int" && expected == "Float32") {
+        if (promotes(t, expected) && expected == "Float32") {
             int wide = coerce(r, "Float");
             int dst = reg("Float32");
             emit(Op::Builtin, dst, -1, -1, CV_ToFloat32, {wide});
@@ -211,10 +211,6 @@ class Lower {
             emit(code, dst, lhs, rhs);
             return dst;
         }
-        auto promotes = [](const std::string& from, const std::string& to) {
-            return (from == "Int" && (to == "Float" || to == "Float32")) ||
-                   (from == "Float32" && to == "Float");
-        };
         if (promotes(lt, rt)) {
             lhs = coerce(lhs, rt);
             lt = rt;
@@ -1799,6 +1795,20 @@ class Lower {
 };
 } // namespace
 void Compilation::lower(int i) {
-    Lower(*this, i);
+    try {
+        Lower(*this, i);
+    } catch (const Diagnostic& error) {
+        const auto& body = bodies.at(i);
+        if (!body.specializedAt || !error.from.empty()) throw;
+        auto use = *body.specializedAt;
+        while (origins.contains(use.file))
+            use = origins.at(use.file).at;
+        auto name = displayType(body.fn->name.text);
+        if (body.owner >= 0) name = displayType(p.classes[body.owner].name) + "." + name;
+        Diagnostic detail(error.path, error.loc, error.message + " (in " + name + ")");
+        detail.from = p.files.at(use.file);
+        detail.fromLoc = use;
+        throw detail;
+    }
 }
 } // namespace rook

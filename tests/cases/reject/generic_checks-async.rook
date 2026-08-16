@@ -1,0 +1,5 @@
+// expected String, got Int
+async fn load<T>(item: T) -> String {
+    yield
+    return 3
+}

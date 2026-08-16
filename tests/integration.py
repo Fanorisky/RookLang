@@ -1084,6 +1084,16 @@ fn main() { print("🌙"); disk.readText("a"); work(1); work(true) }
         highlights.append(line[2 * start["character"]:2 * end["character"]].decode("utf-16-le"))
     assert sorted(highlights) == ["readText", "save"], notes
 
+    Path("numbers.rook").write_text("fn twice<T>(x: T) -> T { return x + x }")
+    bad = "import numbers as n\nfn main() { print(n.twice(false)) }"
+    error = run(rook, "check", source(bad), code=1).stderr
+    assert "numbers.rook:1:" in error and "in twice<Bool>" in error, error
+    assert "test.rook:2:21: note: requested here" in error, error
+    _, notes = language_server(("textDocument/didOpen", {"textDocument": {**doc, "text": bad}}))
+    issue, = notes[0]
+    assert "twice<Bool>" in issue["message"] and "numbers.rook" in issue["message"], issue
+    assert issue["range"]["start"] == {"line": 1, "character": 20}, issue
+
 
 def native():
     Path("host.c").write_text("""

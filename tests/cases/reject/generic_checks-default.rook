@@ -1,0 +1,2 @@
+// expected Bool, got Int
+fn select<T>(item: T, enabled: Bool = 1) -> T { return item }

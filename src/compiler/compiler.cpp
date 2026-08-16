@@ -362,6 +362,7 @@ void Compilation::link(bool requireMain) {
     for (auto& m : modules)
         for (auto& f : m.functions)
             if (f.generics.empty()) declare(f);
+    checkGenericBodies();
     for (size_t i = 0; i < objects.size(); ++i)
         layout(int(i));
     for (size_t i = 0; i < objects.size(); ++i)

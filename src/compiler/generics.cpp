@@ -233,6 +233,7 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
         substitute(fn, mapping);
         if (owner < 0) deriveJson(fn, args.empty() ? "" : args.front(), loc);
         int id = declare(fn, owner);
+        bodies[id].specializedAt = loc;
         if (owner >= 0) specializations.emplace(MethodKey{owner, key}, id);
     } else {
         auto& obj = generatedTypes.emplace_back(*genericTypes.at(name));
