@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Rook warns about discarded tasks and results. Use `await` to run a task, `match` or `?` to handle a result, and `_ = expression` to intentionally discard a value. A local named `_` keeps its existing assignment rules.
+- `match` recognizes exhaustive combinations of nested enum variants, tuples and Boolean values. Guards see the original tuple even if an earlier guard changes the source.
+- The compiler checks return paths and known scalar types in generic functions and methods before use. Previously accepted libraries with errors in unused definitions may need a fix. Errors in specialized bodies name the specialization and point to the use that requested it.
+- `collections.copy(items)` makes an independent array. Objects and arrays inside it keep their references.
+
 - `geometry` has noise, triangulation, cells around points, hulls and polygons.
 - `panels` builds interfaces for Castrel 0.5 from a file with a style sheet.
 

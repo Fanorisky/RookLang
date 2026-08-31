@@ -49,6 +49,9 @@ fn slice<T>(items: [T], start: Int, count: Int) -> [T] {
     return output
 }
 
+/// Copy the array. Structs copy by value. Class instances and nested arrays stay shared.
+fn copy<T>(items: [T]) -> [T] { return slice(items, 0, items.length) }
+
 fn concat<T>(left: [T], right: [T]) -> [T] {
     let output: [T] = []
     for item in left { output.push(item) }

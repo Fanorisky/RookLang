@@ -2,8 +2,37 @@ import core
 import collections as c
 
 struct Tile { var x: Int; var y: Int }
+class Player { var hp: Int }
+
+fn copies() {
+    let empty: [Int] = []
+    let spare = c.copy(empty)
+    spare.push(1)
+    assert(empty.length == 0 && spare.length == 1, "independent empty array")
+
+    let map = [Tile(1, 2), Tile(3, 4)]
+    let saved = c.copy(map)
+    map[0].x = 9
+    map.remove(1)
+    assert(saved.length == 2 && saved[0].x == 1 && saved[1].y == 4, "ordered struct values")
+
+    let team = [Player(10)]
+    let snapshot = c.copy(team)
+    snapshot[0].hp -= 3
+    assert(team[0].hp == 7, "shared player")
+    snapshot[0] = Player(1)
+    assert(team[0].hp == 7, "independent slots")
+
+    let grid = [[1]]
+    let rows = c.map(grid, c.copy<Int>)
+    c.copy(grid)[0].push(2)
+    assert(grid[0].length == 2, "shared inner array")
+    assert(rows[0].length == 1, "copy each row for independent edits")
+}
+
 fn even(n: Int) -> Bool { return n % 2 == 0 }
 fn main() {
+    copies()
     let input = [1, 2, 3, 4, 5]
     let selected = c.filter(input, even)
     let words = c.map(selected, fn(x: Int) -> String { return "-${x}" })

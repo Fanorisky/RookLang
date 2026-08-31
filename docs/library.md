@@ -33,6 +33,8 @@ fn all<T>(items: [T], predicate: fn(T) -> Bool) -> Bool
 fn indexOf<T>(items: [T], value: T) -> Int
 fn contains<T>(items: [T], value: T) -> Bool
 fn slice<T>(items: [T], start: Int, count: Int) -> [T]
+// Copy the array. Structs copy by value. Class instances and nested arrays stay shared.
+fn copy<T>(items: [T]) -> [T]
 fn concat<T>(left: [T], right: [T]) -> [T]
 fn reversed<T>(items: [T]) -> [T]
 fn insert<T>(items: [T], index: Int, value: T)

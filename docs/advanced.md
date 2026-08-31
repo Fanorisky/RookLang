@@ -118,6 +118,40 @@ fn main() {
 
 The left operand supplies a binary operator implementation. Rook supports `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, `==`, `<`, `<=`, `>`, and `>=`, plus unary `-`, `~`, and `!`. Comparisons and `!` return `Bool`. The compiler negates `==` for `!=`. Each type has one implementation per symbol and operand count.
 
+### Copying a snapshot
+
+For an undo action, copy each array that should change independently. In this example
+`let` keeps the binding fixed, while the fields and the inventory can still change.
+
+```rook
+import collections as c
+
+struct Save {
+    var hp: Int
+    var items: [String]
+
+    fn snapshot() -> Save {
+        return Save(this.hp, c.copy(this.items))
+    }
+}
+
+fn main() {
+    let player = Save(100, ["key"])
+    let shared = player
+    let saved = player.snapshot()
+
+    player.hp -= 30
+    player.items.push("map")
+    assert(shared.hp == 100 && shared.items.length == 2, "ordinary struct copy")
+    assert(saved.hp == 100 && saved.items.length == 1, "independent inventory")
+}
+```
+
+`collections.copy` makes a new array in the original order. Each element follows the
+ordinary rules for assignment. For a grid of type `[[Int]]`, use `c.map(grid, c.copy<Int>)`
+to copy every row. For an array of class instances, decide which fields to save and
+create a new instance or struct for each element.
+
 ## Interfaces and traits
 
 An interface declares required methods. A trait can also supply defaults. A class or struct uses `implements` to satisfy one or more contracts. Contract methods are public and must match the declared signatures. Resolve competing defaults with an explicit implementation.

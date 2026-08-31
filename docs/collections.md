@@ -109,6 +109,7 @@ fn main() {
 | --- | --- |
 | `any(items, test)`, `all(items, test)` | Whether some or every element passes the test |
 | `indexOf(items, value)`, `contains(items, value)` | Search with `==`. `indexOf` returns `-1` without a match. |
+| `copy(items)` | A new array in the same order, with the usual [copy rules](advanced.md#copying-a-snapshot) for each element |
 | `slice(items, start, count)`, `concat(left, right)`, `reversed(items)` | A new array |
 | `insert(items, index, value)` | Insert in place and shift later elements right |
 | `sorted(items, before)`, `sort(items, before)` | A sorted copy, or a sort in place. Both keep the order of equal elements. |
