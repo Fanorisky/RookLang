@@ -14,6 +14,9 @@ struct GenericBody {
     std::set<std::string> parameters{};
     std::string result{};
 
+    // Type parameters can shadow a built-in name, including Void.
+    bool returnsVoid() const { return result == "Void" && !parameters.contains(result); }
+
     std::string scalar(const std::string& type) const {
         if (parameters.contains(type)) return {};
         return numericRank(type) || type == "String" || type == "Bool" ? type : "";
@@ -112,11 +115,10 @@ struct GenericBody {
                 if (fn.coroutine) {
                     if (!x.empty()) c.fail(s.token.loc, "use yield for coroutine values");
                 } else if (x.empty()) {
-                    if (result != "Void")
+                    if (!returnsVoid())
                         c.fail(s.token.loc, "expected return value of type " + displayType(result));
                 } else {
-                    if (result == "Void")
-                        c.fail(s.token.loc, "Void function cannot return a value");
+                    if (returnsVoid()) c.fail(s.token.loc, "Void function cannot return a value");
                     value(x.front(), result, locals);
                 }
                 return true;
@@ -126,11 +128,10 @@ struct GenericBody {
                 } else if (!fn.coroutine) {
                     c.fail(s.token.loc, "yield outside coroutine");
                 } else if (x.empty()) {
-                    if (result != "Void")
+                    if (!returnsVoid())
                         c.fail(s.token.loc, "expected yield value of type " + displayType(result));
                 } else {
-                    if (result == "Void")
-                        c.fail(s.token.loc, "Void coroutine cannot yield a value");
+                    if (returnsVoid()) c.fail(s.token.loc, "Void coroutine cannot yield a value");
                     value(x.front(), result, locals);
                 }
                 break;
@@ -182,7 +183,7 @@ struct GenericBody {
             if (!locals.emplace(param.name, scalar(param.type)).second)
                 c.fail(fn.name.loc, "duplicate parameter '" + param.name + "'");
         }
-        if (!block(fn.body, std::move(locals)) && result != "Void" && !fn.coroutine)
+        if (!block(fn.body, std::move(locals)) && !returnsVoid() && !fn.coroutine)
             c.fail(fn.name.loc, "not all paths return " + displayType(result));
     }
 };
