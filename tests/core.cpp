@@ -694,6 +694,32 @@ struct WatchRun {
         return std::to_string(status);
     }
 };
+void watchReports() {
+    for (bool remote : {false, true}) {
+        WatchRun w;
+        std::vector<Warning> warnings;
+        std::vector<AssetUse> assets;
+        w.compile.warning = [&](const Warning& warning) { warnings.push_back(warning); };
+        w.compile.asset = [&](const AssetUse& asset) { assets.push_back(asset); };
+        const std::string initial = "enum Mode { On, Off }\nfn main() {}\n";
+        w.edit("main.rook", initial);
+        rook::cli::Watcher watcher(w.tmp.dir / "main.rook", w.compile, std::chrono::milliseconds(0));
+        VM vm(watcher.start());
+        auto poll = [&] { return remote ? watcher.pollRemote() : watcher.poll(vm); };
+
+        w.edit("extra.rook", "async fn save() {}\nfn work() { save(); texture(\"bad.png\") }");
+        w.edit("main.rook", "import extra\nenum Mode { Off, On }\nfn main() {}\n");
+        reject(poll, "enum Mode variants changed");
+        check(warnings.empty() && assets.empty(), "rejected reload reported an imported file");
+
+        w.edit("main.rook", initial + "fn show() { down(\"spcae\"); texture(\"good.png\") }");
+        auto next = poll();
+        check(next && next->files.size() == 1 && warnings.size() == 1 && assets.size() == 1 &&
+                  warnings[0].loc.file == 0 && warnings[0].text == "spcae" &&
+                  assets[0].loc.file == 0 && assets[0].name == "good.png",
+              "reload reports belong to the new version");
+    }
+}
 void watchFiles() {
     const std::string kept = "[rook] keeping current code: ";
     const std::string reloaded = "[rook] reloaded at frame boundary\n";
@@ -949,6 +975,7 @@ int main() {
         suspendedReload();
         reload();
         reloadIdentity();
+        watchReports();
         watchFiles();
         watchModules();
         hostRoots();
