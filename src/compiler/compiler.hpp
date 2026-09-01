@@ -130,6 +130,8 @@ struct Compilation {
         const ast::Expr* init = nullptr;
         int owner = -1;
         std::optional<Loc> specializedAt{};
+        // Default expressions run in helpers but belong to this function.
+        int defaultFor = -1;
     };
     std::vector<Body> bodies;
     // Function -> one helper per trailing default value. Each helper takes the

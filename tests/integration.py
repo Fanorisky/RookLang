@@ -1094,6 +1094,13 @@ fn main() { print("🌙"); disk.readText("a"); work(1); work(true) }
     assert "twice<Bool>" in issue["message"] and "numbers.rook" in issue["message"], issue
     assert issue["range"]["start"] == {"line": 1, "character": 20}, issue
 
+    # A default value has its own compiler-generated helper. The diagnostic
+    # should name the original specialization and its use.
+    default = source('fn take<T>(x: T = 1) {}\nfn main() { take<String>() }')
+    error = run(rook, "check", default, code=1).stderr
+    assert "expected String, got Int (in take<String>)" in error, error
+    assert "test.rook:2:13: note: requested here" in error and "$" not in error, error
+
 
 def native():
     Path("host.c").write_text("""

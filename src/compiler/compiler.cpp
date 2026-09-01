@@ -137,7 +137,8 @@ int Compilation::declare(const ast::Fn& f, int owner) {
         helpers.push_back(int(p.functions.size()));
         p.functions.push_back({p.functions[index].name + ".$" + regs[i].name, regs[i].type, int(i),
                                {regs.begin(), regs.begin() + i}, {}, f.name.loc});
-        bodies.push_back({nullptr, f.fallback(i - (regs.size() - f.params.size())), owner});
+        auto* init = f.fallback(i - (regs.size() - f.params.size()));
+        bodies.push_back({nullptr, init, owner, {}, index});
     }
     return index;
 }

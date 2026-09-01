@@ -1798,7 +1798,8 @@ void Compilation::lower(int i) {
     try {
         Lower(*this, i);
     } catch (const Diagnostic& error) {
-        const auto& body = bodies.at(i);
+        const int parent = bodies.at(i).defaultFor;
+        const auto& body = bodies.at(parent < 0 ? i : parent);
         if (!body.specializedAt || !error.from.empty()) throw;
         auto use = *body.specializedAt;
         while (origins.contains(use.file))
