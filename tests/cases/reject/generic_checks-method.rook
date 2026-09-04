@@ -1,0 +1,4 @@
+// expected Bool, got Int
+class Printer {
+    fn report<T>(item: T) -> Bool { return 1 }
+}

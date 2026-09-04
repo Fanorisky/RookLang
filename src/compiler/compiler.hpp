@@ -17,6 +17,26 @@ std::string successItem(const std::string&);
 bool pureBuiltin(int64_t op);
 bool tuple(const std::string&);
 bool reserved(const std::string&);
+inline int numericRank(const std::string& type) {
+    return type == "Int" ? 1 : type == "Float32" ? 2 : type == "Float" ? 3 : 0;
+}
+inline bool promotes(const std::string& from, const std::string& to) {
+    return numericRank(from) && numericRank(from) < numericRank(to);
+}
+// Result types that follow from a built-in operator or a comparison's
+// required signature, even if one operand still has an unknown type.
+template <class Infer> std::string binaryType(const ast::Expr& e, Infer infer) {
+    const auto& op = e.token.text;
+    if (op == "&&" || op == "||" || op == "==" || op == "!=" || op == "<" || op == "<=" ||
+        op == ">" || op == ">=")
+        return "Bool";
+    auto left = infer(e.children[0]);
+    if (op == "??") return optionItem(left);
+    auto right = infer(e.children[1]);
+    if (left == "String" && right == left && op == "+") return left;
+    if (!numericRank(left) || !numericRank(right)) return {};
+    return promotes(left, right) ? right : left;
+}
 void substitute(std::string&, const std::map<std::string, std::string>&);
 void substitute(ast::Fn&, const std::map<std::string, std::string>&);
 void substitute(ast::Object&, const std::map<std::string, std::string>&);
@@ -109,6 +129,9 @@ struct Compilation {
         const ast::Fn* fn = nullptr;
         const ast::Expr* init = nullptr;
         int owner = -1;
+        std::optional<Loc> specializedAt{};
+        // Default expressions run in helpers but belong to this function.
+        int defaultFor = -1;
     };
     std::vector<Body> bodies;
     // Function -> one helper per trailing default value. Each helper takes the
@@ -158,6 +181,7 @@ struct Compilation {
     CoroutineFrame makeFrame(int factory);
     int addSpill(int cls, const std::string& type, const std::string& name);
     void templates();
+    void checkGenericBodies() const;
     bool generic(const std::string& name) const;
     std::string infer(const std::string& name, const std::vector<std::string>& args, Loc loc,
                       int owner = -1);

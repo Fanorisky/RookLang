@@ -1,0 +1,8 @@
+// unreachable match arm
+fn main() {
+    print(match (true, true) {
+        (false, _) => 1
+        (true, _) => 2
+        (_, true) if false => 3
+    })
+}

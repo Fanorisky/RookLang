@@ -1,0 +1,8 @@
+// non-exhaustive match, missing '_'
+fn main() {
+    print(match (true, "other") {
+        (true, "yes") => 1
+        (true, "no") => 2
+        (false, _) => 3
+    })
+}

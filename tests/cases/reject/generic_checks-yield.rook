@@ -1,0 +1,2 @@
+// expected Int, got String
+coroutine fn counts<T>(item: T) -> Int { yield "first" }

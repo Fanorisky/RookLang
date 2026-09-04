@@ -1,4 +1,5 @@
 #include "compiler.hpp"
+#include "patterns.hpp"
 #include "rook/native.hpp"
 #include "rook/castle.h"
 #include <algorithm>
@@ -148,12 +149,12 @@ class Lower {
         auto t = type(r);
         if (t == "Void") error("expected a value, got Void");
         if (expected.empty() || expected == "*" || p.assignable(t, expected)) return r;
-        if ((t == "Int" || t == "Float32") && expected == "Float") {
+        if (promotes(t, expected) && expected == "Float") {
             int dst = reg("Float");
             emit(t == "Int" ? Op::Widen : Op::WidenF32, dst, r);
             return dst;
         }
-        if (t == "Int" && expected == "Float32") {
+        if (promotes(t, expected) && expected == "Float32") {
             int wide = coerce(r, "Float");
             int dst = reg("Float32");
             emit(Op::Builtin, dst, -1, -1, CV_ToFloat32, {wide});
@@ -210,10 +211,6 @@ class Lower {
             emit(code, dst, lhs, rhs);
             return dst;
         }
-        auto promotes = [](const std::string& from, const std::string& to) {
-            return (from == "Int" && (to == "Float" || to == "Float32")) ||
-                   (from == "Float32" && to == "Float");
-        };
         if (promotes(lt, rt)) {
             lhs = coerce(lhs, rt);
             lt = rt;
@@ -597,13 +594,14 @@ class Lower {
             c.reportAsset(
                 {*text, *asset.types, e.children[asset.index + 1].token.loc, asset.check});
     }
+    bool ownSource(Loc at) const {
+        return at.file >= 0 && !c.origins.contains(at.file) && !c.sdkOwned.at(at.file) &&
+               c.moduleOwners.at(at.file).empty();
+    }
     // The text of a literal or constant in the project's own code.
     const std::string* ownText(const Expr& given) {
         const auto* argument = &given;
-        const auto loc = argument->token.loc;
-        if (loc.file < 0 || c.origins.contains(loc.file) || c.sdkOwned.at(loc.file) ||
-            !c.moduleOwners.at(loc.file).empty())
-            return nullptr;
+        if (!ownSource(given.token.loc)) return nullptr;
         if (argument->kind == E::Name && !local(argument->token.text))
             if (auto it = c.constants.find(argument->token.text); it != c.constants.end())
                 argument = &it->second;
@@ -614,6 +612,27 @@ class Lower {
         if (const auto* text = ownText(e.children[1]))
             if (const auto problem = keyProblem(*text); !problem.empty())
                 c.warn({e.children[1].token.loc, *text, problem});
+    }
+    void expressionStatement(const Expr& e) {
+        int r = expr(e);
+        if (!c.warn || r < 0) return;
+        const auto& t = f.regs[r].type;
+        const bool task = t.starts_with("Task<");
+        if (!task && !t.starts_with("core::Result<")) return;
+
+        // Highlight the name as written, without the module or type arguments.
+        const auto& token = e.kind == E::Call ? e.children.front().token : e.token;
+        if (!ownSource(token.loc)) return;
+        auto name = baseName(token.text);
+        name.erase(0, name.find_last_of(":.") + 1);
+        if (task)
+            c.warn({token.loc, name, "unused Task. " + taskHint(t) + " or save the task for later",
+                    Warning::Kind::UnusedTask});
+        else
+            c.warn({token.loc, name,
+                    "unused core.Result. Handle errors with match, propagate them with '?' or "
+                    "use '_ =' to ignore the result",
+                    Warning::Kind::UnusedResult});
     }
     int call(const Expr& e, const std::string& expected = {}, bool parentConstructor = false) {
         auto& target = e.children[0];
@@ -800,14 +819,10 @@ class Lower {
     }
     // Emit a tag test before reading the variant payload. Failed tests all jump
     // to the next arm, where bindings from this arm are no longer in scope.
-    bool pattern(const Expr& pat, int subject, std::vector<int>& failures, bool root, bool last,
-                 std::string& key) {
+    Pattern pattern(const Expr& pat, int subject, std::vector<int>& failures, bool root, bool last) {
         Site site(*this, pat.token.loc);
         auto test = [&](int r) { failures.push_back(emit(Op::Unless, r)); };
-        if (pat.kind == E::Name && pat.token.text == "_") {
-            key = "_";
-            return true;
-        }
+        if (pat.kind == E::Name && pat.token.text == "_") return {};
         auto t = type(subject);
         int cls = p.classId(t);
         bool enumeration = cls >= 0 && c.objects[cls]->flavor == Flavor::Enum;
@@ -822,7 +837,7 @@ class Lower {
                 if ((head.kind != E::Name && head.kind != E::Member) ||
                     head.token.text != item.name.text)
                     continue;
-                key = item.name.text;
+                Pattern result{item.name.text, variants.size()};
                 if (pat.kind == E::Call)
                     arity(pat, item.params.size());
                 else if (!item.params.empty())
@@ -831,48 +846,49 @@ class Lower {
                     int tag = tagOf(subject);
                     test(binary("==", tag, literal("Int", Op::Int, j)));
                 }
-                bool complete = true;
                 for (size_t k = 0; k < item.params.size(); ++k) {
-                    std::string sub;
                     int field = payload(subject, item, k);
-                    pattern(pat.children[k + 1], field, failures, false, false, sub);
-                    if (sub != "_") complete = false;
+                    result.fields.push_back(
+                        pattern(pat.children[k + 1], field, failures, false, last));
                 }
-                return complete;
+                return result;
             }
         }
         if (!root && pat.kind == E::Name) {
-            key = "_";
             bind(pat.token.text, t, false, subject);
-            return true;
+            return {};
         }
         if (pat.kind == E::Tuple) {
             checkTuple(t, std::to_string(pat.children.size()));
-            bool complete = true;
+            Pattern result{"_", 1};
             for (size_t i = 0; i < pat.children.size(); ++i) {
-                std::string sub;
-                pattern(pat.children[i], readField(subject, cls, int(i)), failures, false, false,
-                        sub);
-                if (sub != "_") complete = false;
+                int field = readField(subject, cls, int(i));
+                result.fields.push_back(pattern(pat.children[i], field, failures, false, last));
             }
-            if (complete) key = "_";
-            return complete;
+            if (result.unrestricted()) return {};
+            return result;
         }
         if (enumeration) error("unknown variant '" + pat.token.text + "' for " + t);
         if (pat.kind != E::Int && pat.kind != E::Bool && pat.kind != E::String &&
             !(pat.kind == E::Unary && pat.token.text == "-" && pat.children.front().kind == E::Int))
             error("expected literal or '_' pattern");
-        key = pat.kind == E::Unary ? "-" + pat.children[0].token.text : pat.token.text;
+        auto key = pat.kind == E::Unary ? "-" + pat.children[0].token.text : pat.token.text;
         if (pat.kind == E::String) key = "str:" + key;
         int literalReg = value(pat, t);
         if (!last) test(binary("==", subject, literalReg));
-        return true;
+        return {std::move(key), pat.kind == E::Bool ? 2u : 0u};
     }
     std::pair<int, bool> match(const Expr& e, const std::string& expected, bool statementMode) {
         int subject = value(e.children[0]);
         auto t = type(subject);
+        // A guard can mutate the tuple through another reference. Later arms
+        // must still test the original value, including tags already ruled out.
+        if (tuple(t) && std::any_of(e.children.begin() + 1, e.children.end(),
+                                    [](auto& arm) { return arm.children.size() == 3; }))
+            subject = copy(subject);
         int cls = p.classId(t);
         std::set<std::string> missing, covered;
+        std::map<std::string, std::vector<Pattern>> partial;
         if (t == "Bool")
             missing = {"true", "false"};
         else if (cls >= 0 && c.objects[cls]->flavor == Flavor::Enum) {
@@ -895,20 +911,24 @@ class Lower {
                 patch(j);
             failures.clear();
             scopes.emplace_back();
-            std::string key;
             bool guarded = arm.children.size() == 3;
-            bool complete =
-                pattern(arm.children[0], subject, failures, true, i + 1 == e.children.size(), key);
+            // The last arm needs no failing branches, including in its payload.
+            // We only keep this code if the coverage check below succeeds.
+            auto shape =
+                pattern(arm.children[0], subject, failures, true, i + 1 == e.children.size());
+            const auto& key = shape.key;
             if (covered.contains(key)) error("duplicate pattern '" + key + "'");
             if (guarded) {
                 int guard = value(arm.children[1], "Bool");
                 failures.push_back(emit(Op::Unless, guard));
-            } else if (complete) {
+            } else if (shape.unrestricted()) {
                 covered.insert(key);
-                if (key == "_")
+                if (key.empty())
                     missing.clear();
                 else
                     missing.erase(key);
+            } else {
+                partial[key].push_back(std::move(shape));
             }
             const auto& branch = arm.children.back();
             bool terminal = false;
@@ -917,10 +937,10 @@ class Lower {
                     terminal = block(branch.body, false);
                 else if (branch.kind == E::Match)
                     terminal = match(branch, {}, true).second;
-                else if (branch.kind == E::Call || branch.kind == E::Try)
-                    expr(branch);
+                else if (branch.kind == E::Call || branch.kind == E::Await || branch.kind == E::Try)
+                    expressionStatement(branch);
                 else
-                    error("statement arm requires a call or block");
+                    error("statement arm requires a call, await, '?' or a block");
             } else {
                 if (branch.kind == E::Block) error("match value requires expression arms");
                 int r = value(branch, resultType);
@@ -936,8 +956,24 @@ class Lower {
                 if (i + 1 < e.children.size()) done.push_back(emit(Op::Jump));
             }
         }
-        if (!missing.empty()) error("non-exhaustive match, missing '" + *missing.begin() + "'");
-        if (!failures.empty()) error("last match arm must be exhaustive");
+        for (const auto& key : missing) {
+            auto it = partial.find(key);
+            auto coverage = it == partial.end() ? Coverage::Partial : payloadCoverage(it->second);
+            if (coverage == Coverage::TooComplex)
+                error("match coverage is too complex, add a fallback arm");
+            if (coverage == Coverage::Partial) {
+                std::string hint;
+                if (it != partial.end() && !tuple(t)) {
+                    const auto count = it->second.front().fields.size();
+                    hint = ". Cover the remaining values with " + key + "(_";
+                    for (size_t i = 1; i < count; ++i)
+                        hint += ", _";
+                    hint += ")";
+                }
+                error("non-exhaustive match, missing '" + key + "'" + hint);
+            }
+        }
+        if (!failures.empty()) c.fail(e.children.back().token.loc, "unreachable match arm");
         for (int j : done)
             patch(j);
         return {result, allReturn};
@@ -1143,6 +1179,10 @@ class Lower {
     void assign(const Stmt& s) {
         auto& lhs = s.exprs[0];
         bool compound = s.token.text != "=";
+        if (!compound && lhs.kind == E::Name && lhs.token.text == "_" && !local("_")) {
+            value(s.exprs[1]);
+            return;
+        }
         auto op = s.token.text.substr(0, s.token.text.size() - 1);
         bool direct = initializing() && onThis(lhs);
         int field = direct ? c.field(owner, lhs.token.text) : -1;
@@ -1563,7 +1603,7 @@ class Lower {
             if (x[0].kind == E::Match) return match(x[0], {}, true).second;
             if (x[0].kind != E::Call && x[0].kind != E::Await && x[0].kind != E::Try)
                 error("only calls and await expressions can be used as expression statements");
-            expr(x[0]);
+            expressionStatement(x[0]);
             break;
         case S::Yield:
             suspend(s);
@@ -1755,6 +1795,21 @@ class Lower {
 };
 } // namespace
 void Compilation::lower(int i) {
-    Lower(*this, i);
+    try {
+        Lower(*this, i);
+    } catch (const Diagnostic& error) {
+        const int parent = bodies.at(i).defaultFor;
+        const auto& body = bodies.at(parent < 0 ? i : parent);
+        if (!body.specializedAt || !error.from.empty()) throw;
+        auto use = *body.specializedAt;
+        while (origins.contains(use.file))
+            use = origins.at(use.file).at;
+        auto name = displayType(body.fn->name.text);
+        if (body.owner >= 0) name = displayType(p.classes[body.owner].name) + "." + name;
+        Diagnostic detail(error.path, error.loc, error.message + " (in " + name + ")");
+        detail.from = p.files.at(use.file);
+        detail.fromLoc = use;
+        throw detail;
+    }
 }
 } // namespace rook

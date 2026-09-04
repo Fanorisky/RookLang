@@ -1,0 +1,7 @@
+// expected Int, got String
+fn price<T>(item: T, free: Bool) -> Int {
+    return match free {
+        true => "free"
+        false => 5
+    }
+}

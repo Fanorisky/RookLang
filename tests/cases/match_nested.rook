@@ -1,0 +1,88 @@
+import core
+
+fn describe(value: core.Option<Bool>) -> String {
+    return match value {
+        None => "absent"
+        Some(true) => "on"
+        Some(false) => "off"
+    }
+}
+
+fn bits(pair: (Bool, Bool)) -> Int {
+    match pair {
+        (true, true) => { return 3 }
+        (true, false) => { return 2 }
+        (false, true) => { return 1 }
+        (false, false) => { return 0 }
+    }
+}
+
+enum Choice { Left, Right }
+enum Event { Idle, Move(direction: Choice, ready: Bool, steps: Int) }
+
+fn steps(event: Event) -> Int {
+    return match event {
+        Idle => 0
+        Move(_, _, 0) => 0
+        Move(_, true, n) if n < 0 => 0
+        Move(Choice.Left, true, n) => -n
+        Move(_, false, _) => 0
+        Move(Right, _, n) => n
+    }
+}
+
+enum List { Nil, Cons(value: Int, tail: List) }
+fn sumFirstTwo(list: List) -> Int {
+    return match list {
+        Nil => 0
+        Cons(n, Nil) => n
+        Cons(n, Cons(m, _)) => n + m
+    }
+}
+
+fn both(options: (core.Option<Bool>, core.Option<Bool>)) -> Bool {
+    return match options {
+        (None, _) => false
+        (_, None) => false
+        (Some(false), _) => false
+        (_, Some(false)) => false
+        (Some(true), Some(true)) => true
+    }
+}
+
+class Switch {
+    var state: (Bool, core.Option<Int>) = (true, None)
+    fn turnOff() -> Bool {
+        this.state.0 = false
+        return false
+    }
+}
+fn observe(button: Switch) -> Int {
+    return match button.state {
+        (false, _) => 1
+        (true, None) if button.turnOff() => 2
+        (true, None) => 3
+        (true, Some(n)) => n
+    }
+}
+
+fn main() {
+    assert(describe(None) == "absent", "empty")
+    assert(describe(Some(true)) == "on" && describe(Some(false)) == "off", "Bool payload")
+    let pairs = [(false, false), (false, true), (true, false), (true, true)]
+    for i in 0..pairs.length { assert(bits(pairs[i]) == i, "tuple ${i}") }
+    assert(steps(Idle) == 0 && steps(Move(Right, true, -1)) == 0, "guard")
+    assert(steps(Move(Left, true, 2)) == -2 && steps(Move(Right, true, 2)) == 2, "enum")
+    assert(steps(Move(Right, false, 2)) == 0 && steps(Move(Left, false, 2)) == 0, "arm order")
+    assert(sumFirstTwo(Nil) == 0 && sumFirstTwo(Cons(5, Nil)) == 5, "short list")
+    assert(sumFirstTwo(Cons(2, Cons(3, Cons(7, Nil)))) == 5, "recursive payload")
+    let button = Switch()
+    assert(observe(button) == 3 && !button.state.0, "guard preserves the original subject")
+    let options: [core.Option<Bool>] = [None, Some(false), Some(true)]
+    for a in options {
+        for b in options {
+            assert(both((a, b)) == ((a ?? false) && (b ?? false)), "nested options")
+        }
+    }
+    print("ok")
+}

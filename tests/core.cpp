@@ -34,6 +34,44 @@ Program source(const std::string& text) {
     opts.overlay = [&](const fs::path&) { return text; };
     return compile("unit.rook", opts);
 }
+void warnings() {
+    CompileOptions opts;
+    std::vector<Warning> found;
+    opts.warning = [&](const Warning& warning) { found.push_back(warning); };
+    std::string body = "async fn save<T>(x: T) {}\nfn f<T>(x: T) { save<T>(x) }\n";
+    opts.overlay = [&](const fs::path&) { return body; };
+    body += "fn main() { f(1); f(false) }";
+    compile("warnings.rook", opts);
+    check(found.size() == 1 && found.front().kind == Warning::Kind::UnusedTask &&
+              found.front().text == "save" && found.front().loc.line == 2,
+          "one warning per discarded task across specializations");
+    found.clear();
+    body += "\nfn fail() { save(1); unknown() }";
+    reject([&] { compile("warnings.rook", opts); }, "unknown function");
+    check(found.empty(), "a failed compilation left stale warnings");
+}
+void matchCoverage() {
+    // Bits stand for (false,false), (false,true), (true,false), (true,true).
+    // Compare every nonempty subset of the eight restricted patterns with
+    // the four concrete inputs, independently of the compiler's algorithm.
+    const char* patterns[] = {"(false, false)", "(false, true)", "(true, false)", "(true, true)",
+                              "(false, _)", "(_, false)", "(_, true)", "(true, _)"};
+    const int masks[] = {1, 2, 4, 8, 3, 5, 10, 12};
+    for (int subset = 1; subset < 256; ++subset) {
+        std::string code = "fn main() -> Int { return match (true, false) {";
+        int covered = 0;
+        for (int i = 0; i < 8; ++i) {
+            if (!(subset & (1 << i))) continue;
+            covered |= masks[i];
+            code += std::string(patterns[i]) + " => " + std::to_string(i) + ", ";
+        }
+        code += "} }";
+        if (covered == 15)
+            source(code);
+        else
+            reject([&] { source(code); }, "non-exhaustive match");
+    }
+}
 void codec() {
     auto p = source("fn main() -> Int { let a = 42; if true { return a } return 0 }");
     std::ostringstream out;
@@ -656,6 +694,32 @@ struct WatchRun {
         return std::to_string(status);
     }
 };
+void watchReports() {
+    for (bool remote : {false, true}) {
+        WatchRun w;
+        std::vector<Warning> warnings;
+        std::vector<AssetUse> assets;
+        w.compile.warning = [&](const Warning& warning) { warnings.push_back(warning); };
+        w.compile.asset = [&](const AssetUse& asset) { assets.push_back(asset); };
+        const std::string initial = "enum Mode { On, Off }\nfn main() {}\n";
+        w.edit("main.rook", initial);
+        rook::cli::Watcher watcher(w.tmp.dir / "main.rook", w.compile, std::chrono::milliseconds(0));
+        VM vm(watcher.start());
+        auto poll = [&] { return remote ? watcher.pollRemote() : watcher.poll(vm); };
+
+        w.edit("extra.rook", "async fn save() {}\nfn work() { save(); texture(\"bad.png\") }");
+        w.edit("main.rook", "import extra\nenum Mode { Off, On }\nfn main() {}\n");
+        reject(poll, "enum Mode variants changed");
+        check(warnings.empty() && assets.empty(), "rejected reload reported an imported file");
+
+        w.edit("main.rook", initial + "fn show() { down(\"spcae\"); texture(\"good.png\") }");
+        auto next = poll();
+        check(next && next->files.size() == 1 && warnings.size() == 1 && assets.size() == 1 &&
+                  warnings[0].loc.file == 0 && warnings[0].text == "spcae" &&
+                  assets[0].loc.file == 0 && assets[0].name == "good.png",
+              "reload reports belong to the new version");
+    }
+}
 void watchFiles() {
     const std::string kept = "[rook] keeping current code: ";
     const std::string reloaded = "[rook] reloaded at frame boundary\n";
@@ -900,6 +964,8 @@ void watchModules() {
 } // namespace
 int main() {
     try {
+        warnings();
+        matchCoverage();
         codec();
         dispatch();
         constructorIdentity();
@@ -909,6 +975,7 @@ int main() {
         suspendedReload();
         reload();
         reloadIdentity();
+        watchReports();
         watchFiles();
         watchModules();
         hostRoots();

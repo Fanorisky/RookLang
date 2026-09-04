@@ -371,7 +371,10 @@ import tcp
 
 async fn shout(connection: tcp.Connection) {
     match await connection.readLine() {
-        Ok(line) => { await connection.writeText("${line ?? ""}!\n") }
+        Ok(line) => match await connection.writeText("${line ?? ""}!\n") {
+            Ok(_) => {}
+            Err(message) => print(message)
+        }
         Err(message) => print(message)
     }
 }
@@ -379,9 +382,11 @@ async fn shout(connection: tcp.Connection) {
 async fn greet(listener: tcp.Listener) {
     match await tcp.connect("127.0.0.1", listener.port) {
         Ok(connection) => {
-            await connection.writeText("hello\n")
-            match await connection.readLine() {
-                Ok(line) => print(line ?? "no answer")
+            match await connection.writeText("hello\n") {
+                Ok(_) => match await connection.readLine() {
+                    Ok(line) => print(line ?? "no answer")
+                    Err(message) => print(message)
+                }
                 Err(message) => print(message)
             }
             connection.close()
@@ -401,8 +406,12 @@ async fn main() {
                 if !client.done() { client.resume() }
                 yield
             }
+            match server.value() {
+                Ok(_) => {}
+                Err(message) => print(message)
+            }
         }
-        Err(message) => assert(false, message)
+        Err(message) => print(message)
     }
 }
 ```

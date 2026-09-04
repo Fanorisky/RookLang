@@ -1,0 +1,5 @@
+// expected Bool, got String
+fn choose<T>(item: T) -> T {
+    if "yes" { return item }
+    return item
+}

@@ -24,6 +24,7 @@ The compiler infers a local binding's type from its initializer. A parameter typ
 - `let` fixes a binding. Use `var` to reassign it. Both need an initializer.
 - Parameters and loop variables have fixed bindings. A fixed binding to an object or array still permits changes to its contents.
 - Parameters can have [default values](#default-values).
+- Write `_ = expression` to evaluate an expression once and discard its value. This requires a non-`Void` value. If you already declared a local named `_`, the ordinary assignment rules apply.
 - Identifiers are case-sensitive. They contain ASCII letters, digits, or underscores and cannot start with a digit.
 - A newline or `;` ends a statement. The separator is optional before `}`. Use `//` for a line comment or `/* ... */` for nested block comments.
 

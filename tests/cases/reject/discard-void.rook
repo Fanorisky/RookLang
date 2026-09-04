@@ -1,0 +1,2 @@
+// expected a value, got Void
+fn main() { _ = print(1) }

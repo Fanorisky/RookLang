@@ -9,7 +9,7 @@ namespace rook {
 struct Diagnostic : std::runtime_error {
     std::string path, message;
     Loc loc;
-    // The annotation that led to a mistake in another file, or an empty path.
+    // The annotation or generic use that led to this error, or an empty path.
     std::string from{};
     Loc fromLoc{};
     Diagnostic(std::string path, Loc loc, std::string msg);
@@ -56,10 +56,13 @@ struct AssetUse {
     // The function that examines the text of the file, or an empty string.
     std::string check{};
 };
-// Something that compiles but cannot be meant, at a text in the project's own code.
+// A potential mistake in the project's own code. For a key, text excludes the
+// quotes. For a discarded value, it names the call or operator at loc.
 struct Warning {
+    enum class Kind { Key, UnusedTask, UnusedResult };
     Loc loc;
     std::string text, message;
+    Kind kind = Kind::Key;
 };
 // A mistake in the text of a file. The message starts with the path of a JSON value, such as
 // $[2].name, if there is one.

@@ -1,0 +1,6 @@
+// expected Int, got Bool
+fn count<T>(item: T, ready: Bool) -> Int {
+    let bad = false
+    if ready { return 1 }
+    return bad
+}

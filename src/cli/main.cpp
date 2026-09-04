@@ -414,7 +414,7 @@ int execute(int argc, char** argv) {
     AssetLog named;
     if (cmd != "disasm" && cmd != "emit-c" && !staging) named.collect(proj.opts);
     WarningLog warnings;
-    if (cmd != "disasm" && cmd != "emit-c" && !staging) warnings.collect(proj.opts);
+    if (cmd != "disasm" && cmd != "emit-c" && !staging) warnings.collect(proj.opts, run);
     bool bytecode = proj.entry.extension() == ".rbc";
     if (bytecode) {
         std::ifstream in(proj.entry, std::ios::binary);
@@ -536,6 +536,11 @@ int main(int argc, char** argv) {
         rook::cli::refreshLatest(command);
         status = rook::cli::execute(argc, argv);
         rook::cli::announceLatest(command);
+    } catch (const rook::Diagnostic& e) {
+        std::cerr << e.what() << "\n";
+        if (!e.from.empty())
+            std::cerr << e.from << ":" << e.fromLoc.line << ":" << e.fromLoc.column
+                      << ": note: requested here\n";
     } catch (const std::exception& e) {
         std::cerr << e.what() << "\n";
     }

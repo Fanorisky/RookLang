@@ -37,6 +37,13 @@ The fallback has type `T` and runs only when the option is empty. In a chain suc
 
 When a caller needs a reason for failure, return `core.Result<T, E>`. Its variants are `Ok(value)` and `Err(error)`. The function `core.mapResult(result, transform)` transforms a successful value and passes an error through unchanged.
 
+`rook check`, `build`, `bundle`, `test` and the language server warn when a call or an
+`await` discards a `core.Result`. Handle both outcomes with
+`match` or [pass the error to your caller](#pass-errors-to-the-caller) with `?`. For a
+best-effort operation, write `_ = await member.send(line)` to wait for the send and
+intentionally ignore its result. Writing `_ = member.send(line)` discards the task before
+it runs. See the [chat server](../examples/chat_server.rook).
+
 `core.expect(result)` returns the value of a `Result<T, String>` that must not fail, since Rook 0.4. An error stops the program with its message. Use it in tests, tools and for files that ship with the program:
 
 ```rook
@@ -102,6 +109,7 @@ fn main() {
 | --- | --- |
 | `any(items, test)`, `all(items, test)` | Whether some or every element passes the test |
 | `indexOf(items, value)`, `contains(items, value)` | Search with `==`. `indexOf` returns `-1` without a match. |
+| `copy(items)` | A new array in the same order, with the usual [copy rules](advanced.md#copying-a-snapshot) for each element |
 | `slice(items, start, count)`, `concat(left, right)`, `reversed(items)` | A new array |
 | `insert(items, index, value)` | Insert in place and shift later elements right |
 | `sorted(items, before)`, `sort(items, before)` | A sorted copy, or a sort in place. Both keep the order of equal elements. |

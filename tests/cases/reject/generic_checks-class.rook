@@ -1,0 +1,5 @@
+// expected Float32, got Float
+class Box<T> {
+    var item: T
+    fn cost() -> Float32 { return 1.5 }
+}

@@ -78,6 +78,7 @@ Reports runIsolated(const fs::path& input, CompileOptions opts, const Extend& ex
                     const char* refusal) {
     opts.symbol = {};
     opts.asset = {};
+    opts.warning = {};
     opts.identity = nullptr;
     Options limits;
     limits.headless = true;

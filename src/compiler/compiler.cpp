@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <fstream>
 #include <set>
+#include <tuple>
 
 namespace rook {
 Diagnostic::Diagnostic(std::string path, Loc loc, std::string msg)
@@ -136,7 +137,8 @@ int Compilation::declare(const ast::Fn& f, int owner) {
         helpers.push_back(int(p.functions.size()));
         p.functions.push_back({p.functions[index].name + ".$" + regs[i].name, regs[i].type, int(i),
                                {regs.begin(), regs.begin() + i}, {}, f.name.loc});
-        bodies.push_back({nullptr, f.fallback(i - (regs.size() - f.params.size())), owner});
+        auto* init = f.fallback(i - (regs.size() - f.params.size()));
+        bodies.push_back({nullptr, init, owner, {}, index});
     }
     return index;
 }
@@ -361,6 +363,7 @@ void Compilation::link(bool requireMain) {
     for (auto& m : modules)
         for (auto& f : m.functions)
             if (f.generics.empty()) declare(f);
+    checkGenericBodies();
     for (size_t i = 0; i < objects.size(); ++i)
         layout(int(i));
     for (size_t i = 0; i < objects.size(); ++i)
@@ -667,7 +670,14 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Extend&
     c.evaluateConstants();
     c.recordClosures = opts.identity;
     c.reportAsset = opts.asset;
-    c.warn = opts.warning;
+    // Report each site once across specializations. A failed reload must not
+    // leave warnings whose file indices belong to a discarded program.
+    std::map<std::tuple<int, int, int, Warning::Kind>, Warning> warnings;
+    if (opts.warning)
+        c.warn = [&](const Warning& warning) {
+            auto at = warning.loc;
+            warnings.try_emplace(std::tuple{at.file, at.line, at.column, warning.kind}, warning);
+        };
     if (extend) extend(c);
     c.link(opts.requireMain);
     if (extend) c.isolate();
@@ -683,6 +693,8 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Extend&
         *opts.identity = {};
         c.identify(*opts.identity);
     }
+    for (auto& [_, warning] : warnings)
+        opts.warning(warning);
     return std::move(c.p);
 }
 } // namespace rook

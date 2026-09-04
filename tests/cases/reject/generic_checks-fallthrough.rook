@@ -1,0 +1,4 @@
+// not all paths return T
+fn choose<T>(item: T, ready: Bool) -> T {
+    if ready { return item }
+}

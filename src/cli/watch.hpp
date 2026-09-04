@@ -15,6 +15,15 @@ class Watcher {
         // Address of the first file name. It survives moving the program into the VM.
         const char* mark = nullptr;
     };
+    // File indices in these reports only make sense for this program.
+    // Keep them private until the version passes the reload checks.
+    struct Build {
+        Version version;
+        Program program;
+        std::vector<Warning> warnings;
+        std::vector<AssetUse> assets;
+        void report(const CompileOptions&) const;
+    };
     fs::path entry;
     CompileOptions opts;
     std::chrono::milliseconds interval;
@@ -24,7 +33,7 @@ class Watcher {
     Version running, candidate;
     std::vector<SourceIdentity> sent;
     bool changed();
-    std::pair<Version, Program> build();
+    Build build();
 
   public:
     Watcher(fs::path entry, CompileOptions opts,

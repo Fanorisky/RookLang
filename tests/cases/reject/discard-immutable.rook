@@ -1,0 +1,2 @@
+// cannot assign to immutable '_'
+fn main() { let _ = 1; _ = 2 }

@@ -36,8 +36,12 @@ class WarningLog {
     std::set<std::string> known;
 
   public:
-    void collect(CompileOptions& options) {
-        options.warning = [this](const Warning& warning) { found.push_back(warning); };
+    void collect(CompileOptions& options, bool running = false) {
+        options.warning = [this, running](const Warning& warning) {
+            // A best-effort operation still runs. Keep its unused-result lint
+            // out of application logs, but flag tasks that might never start.
+            if (!running || warning.kind != Warning::Kind::UnusedResult) found.push_back(warning);
+        };
     }
     void print(const Program&);
 };

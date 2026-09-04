@@ -199,6 +199,35 @@ fn main() {
     assert ":6:16: warning: there is no key named \"spcae\". Did you mean \"space\"?" in warned, warned
     for name in ("SpaceBar", "gamepad.a", "arrowup", "ww"):
         assert f'"{name}"' in warned, warned
+    ignored = source("""import core
+import fs as files
+async fn save() -> core.Result<Int, String> { return Ok(7) }
+fn sync() { save() }
+class Writer { fn write() -> core.Result<Int, String> { return Err("full") } }
+async fn main() {
+    save()
+    await save()
+    files.readText("missing")
+    match true { true => Writer().write(), false => await save() }
+    let task = save()
+    match await task { Ok(n) => print(n), Err(e) => print(e) }
+}
+""")
+    warned = run(rook, "check", ignored).stderr
+    assert warned.count("warning: unused Task") == 2, warned
+    assert warned.count("warning: unused core.Result") == 4, warned
+    assert ":4:13: warning: unused Task. Use await inside an async function" in warned, warned
+    assert ":7:5: warning: unused Task. Use await to get the task result" in warned, warned
+    for place in ("8:5", "9:11", "10:35", "10:53"):
+        assert f":{place}: warning: unused core.Result" in warned, warned
+    assert "match" in warned and "'?'" in warned and "'_ ='" in warned
+    result = run(rook, "run", ignored)
+    assert result.stdout == "7\n" and result.stderr.count("warning: unused Task") == 2, result
+    assert "unused core.Result" not in result.stderr, result
+    assert run(rook, "build", ignored, "-o", "ignored.rbc").stderr == warned
+    assert not run(rook, "run", "ignored.rbc").stderr
+    assert not run(rook, "check", repo / "tests/cases/discard.rook").stderr
+    assert not run(rook, "check", repo / "tests/cases/propagate.rook").stderr
     assert "requires build, run or test" in run(rook, "check", "demo", "--target", "fake", code=1).stderr
     assert "requires --target" in run(rook, "build", "demo", "--release", code=1).stderr
     if os.name != "nt":
@@ -365,13 +394,16 @@ def packages():
     run(rook, "new", "app")
     os.chdir("wrapper")
     run(rook, "add", "../hello")
-    Path("src/lib.rook").write_text('import hello\nfn wrap() -> String { return "[" + greeting() + "]" }')
+    Path("src/lib.rook").write_text('import hello\nasync fn save() {}\n'
+                                   'fn wrap() -> String { save(); return "[" + greeting() + "]" }')
+    assert "warning: unused Task" in run(rook, "check").stderr
     os.chdir("../app")
     run(rook, "add", "../wrapper")
     run(rook, "add", "../wrapper", code=1)
     assert "wrapper ../wrapper" in run(rook, "list").stdout
     Path("src/main.rook").write_text("import wrapper\nfn main() { print(wrap()) }")
-    assert run(rook, "run").stdout == "[Hello from hello!]\n"
+    wrapped = run(rook, "run")
+    assert wrapped.stdout == "[Hello from hello!]\n" and not wrapped.stderr, wrapped
     os.chdir("../hello")
     assert "cyclic" in run(rook, "add", "../app", code=1).stderr
     os.chdir("../app")
@@ -1032,6 +1064,42 @@ fn main() { let x = t.Rank(4);  print(x.amount) }
     assert len(results[13]["result"]) > 20
     assert [item["label"] for item in results[14]["result"]] == ["hero.png"], results[14]
     assert results[15]["result"] is None
+
+    unused = """import fs as disk
+private async fn save<T>(n: T) {}
+fn work<T>(n: T) { save<T>(n) }
+fn main() { print("🌙"); disk.readText("a"); work(1); work(true) }
+"""
+    fixed = unused.replace("save<T>(n) }", "_ = save<T>(n) }").replace("disk.", "_ = disk.")
+    _, notes = language_server(
+        ("textDocument/didOpen", {"textDocument": {**doc, "text": unused}}),
+        ("textDocument/didChange", {"textDocument": doc, "contentChanges": [{"text": fixed}]}))
+    assert len(notes[0]) == 2 and not notes[1], notes
+    highlights = []
+    for item in notes[0]:
+        assert item["severity"] == 2 and item["source"] == "rook", item
+        start, end = item["range"]["start"], item["range"]["end"]
+        assert start["line"] == end["line"], item
+        line = unused.splitlines()[start["line"]].encode("utf-16-le")
+        highlights.append(line[2 * start["character"]:2 * end["character"]].decode("utf-16-le"))
+    assert sorted(highlights) == ["readText", "save"], notes
+
+    Path("numbers.rook").write_text("fn twice<T>(x: T) -> T { return x + x }")
+    bad = "import numbers as n\nfn main() { print(n.twice(false)) }"
+    error = run(rook, "check", source(bad), code=1).stderr
+    assert "numbers.rook:1:" in error and "in twice<Bool>" in error, error
+    assert "test.rook:2:21: note: requested here" in error, error
+    _, notes = language_server(("textDocument/didOpen", {"textDocument": {**doc, "text": bad}}))
+    issue, = notes[0]
+    assert "twice<Bool>" in issue["message"] and "numbers.rook" in issue["message"], issue
+    assert issue["range"]["start"] == {"line": 1, "character": 20}, issue
+
+    # A default value has its own compiler-generated helper. The diagnostic
+    # should name the original specialization and its use.
+    default = source('fn take<T>(x: T = 1) {}\nfn main() { take<String>() }')
+    error = run(rook, "check", default, code=1).stderr
+    assert "expected String, got Int (in take<String>)" in error, error
+    assert "test.rook:2:13: note: requested here" in error and "$" not in error, error
 
 
 def native():

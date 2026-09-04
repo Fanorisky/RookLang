@@ -36,7 +36,34 @@ enum Suit {
 fn main() { print(Suit.Spades.red()) }
 ```
 
-A match expression requires compatible result types. A match statement may call functions or run blocks. Patterns accept nested enum variants, [tuples](language.md#tuples) such as `(Some(x), 0)`, integer, Boolean and string literals, and the wildcard `_`. Guards and restricted payload patterns still need a fallback. Integer and string subjects require a wildcard. A tuple subject requires a wildcard or a pattern that accepts every element, such as `(x, y)`. See the [pattern tests](../tests/cases/match.rook).
+A match expression requires compatible result types. A match statement may call functions,
+await tasks or run blocks. Patterns accept nested enum variants, [tuples](language.md#tuples)
+such as `(Some(x), 0)`, integer, Boolean and string literals, and the wildcard `_`.
+
+Rook checks combinations of variants, Boolean values and tuple elements across arms.
+This example covers all three states of an optional setting.
+
+```rook
+import core
+
+fn label(setting: core.Option<Bool>) -> String {
+    return match setting {
+        None => "default"
+        Some(true) => "on"
+        Some(false) => "off"
+    }
+}
+
+fn main() {
+    assert(label(Some(false)) == "off" && label(None) == "default", "setting")
+}
+```
+
+A guard can fail, so only unguarded arms count towards coverage. The tuple patterns
+`(true, _)` and `(_, true)` still leave `(false, false)` uncovered. Integer and string
+literals always need a fallback for other values. If a large set of overlapping patterns
+exceeds the compiler's analysis limit, add a fallback arm or split the match.
+See the [nested examples](../tests/cases/match_nested.rook).
 
 ## Construction and inheritance
 
@@ -91,6 +118,40 @@ fn main() {
 
 The left operand supplies a binary operator implementation. Rook supports `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, `==`, `<`, `<=`, `>`, and `>=`, plus unary `-`, `~`, and `!`. Comparisons and `!` return `Bool`. The compiler negates `==` for `!=`. Each type has one implementation per symbol and operand count.
 
+### Copying a snapshot
+
+For an undo action, copy each array that should change independently. In this example
+`let` keeps the binding fixed, while the fields and the inventory can still change.
+
+```rook
+import collections as c
+
+struct Save {
+    var hp: Int
+    var items: [String]
+
+    fn snapshot() -> Save {
+        return Save(this.hp, c.copy(this.items))
+    }
+}
+
+fn main() {
+    let player = Save(100, ["key"])
+    let shared = player
+    let saved = player.snapshot()
+
+    player.hp -= 30
+    player.items.push("map")
+    assert(shared.hp == 100 && shared.items.length == 2, "ordinary struct copy")
+    assert(saved.hp == 100 && saved.items.length == 1, "independent inventory")
+}
+```
+
+`collections.copy` makes a new array in the original order. Each element follows the
+ordinary rules for assignment. For a grid of type `[[Int]]`, use `c.map(grid, c.copy<Int>)`
+to copy every row. For an array of class instances, decide which fields to save and
+create a new instance or struct for each element.
+
 ## Interfaces and traits
 
 An interface declares required methods. A trait can also supply defaults. A class or struct uses `implements` to satisfy one or more contracts. Contract methods are public and must match the declared signatures. Resolve competing defaults with an explicit implementation.
@@ -115,6 +176,25 @@ fn main() {
 ```
 
 The compiler specializes generic functions, classes, structs, enums, interfaces, and traits at use sites. Write explicit arguments when no input determines the type, as in `Box<Float>(1)`. A bound such as `T: Rated` requires a matching contract. Bounds can refer to other type parameters, for example `U: Source<T>`.
+
+Rook checks return paths and known scalar types in generic bodies even before the first
+call. For example, a function declared as `fn price<T>(item: T) -> Int` cannot return
+`"free"`. Only the selected branch of a `comptime if` contributes to these checks.
+
+Operations that depend on a type argument still need a concrete use. In the example
+below, `+` works for both specializations. A call to `twice(true)` would report the
+operator error in `twice<Bool>` and point to the call. Include representative calls to
+your public generics in [tests](toolchain.md#tests) so that `rook check` checks those
+specializations too.
+
+```rook
+fn twice<T>(x: T) -> T { return x + x }
+
+test "double a number or repeat text" {
+    assert(twice(3) == 6, "sum")
+    assert(twice("ha") == "haha", "text")
+}
+```
 
 Class and struct methods can introduce their own type parameters. A reference to a generic method can select a specialization such as `count.map<String>`. Generic methods use static specialization and cannot be overridden. Calls to virtual methods inside them still dispatch on the receiver. See [type constraints](../tests/cases/generics.rook) and [generic methods](../tests/cases/methods.rook).
 
@@ -180,6 +260,11 @@ async fn main() -> Int {
 ```
 
 Calling an `async fn` creates a lazy `Task<T>`. `await` returns its result when the task completes and suspends the current task when the awaited task reports that it is still pending. `async fn main()` is resumed by the runtime until it completes. A task can also be driven manually with `resume()`, checked with `done()`, and read with `value()` after completion. Tasks cooperate on the calling thread.
+
+A call like `save()` on its own discards the task before the body runs. Rook warns about
+unused tasks. Write `await save()` to run it or `let pending = save()` to keep it for later.
+If the task returns a [result](collections.md#optional-values-and-results), handle it with
+`match await save()` or pass the error to your caller with `await save()?`.
 
 Use a bare `yield` to let the caller run another task. Calling `cancel()` on
 an unstarted or suspended task marks it done, cancels its awaited child,
