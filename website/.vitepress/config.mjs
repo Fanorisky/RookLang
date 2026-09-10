@@ -25,6 +25,7 @@ export default defineConfig({
       }
     }
   },
+  scrollOffset: { selector: ['.manual-bar', '.site-header'], padding: 20 },
   cleanUrls: false,
   srcExclude: ['README.md'],
   head: [

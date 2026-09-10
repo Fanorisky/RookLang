@@ -1,6 +1,7 @@
 /node_modules/
 /.vitepress/cache/
 /.vitepress/dist/
+/.vitepress/generated/
 /documentation/*.md
 !/documentation/index.md
 /changelog.md
@@ -8,3 +9,4 @@
 /public/registry/
 /public/registry.git/
 /public/install.*
+/public/playground/licenses.txt

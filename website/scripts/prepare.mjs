@@ -70,7 +70,8 @@ async function publishRegistry() {
 }
 
 await mkdir(path.join(site, 'documentation'), { recursive: true })
-await mkdir(path.join(site, 'public/generated'), { recursive: true })
+await mkdir(path.join(site, 'public/generated/markdown'), { recursive: true })
+await mkdir(path.join(site, '.vitepress/generated'), { recursive: true })
 for (const name of ['install.sh', 'install.ps1']) await copyFile(path.join(root, 'tools', name), path.join(site, 'public', name))
 
 const releases = await publishRegistry()
@@ -87,6 +88,7 @@ const index = [
 
 for (const [source, [name, description]] of Object.entries(pages)) {
   const page = await writePage(source, path.join(site, 'documentation', name + '.md'), description)
+  await copyFile(path.join(root, source), path.join(site, 'public/generated/markdown', name + '.txt'))
   index.push({
     title: page.title,
     url: '/documentation/' + name + '.html',
@@ -105,3 +107,19 @@ index.push({
 
 await writeFile(path.join(site, 'public/generated/search-index.json'), JSON.stringify(index))
 await copyFile(path.join(site, 'public/rook.svg'), path.join(site, 'public/generated/rook.svg'))
+
+// The icons that the site uses, as the inside of a 24 x 24 drawing.
+const modules = path.join(site, 'node_modules')
+const icons = {}
+for (const name of `arrow-up arrow-up-right book-open braces check chevron-down compass copy download ellipsis file-text git-branch grip keyboard link
+  menu package panel-left pencil play plus search settings square square-terminal tag trash-2 x`.split(/\s+/)) {
+  const svg = await readFile(path.join(modules, 'lucide-static/icons', name + '.svg'), 'utf8')
+  icons[name] = svg.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, '').replace(/\s+/g, ' ').trim()
+}
+await writeFile(path.join(site, '.vitepress/generated/icons.json'), JSON.stringify(icons))
+
+const parts = [...['autocomplete', 'commands', 'language', 'lint', 'search', 'state', 'view'].map(name => '@codemirror/' + name),
+  '@lezer/common', '@lezer/highlight', '@lezer/lr', '@marijn/find-cluster-break', 'crelt', 'style-mod', 'w3c-keyname', 'lucide-static']
+const licenses = await Promise.all(parts.map(async name => name + '\n\n' + await readFile(path.join(modules, name, 'LICENSE'), 'utf8')))
+const compiler = await readFile(path.join(site, 'playground/licenses.txt'), 'utf8')
+await writeFile(path.join(site, 'public/playground/licenses.txt'), [compiler, ...licenses].join('\n' + '-'.repeat(72) + '\n\n'))

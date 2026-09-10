@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Content, onContentUpdated, useData, withBase } from 'vitepress'
+import { Content, useData, withBase } from 'vitepress'
 import RookHome from './RookHome.vue'
 import RookDownload from './RookDownload.vue'
 import RookDocs from './RookDocs.vue'
@@ -9,24 +9,16 @@ import RookTour from './RookTour.vue'
 import RookPlayground from './RookPlayground.vue'
 import RookPackages from './RookPackages.vue'
 import { release } from './release.mjs'
-import { groups, manuals } from './manuals.mjs'
+import Icon from './Icon.vue'
+import ManualPage from './ManualPage.vue'
+import { nav, repository } from './site.mjs'
 
 const { page } = useData()
 const menuOpen = ref(false)
-const manualOpen = ref(false)
 const searchOpen = ref(false)
 const query = ref('')
 const index = ref([])
 const searchInput = ref(null)
-const outline = ref([])
-
-const nav = [
-  { text: 'Playground', href: '/playground.html' },
-  { text: 'Tour', href: '/tour.html' },
-  { text: 'Docs', href: '/documentation/' },
-  { text: 'Packages', href: '/packages.html' },
-  { text: 'Download', href: '/download.html' }
-]
 
 const footer = [
   { title: 'Learn', links: [
@@ -45,10 +37,10 @@ const footer = [
     ['Changelog', '/changelog.html']
   ] },
   { title: 'Project', links: [
-    ['GitHub', 'https://github.com/Fanorisky/RookLang'],
+    ['GitHub', repository],
     ['Castrel Engine', 'https://fanorisky.github.io/CastrelEngine/'],
     ['CastleVM', 'https://github.com/Fanorisky/CastleVM'],
-    ['Report a bug', 'https://github.com/Fanorisky/RookLang/issues']
+    ['Report a bug', repository + '/issues']
   ] }
 ]
 
@@ -64,10 +56,6 @@ const isManual = computed(() => path.value.startsWith('documentation/') && !isDo
 const isChangelog = computed(() => path.value === 'changelog.md')
 const isMissing = computed(() => page.value.isNotFound || path.value === '404.md')
 
-const manualIndex = computed(() => manuals.findIndex((item) => manualActive(item)))
-const previousManual = computed(() => manualIndex.value > 0 ? manuals[manualIndex.value - 1] : null)
-const nextManual = computed(() => manualIndex.value >= 0 && manualIndex.value < manuals.length - 1 ? manuals[manualIndex.value + 1] : null)
-
 const results = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (q.length < 2) return []
@@ -79,7 +67,6 @@ const results = computed(() => {
 
 watch(path, async () => {
   menuOpen.value = false
-  manualOpen.value = false
   searchOpen.value = false
   query.value = ''
   await nextTick()
@@ -96,27 +83,24 @@ function shortcut(event) {
   if (event.key === 'Escape') {
     searchOpen.value = false
     menuOpen.value = false
-  } else if (event.key === '/' && !searchOpen.value && !event.target.closest?.('input, textarea, select')) {
+  } else if (event.key === '/' && !searchOpen.value && !isPlayground.value && !event.target.closest?.('input, textarea, select')) {
     event.preventDefault()
     toggleSearch()
   }
 }
 
-function readOutline() {
-  outline.value = isManual.value
-    ? [...document.querySelectorAll(path.value === 'documentation/library.md' ? '.doc-body h3[id]' : '.doc-body h2[id]')].map((heading) => ({
-        id: heading.id,
-        text: [...heading.childNodes].filter((node) => !node.classList?.contains('header-anchor')).map((node) => node.textContent).join('').trim()
-      }))
-    : []
+function outside(event) {
+  if (menuOpen.value && !event.target.closest('.site-header')) menuOpen.value = false
 }
 
-onContentUpdated(readOutline)
-onBeforeUnmount(() => removeEventListener('keydown', shortcut))
+onBeforeUnmount(() => {
+  removeEventListener('keydown', shortcut)
+  removeEventListener('pointerdown', outside)
+})
 
 onMounted(async () => {
   addEventListener('keydown', shortcut)
-  readOutline()
+  addEventListener('pointerdown', outside)
   try {
     const response = await fetch(withBase('/generated/search-index.json'))
     if (response.ok) index.value = await response.json()
@@ -133,16 +117,12 @@ function isActive(item) {
   if (item.href === '/documentation/') return path.value.startsWith('documentation/')
   return path.value === item.href.replace(/^\//, '').replace(/\.html$/, '.md')
 }
-
-function manualActive(item) {
-  return path.value === `documentation/${item.name}.md`
-}
 </script>
 
 <template>
   <div class="site">
     <a class="skip" href="#content">Skip to content</a>
-    <header class="site-header">
+    <header v-if="!isPlayground" class="site-header">
       <div class="wrap header-row">
         <a class="brand" :href="withBase('/')">
           <img :src="withBase('/rook.svg')" width="40" height="40" alt="">
@@ -154,11 +134,11 @@ function manualActive(item) {
             :key="item.text"
             :href="href(item)"
             :class="{ active: isActive(item) }"
-          >{{ item.text }}</a>
-          <a href="https://github.com/Fanorisky/RookLang">GitHub</a>
+          ><Icon :name="item.icon" />{{ item.text }}</a>
+          <a :href="repository"><Icon name="git-branch" />GitHub</a>
         </nav>
         <div class="header-tools">
-          <button class="search-button" type="button" :aria-expanded="searchOpen" @click="toggleSearch">Search</button>
+          <button class="search-button" type="button" :aria-expanded="searchOpen" aria-label="Search" @click="toggleSearch"><Icon name="search" /><span>Search</span><kbd>/</kbd></button>
           <button class="menu-button" type="button" :aria-expanded="menuOpen" aria-label="Menu" @click="menuOpen = !menuOpen; searchOpen = false">
             <span></span><span></span><span></span>
           </button>
@@ -190,34 +170,7 @@ function manualActive(item) {
       <RookTargets v-else-if="isTargets && !isMissing" />
       <RookDocs v-else-if="isDocsHome && !isMissing" />
 
-      <div v-else-if="isManual && !isMissing" class="manual-shell">
-        <aside class="manual-nav" :class="{ open: manualOpen }">
-          <button class="manual-toggle" type="button" :aria-expanded="manualOpen" @click="manualOpen = !manualOpen">All guides</button>
-          <template v-for="group in groups" :key="group.title">
-            <p>{{ group.title }}</p>
-            <template v-for="item in group.pages" :key="item.href">
-              <a :href="withBase(item.href)" :class="{ active: manualActive(item) }" :aria-current="manualActive(item) ? 'page' : undefined">{{ item.title }}</a>
-              <ul v-if="manualActive(item) && outline.length > 1" class="manual-parts">
-                <li v-for="part in outline" :key="part.id"><a :href="'#' + part.id" @click="manualOpen = false">{{ part.text }}</a></li>
-              </ul>
-            </template>
-          </template>
-        </aside>
-        <div class="manual-main">
-          <article class="doc-body">
-            <Content />
-          </article>
-          <nav v-if="previousManual || nextManual" class="pager" aria-label="Manual pages">
-            <a v-if="previousManual" :href="withBase(previousManual.href)">{{ previousManual.title }}</a>
-            <span v-else></span>
-            <a v-if="nextManual" :href="withBase(nextManual.href)">{{ nextManual.title }}</a>
-          </nav>
-        </div>
-        <nav v-if="outline.length > 1" class="outline" aria-label="On this page">
-          <p>On this page</p>
-          <a v-for="item in outline" :key="item.id" :href="'#' + item.id">{{ item.text }}</a>
-        </nav>
-      </div>
+      <ManualPage v-else-if="isManual && !isMissing" />
 
       <template v-else-if="isChangelog && !isMissing">
         <section class="page-hero">
@@ -243,7 +196,7 @@ function manualActive(item) {
       </section>
     </div>
 
-    <footer class="site-footer">
+    <footer v-if="!isPlayground" class="site-footer">
       <div class="wrap footer-grid">
         <div>
           <a class="brand" :href="withBase('/')"><img :src="withBase('/rook-light.svg')" width="32" height="32" alt=""><span>Rook</span></a>

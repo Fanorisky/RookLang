@@ -1,6 +1,7 @@
 <script setup>
 import { withBase } from 'vitepress'
 import RookCode from './RookCode.vue'
+import { release } from './release.mjs'
 import { examples, sample } from './samples.mjs'
 
 const playable = new Set(examples.map((item) => item.name))
@@ -27,7 +28,7 @@ const steps = [
     <section class="page-hero">
       <div class="wrap">
         <h1>Language tour</h1>
-        <p>Thirteen short programs that cover most of Rook. The outputs come from running each program with Rook 0.2.0.</p>
+        <p>Thirteen short programs that cover most of Rook. The outputs come from running each program with {{ release.label }}.</p>
         <nav class="jump" aria-label="Tour sections">
           <a v-for="step in steps" :key="step.id" :href="'#' + step.id">{{ step.title }}</a>
         </nav>

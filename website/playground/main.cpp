@@ -1,3 +1,6 @@
+// The Rook compiler and CastleVM for the site, and the same editor features as `rook lsp`.
+#include "cli/assets.hpp"
+#include "cli/lsp.hpp"
 #include <emscripten/bind.h>
 #include <exception>
 #include <functional>
@@ -12,7 +15,8 @@
 namespace {
 rook::CompileOptions options() {
     rook::CompileOptions result;
-    result.roots = {"/lib"};
+    result.roots = {"/work", "/lib"};
+    result.sdkRoots = {"/lib"};
     return result;
 }
 
@@ -46,15 +50,17 @@ int test(const std::string& path) {
         auto program = rook::compile(path, config);
         int passed = 0, failed = 0;
         for (const auto& found : tests) {
-            if (found.loc.file != 0) continue;
+            const std::string file = program.files.at(found.loc.file);
+            if (file.rfind("/work/", 0) != 0) continue;
+            const auto label = file.substr(6) + ":" + std::to_string(found.loc.line) + " " + found.name;
             program.entry = found.function;
             try {
                 rook::VM vm(program);
                 vm.run();
-                std::cout << "PASS " << found.name << '\n';
+                std::cout << "PASS " << label << '\n';
                 ++passed;
             } catch (const std::exception& error) {
-                std::cout << "FAIL " << found.name << '\n' << error.what() << '\n';
+                std::cerr << "FAIL " << label << '\n' << error.what() << '\n';
                 ++failed;
             }
         }
@@ -71,10 +77,29 @@ std::string emitC(const std::string& path) {
     });
     return out.str();
 }
+
+// Takes one message of the Language Server Protocol and returns the answers as a JSON array.
+std::string language(const std::string& message) {
+    static std::string answers;
+    static rook::cli::LanguageServer server([](const std::string& answer) {
+        answers += (answers.empty() ? "" : ",") + answer;
+    });
+    answers.clear();
+    server.receive(message);
+    return "[" + answers + "]";
+}
 } // namespace
+
+// Programs of the playground have no manifest and no packages.
+rook::cli::Project rook::cli::project(fs::path input) {
+    Project project{"/work", input, input.stem().string(), {}};
+    project.opts = options();
+    return project;
+}
 
 EMSCRIPTEN_BINDINGS(rook) {
     emscripten::function("run", &run);
     emscripten::function("test", &test);
     emscripten::function("emitC", &emitC);
+    emscripten::function("language", &language);
 }
