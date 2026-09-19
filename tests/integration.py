@@ -871,7 +871,7 @@ fn main() {
         if message is None:
             return result.stdout
         assert message in result.stderr, (first, second, result.stderr)
-        assert "src/data.rook:2:" in result.stderr, result.stderr
+        assert "src/data.rook:2:" in result.stderr.replace("\\", "/"), result.stderr
     assert pair("x.length * 10", "7") == "41\n"
     assert '@generate gen.pair("a.txt", "b.txt")\n' in run(rook, "expand", ".").stdout
     pair("bad", "7", "assets/a.txt:1:2: error: bad a")
