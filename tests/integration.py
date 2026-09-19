@@ -794,6 +794,13 @@ fn raw(file: meta.File) -> core.Result<String, String> {
 @generator() fn wrong(file: meta.File) -> core.Result<String, String> { return Ok("\\nconst A: Int = 1\\nfn f() -> Int { return missing }") }
 @generator() fn imports(file: meta.File) -> core.Result<String, String> { return Ok("import fs") }
 fn plain(file: meta.File) -> core.Result<String, String> { return Ok("") }
+@generator("txt", "lst") fn pair(a: meta.File, b: meta.File, prefix: String = "") -> core.Result<String, String> {
+    if a.text == "bad" { return Err("${a.name}:1:2: bad a") }
+    if b.text == "bad" { return Err("${b.name}:1:2: bad b") }
+    return Ok("macro fn ${prefix}both(x) => x.length + (" + meta.copied(strings.trim(a.text), 1, 1)
+        + ") + [" + meta.copied(strings.trim(b.text), 3, 5, b.name) + "].length\\n"
+        + "fn ${prefix}second() -> Int { return " + meta.copied(strings.trim(b.text), 3, 5, b.name) + "}")
+}
 """)
     names.write_text("Ann\nBob\n")
     data.write_text('import gen\n@generate gen.names("names.lst", 2.5, "who")\n')
@@ -851,6 +858,41 @@ fn main() {
     assert "needs a function from another file" in run(rook, "check", ".", code=1).stderr
     Path("assets/other.txt").write_text("")
     fails('gen.names("other.txt")', "has the wrong type, expected .lst")
+
+    # Several files, and code that keeps its place in them.
+    a, b = Path("assets/a.txt"), Path("assets/b.txt")
+    data.write_text('import gen\n@generate gen.pair("a.txt", "b.txt")\n')
+    main.write_text('import data as d\nfn main() { print(d.both("abc") + d.second()) }')
+
+    def pair(first, second, message=None):
+        a.write_text(first)
+        b.write_text(second)
+        result = run(rook, "run", ".", code=1 if message else 0)
+        if message is None:
+            return result.stdout
+        assert message in result.stderr, (first, second, result.stderr)
+        assert "src/data.rook:2:" in result.stderr, result.stderr
+    assert pair("x.length * 10", "7") == "41\n"
+    assert '@generate gen.pair("a.txt", "b.txt")\n' in run(rook, "expand", ".").stdout
+    pair("bad", "7", "assets/a.txt:1:2: error: bad a")
+    pair("1", "bad", "assets/b.txt:1:2: error: bad b")
+    pair("1 + missing", "7", "assets/a.txt:1:5: error: unknown variable 'missing'")
+    pair("x.size", "7", "assets/a.txt:1:3: error: String has no field 'size'")
+    pair("1", "nothing", "assets/b.txt:3:5: error: unknown variable 'nothing'")
+    pair("1 +", "7", "assets/a.txt:1:4: error: expected expression")
+    b.unlink()
+    assert 'data.rook:2:29: error: asset "b.txt" does not exist' in run(rook, "check", ".", code=1).stderr
+    fails('gen.pair("a.txt", 1)', "expects the name of a file in quotes here")
+    fails('gen.pair("a.txt")', "wrong number of arguments for 'gen.pair'")
+
+    data.write_text("const whoAnn = 1\nfn show() {}")
+    for code, message in (
+        ("print(d.whoAn)", "main.rook:3:9: error: unknown variable 'd.whoAn'. Did you mean 'd.whoAnn'?"),
+        ("d.nothing.x = 1", "main.rook:3:3: error: unknown variable 'd.nothing'"),
+        ("let d = [1]\nprint(d.size)", "[Int] has no field 'size'")):
+        main.write_text(f"import data as d\nfn main() {{\n{code}\n}}")
+        text = run(rook, "check", ".", code=1).stderr
+        assert message in text, (code, text)
 
     # Libraries that write methods.
     def rejects(code, message):

@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <fstream>
 #include <mutex>
+#include <sstream>
 
 namespace rook {
 namespace {
@@ -225,6 +226,32 @@ std::string readable(std::string code, const std::map<std::string, std::string>&
 }
 } // namespace
 
+std::optional<std::pair<std::string, Loc>> Compilation::Origin::source(Loc at) const {
+    if (sources.empty() || at.line < 2) return {};
+    size_t begin = 0;
+    for (int i = 2; i < at.line; ++i) {
+        begin = code.find('\n', begin);
+        if (begin++ == code.npos) return {};
+    }
+    const auto next = code.find('\n', begin);
+    if (next == code.npos) return {};
+    auto mark = code.substr(begin, next - begin);
+    if (!mark.starts_with("//# ")) return {};
+    mark.erase(0, 4);
+    auto place = std::pair(sources[0].second, Loc{});
+    for (auto& [name, path] : sources)
+        if (mark.starts_with(name + ":")) {
+            place.first = path;
+            mark.erase(0, name.size() + 1);
+            break;
+        }
+    auto& loc = place.second;
+    if (std::sscanf(mark.c_str(), "%9d:%9d", &loc.line, &loc.column) != 2 || loc.line < 1 ||
+        loc.column < 1)
+        return {};
+    loc.column += std::max(at.column - 1, 0);
+    return place;
+}
 std::string Compilation::Origin::explain(const std::string& message, int line) const {
     size_t begin = 0;
     for (int i = 1; i < line && begin != code.npos; ++i)
@@ -262,6 +289,7 @@ int Compilation::addOrigin(Origin origin) {
     moduleIds.push_back(std::string(moduleIds[home]));
     sourceHashes.push_back(0);
     if (!visible.empty()) {
+        qualifiers.push_back(decltype(qualifiers)::value_type(qualifiers[origin.library]));
         visible.push_back(std::set<std::string>(visible[origin.library]));
         ambiguous.push_back(std::map<std::string, std::string>(ambiguous[origin.library]));
     }
@@ -415,29 +443,46 @@ void Compilation::generateModules(const CompileOptions& opts) {
             const auto& asset = mark.arguments.front().token;
             if (opts.assets.empty())
                 fail(asset.loc, "@generate needs a project with an assets directory");
-            const auto path =
-                opts.assets / fs::path(std::u8string(asset.text.begin(), asset.text.end()));
-            // Asking first lets a tool that watches files wait for one that is missing.
-            auto text = opts.overlay ? opts.overlay(path) : std::nullopt;
-            if (opts.assetProblem)
-                if (auto problem =
-                        opts.assetProblem({asset.text, generator->generator->types, asset.loc});
-                    !problem.empty())
-                    fail(asset.loc, problem);
-            if (!text) {
-                std::ifstream file(path, std::ios::binary);
-                if (!file) fail(asset.loc, "cannot read \"" + asset.text + "\"");
-                text = std::string(std::istreambuf_iterator<char>(file), {});
-            }
-            if (text->size() > 16 * 1024 * 1024) fail(asset.loc, "the file exceeds 16 MiB");
-            if (text->starts_with("\xef\xbb\xbf")) text->erase(0, 3);
-            // A literal cannot hold a zero byte.
-            const bool binary = text->find('\0') != text->npos;
-            std::string call = "generator__(opened__(" + quote(asset.text) + ", " +
-                               quote(binary ? hex(*text) : *text) + (binary ? ", true)" : ", false)");
+            struct Source {
+                Loc loc;
+                std::string name, path, text;
+            };
+            std::vector<Source> sources;
+            auto open = [&](const Expr& e) {
+                const auto& file = e.token;
+                if (e.kind != E::String || file.text.empty())
+                    fail(file.loc, "@generate expects the name of a file in quotes here");
+                const auto path =
+                    opts.assets / fs::path(std::u8string(file.text.begin(), file.text.end()));
+                // Asking first lets a tool that watches files wait for one that is missing.
+                auto text = opts.overlay ? opts.overlay(path) : std::nullopt;
+                if (opts.assetProblem)
+                    if (auto problem =
+                            opts.assetProblem({file.text, generator->generator->types, file.loc});
+                        !problem.empty())
+                        fail(file.loc, problem);
+                if (!text) {
+                    std::ifstream input(path, std::ios::binary);
+                    if (!input) fail(file.loc, "cannot read \"" + file.text + "\"");
+                    text = std::string(std::istreambuf_iterator<char>(input), {});
+                }
+                if (text->size() > 16 * 1024 * 1024) fail(file.loc, "the file exceeds 16 MiB");
+                if (text->starts_with("\xef\xbb\xbf")) text->erase(0, 3);
+                const auto name = path.generic_u8string();
+                sources.push_back({file.loc, file.text, {name.begin(), name.end()}, *text});
+                // A literal cannot hold a zero byte.
+                const bool binary = text->find('\0') != text->npos;
+                return "opened__(" + quote(file.text) + ", " + quote(binary ? hex(*text) : *text) +
+                       (binary ? ", true)" : ", false)");
+            };
+            std::string call = "generator__(" + open(mark.arguments[0]);
             for (size_t j = 1; j < mark.arguments.size(); ++j) {
                 const Expr* e = &mark.arguments[j];
                 call += ", ";
+                if (generator->params[j].type == generator->params[0].type) {
+                    call += open(*e);
+                    continue;
+                }
                 if (e->kind == E::Unary && e->token.text == "-") call += "-", e = &e->children[0];
                 if (e->kind != E::Int && e->kind != E::Float && e->kind != E::Bool &&
                     e->kind != E::String)
@@ -456,30 +501,53 @@ void Compilation::generateModules(const CompileOptions& opts) {
                                           {"opened__", meta + "::opened"}},
                                          {loc}, opts)[0];
             if (result[0] != "ok") {
-                if (!opts.locate) fail(asset.loc, result[1]);
-                const auto name = path.generic_u8string();
                 auto problem = result[1];
+                const auto* source = &sources[0];
+                for (auto& item : sources)
+                    if (sources.size() > 1 && problem.starts_with(item.name + ":")) {
+                        source = &item;
+                        problem.erase(0, item.name.size() + 1);
+                        break;
+                    }
+                if (!opts.locate) fail(source->loc, problem);
                 Loc place;
                 int end = 0;
                 if (std::sscanf(problem.c_str(), "%9d:%9d: %n", &place.line, &place.column, &end) == 2 &&
                     end && place.line > 0 && place.column > 0)
                     problem.erase(0, size_t(end));
                 else
-                    place = opts.locate(*text, problem);
-                Diagnostic error({name.begin(), name.end()}, place, problem);
+                    place = opts.locate(source->text, problem);
+                Diagnostic error(source->path, place, problem);
                 error.from = p.files[i];
-                error.fromLoc = asset.loc;
+                error.fromLoc = source->loc;
                 throw error;
             }
-            const auto label = "@generate " + spelled + "(\"" + asset.text + "\")";
+            std::string label;
+            for (auto& item : sources)
+                label += (label.empty() ? "@generate " + spelled + "(" : ", ") + quote(item.name);
+            label += ")";
             if (opts.expansion) opts.expansion({p.files[i], loc, label, "", result[1]});
-            const int file = addOrigin({loc, library, label, result[1]});
+            Origin origin{loc, library, label, result[1]};
+            if (opts.locate)
+                for (auto& item : sources)
+                    origin.sources.emplace_back(item.name, item.path);
+            const int file = addOrigin(std::move(origin));
             moduleIds[file] += ":40" + std::to_string(n);
             Module module;
             try {
                 module = ast::parse(p.files[file], file, result[1], false);
             } catch (const Diagnostic& error) {
-                fail({file, error.loc.line, error.loc.column}, error.message);
+                Loc at{file, error.loc.line, error.loc.column};
+                // Copied code that ends too early fails at the line after it.
+                auto& origin = origins.at(file);
+                if (Loc before{file, at.line - 1, 1}; !origin.source(at) && origin.source(before)) {
+                    std::istringstream lines(result[1]);
+                    std::string line;
+                    for (int i = 0; i < before.line; ++i)
+                        std::getline(lines, line);
+                    at = {file, before.line, int(line.size()) + 1};
+                }
+                fail(at, error.message);
             }
             if (!module.imports.empty() || !module.space.empty() || !module.generates.empty())
                 fail(loc, label + " wrote an import, a namespace or another @generate");

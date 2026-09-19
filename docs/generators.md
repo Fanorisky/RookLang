@@ -335,7 +335,7 @@ const GreetingText = "Hello\n"
 fn label() -> String { return "Point" + part("x", str(this.x)) + part("y", str(this.y)) }
 ```
 
-`@derivable(function)` marks an interface with the function that writes its methods. The function takes a `meta.Declaration` and may be private. `@generator("txt")` marks a public function that writes declarations from a file with one of these extensions. Its first parameter is a `meta.File`, and any others receive literal arguments.
+`@derivable(function)` marks an interface with the function that writes its methods. The function takes a `meta.Declaration` and may be private. `@generator("txt")` marks a public function that writes declarations from a file with one of these extensions. Its first parameter is a `meta.File`, and any others receive literal arguments. Since Rook 0.5, more parameters can be a `meta.File`. Each takes the name of a file, as in `@generate pages.page("menu.ui", "menu.style")`.
 
 ### Report mistakes
 
@@ -350,7 +350,13 @@ struct Button { var click: fn() -> Int }
 src/main.rook:4:21: error: a function has no label
 ```
 
-For a file, start with a JSON path such as `$.items[2].price: message`. Start with a line and column, as in `3:7: message`, for other text files (Rook 0.5). Without either, the error points to the first line of the file.
+For a file, start with a JSON path such as `$.items[2].price: message`. Start with a line and column, as in `3:7: message`, for other text files (Rook 0.5). Without either, the error points to the first line of the file. A generator with several files puts the name first: `"${file.name}:3:7: message"`.
+
+A file can contain Rook expressions that your generator copies into the code. Copy them with `meta.copied(code, line, column)` (Rook 0.5), and an unknown name or a wrong type in them points to the file:
+
+```text
+assets/menu.ui:3:12: error: Game has no field 'helth'
+```
 
 ### Test a library
 
@@ -412,4 +418,4 @@ These rules make generated code predictable:
 
 `meta.Kind` is `Int`, `Float`, `Float32`, `Bool`, `String`, `Bytes`, `Array`, `Option`, `Map`, `Tuple`, `Function`, `Struct`, `Class`, `Enum`, `Interface`, `Parameter` for a type parameter, or `Other`.
 
-`meta.Variant` has a `name` and `fields`. `meta.File` has the `name` of the file inside `assets` and its `text`, which is empty if the file is not UTF-8. Since Rook 0.5, `bytes` holds the content of any file, such as an image. `meta.quote(text)` turns any text into a string literal.
+`meta.Variant` has a `name` and `fields`. `meta.File` has the `name` of the file inside `assets` and its `text`, which is empty if the file is not UTF-8. Since Rook 0.5, `bytes` holds the content of any file, such as an image. `meta.quote(text)` turns any text into a string literal. `meta.copied(code, line, column, name)` puts code from a file on lines of its own, so that errors in it point there. The name is only needed for a second file.

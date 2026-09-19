@@ -57,8 +57,26 @@ class Lower {
                 error("super requires a subclass");
             return {readLocal(lookup("this")), p.classes[lexicalOwner].base};
         }
+        checkQualifier(member);
         int obj = value(member.children[0]);
         return {obj, p.classId(type(obj))};
+    }
+    std::string qualifier(const Expr& e) const {
+        if (e.kind == E::Name) return local(e.token.text) ? "" : e.token.text;
+        if (e.kind != E::Member) return {};
+        auto name = qualifier(e.children[0]);
+        return name.empty() ? "" : name + "." + e.token.text;
+    }
+    void checkQualifier(const Expr& member) const {
+        const auto file = size_t(member.token.loc.file);
+        if (file >= c.qualifiers.size()) return;
+        const auto name = qualifier(member.children[0]);
+        auto it = c.qualifiers[file].find(name);
+        if (it == c.qualifiers[file].end()) return;
+        const auto best = nearest(member.token.text, it->second);
+        c.fail(member.token.loc,
+               "unknown variable '" + name + "." + member.token.text + "'" +
+                   (best.empty() ? "" : ". Did you mean '" + name + "." + best + "'?"));
     }
     void access(Compilation::Member member, const std::string& name) {
         if (member.access == Access::Public || member.owner == lexicalOwner) return;
@@ -579,6 +597,7 @@ class Lower {
         try {
             result = expr(macro.body, expected);
         } catch (const Diagnostic& d) {
+            if (std::ranges::find(p.files, d.path) == p.files.end()) throw;
             error("in macro '" + name + "': " + d.message);
         }
         inConstructor = ctor;

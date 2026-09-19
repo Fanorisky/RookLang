@@ -251,6 +251,12 @@ void Compilation::fail(Loc loc, const std::string& message) const {
     }
     text = displayName(text);
     if (auto it = origins.find(loc.file); it != origins.end()) {
+        if (auto place = it->second.source(loc)) {
+            Diagnostic error(place->first, place->second, text);
+            error.from = p.files.at(it->second.at.file);
+            error.fromLoc = it->second.at;
+            throw error;
+        }
         text = it->second.explain(text, loc.line);
         loc = it->second.at;
     }
@@ -367,6 +373,7 @@ void Compilation::resolveModules() {
         }
     visible.resize(modules.size());
     ambiguous.resize(modules.size());
+    qualifiers.resize(modules.size());
     for (size_t i = 0; i < modules.size(); ++i) {
         auto& m = modules[i];
         auto names = symbols[i].local;
@@ -404,7 +411,10 @@ void Compilation::resolveModules() {
             }
         }
         for (auto& [name, resolved] : names)
-            if (name.find('.') == name.npos) visible[i].insert(resolved);
+            if (auto dot = name.rfind('.'); dot == name.npos)
+                visible[i].insert(resolved);
+            else
+                qualifiers[i][name.substr(0, dot)].push_back(name.substr(dot + 1));
         Resolver{names}.module(m);
         if (std::ranges::any_of(m.objects, [](auto& obj) { return obj.derivable.has_value(); }) ||
             std::ranges::any_of(origins, [&](auto& item) { return item.second.library == int(i); }))

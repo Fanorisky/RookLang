@@ -72,6 +72,8 @@ struct Compilation {
     // Per module: types usable without a qualifier, and names with two meanings.
     std::vector<std::set<std::string>> visible;
     std::vector<std::map<std::string, std::string>> ambiguous;
+    // Per module: the names behind each qualifier, for "has no" errors.
+    std::vector<std::map<std::string, std::vector<std::string>>> qualifiers;
     // Public source name -> modules that export it, for "unknown name" errors.
     std::map<std::string, std::set<int>> exporters;
     std::map<std::pair<int, size_t>, PackageImport> packageImports;
@@ -82,6 +84,10 @@ struct Compilation {
         Loc at;
         int library;
         std::string label, code;
+        // The files that the code came from, as written and with their path.
+        std::vector<std::pair<std::string, std::string>> sources{};
+        // The place that a line starting with "//# " above the given one names.
+        std::optional<std::pair<std::string, Loc>> source(Loc at) const;
         std::string explain(const std::string& message, int line) const;
     };
     std::map<int, Origin> origins;
