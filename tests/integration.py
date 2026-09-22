@@ -1157,10 +1157,6 @@ CvValue rook_half(CvContext* ctx, const CvValue* args, int count, void* data) {
 }
 """)
     run(cc, "-std=c11", "-I", vm_include, "-c", "host.c", "-o", "host.o")
-    path = source("extern fn twice(n: Int) -> Int\nfn main() { print(twice(21)) }")
-    run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")
-    assert run("./app").stdout == "42\n"
-    assert "unbound" in run(rook, "run", path, code=1).stderr
     path = source("""class Shape { fn area() -> Int { return 2 } }
 class Square extends Shape { override fn area() -> Int { return 4 } }
 class Unmade extends Shape { override fn area() -> Int { return 100 } }
@@ -1180,6 +1176,10 @@ fn main() {
     run(rook, "build", path, "--native", "-o", "shapes")
     assert run("./shapes").stdout == "2\n4\ncat\n0\n"
     assert run("./shapes", "--limit", "10000").stdout == "2\n4\ncat\n0\n"
+    path = source("extern fn twice(n: Int) -> Int\nfn main() { print(twice(21)) }")
+    run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")
+    assert run("./app").stdout == "42\n"
+    assert "unbound" in run(rook, "run", path, code=1).stderr
     for option in ("-O2", "-O3", "--lto", "--cpu-native"):
         assert option + " requires --native" in run(rook, "build", path, option, code=1).stderr
     run(rook, "bundle", path, "-O3", "--cpu-native", "--link", "host.o", "-o", "tuned")
