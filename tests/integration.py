@@ -1161,6 +1161,25 @@ CvValue rook_half(CvContext* ctx, const CvValue* args, int count, void* data) {
     run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")
     assert run("./app").stdout == "42\n"
     assert "unbound" in run(rook, "run", path, code=1).stderr
+    path = source("""class Shape { fn area() -> Int { return 2 } }
+class Square extends Shape { override fn area() -> Int { return 4 } }
+class Unmade extends Shape { override fn area() -> Int { return 100 } }
+class Never { fn go() -> Int { return 7 } }
+interface Named { fn name() -> String }
+class Cat implements Named { fn name() -> String { return "cat" } }
+class Dog implements Named { fn name() -> String { return "dog" } }
+fn sum(items: [Never]) -> Int { var all = 0; for item in items { all += item.go() } return all }
+fn unused() { print(Unmade().area()) }
+fn main() {
+    let shapes: [Shape] = [Shape(), Square()]
+    for shape in shapes { print(shape.area()) }
+    let pets: [Named] = [Cat()]
+    for pet in pets { print(pet.name()) }
+    print(sum([]))
+}""")
+    run(rook, "build", path, "--native", "-o", "shapes")
+    assert run("./shapes").stdout == "2\n4\ncat\n0\n"
+    assert run("./shapes", "--limit", "10000").stdout == "2\n4\ncat\n0\n"
     for option in ("-O2", "-O3", "--lto", "--cpu-native"):
         assert option + " requires --native" in run(rook, "build", path, option, code=1).stderr
     run(rook, "bundle", path, "-O3", "--cpu-native", "--link", "host.o", "-o", "tuned")

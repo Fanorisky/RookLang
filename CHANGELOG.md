@@ -4,6 +4,7 @@
 
 - Generators can take several files, as in `@generate pages.page("menu.ui", "menu.style")`. Errors in code that a generator copies with `meta.copied` point to the line and column of the file.
 - An unknown name behind an import says which one, as in `unknown variable 'data.itemSwrd'. Did you mean 'data.itemSword'?`.
+- Native programs leave out functions and methods that cannot run. They build faster and get smaller.
 - Rook warns about discarded tasks and results. Use `await` to run a task, `match` or `?` to handle a result, and `_ = expression` to intentionally discard a value. A local named `_` keeps its existing assignment rules.
 - `match` recognizes exhaustive combinations of nested enum variants, tuples and Boolean values. Guards see the original tuple even if an earlier guard changes the source.
 - The compiler checks return paths and known scalar types in generic functions and methods before use. Previously accepted libraries with errors in unused definitions may need a fix. Errors in specialized bodies name the specialization and point to the use that requested it.
