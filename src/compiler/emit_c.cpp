@@ -837,9 +837,62 @@ void Module::write() {
         << "    return cv_start(argc, argv, &module, strings, " << p.strings.size()
         << ", start, setup);\n}\n";
 }
+// The functions that can run: those that a reachable function calls, and the methods of the classes that it creates
+// if something calls their slot.
+std::vector<bool> reachable(const Program& p) {
+    std::vector<bool> used(p.functions.size()), made(p.classes.size());
+    std::vector<int> work;
+    std::set<std::pair<int, int>> slots;
+    std::set<int> contracts;
+    auto mark = [&](int function) {
+        if (used[function]) return;
+        used[function] = true;
+        work.push_back(function);
+    };
+    auto calls = [&](int cls, std::pair<int, int> slot) {
+        for (int c = cls; c >= 0; c = p.classes[c].base)
+            if (c == slot.first) mark(p.classes[cls].methods[slot.second]);
+    };
+    auto call = [&](const std::string& type, int slot) {
+        const std::pair target(p.classId(type), slot);
+        if (!slots.insert(target).second) return;
+        for (size_t c = 0; c < made.size(); ++c)
+            if (made[c]) calls(int(c), target);
+    };
+    auto dispatch = [&](int cls, auto&& wanted) {
+        const auto table = p.dispatchTable(p.classes[cls]);
+        for (size_t k = 0; k + 1 < table.size(); k += 2)
+            if (wanted(table[k])) mark(table[k + 1]);
+    };
+    mark(p.entry);
+    while (!work.empty()) {
+        const auto& f = p.functions[work.back()];
+        work.pop_back();
+        for (auto& i : f.code) {
+            if (i.op == Op::Call) mark(int(i.imm));
+            if (i.op == Op::Virtual) call(f.regs[i.args[0]].type, int(i.imm));
+            // A thread runs the first method of its job.
+            if (i.op == Op::Builtin && i.imm == CV_StdThreadStart) call(f.regs[i.args[0]].type, 0);
+            if (i.op == Op::Dispatch && contracts.insert(int(i.imm)).second)
+                for (size_t c = 0; c < made.size(); ++c)
+                    if (made[c]) dispatch(int(c), [&](int id) { return id == i.imm; });
+            if ((i.op == Op::New || i.op == Op::Extend) && !made[i.imm]) {
+                made[i.imm] = true;
+                for (auto& slot : slots)
+                    calls(int(i.imm), slot);
+                dispatch(int(i.imm), [&](int id) { return contracts.contains(id); });
+            }
+        }
+    }
+    return used;
+}
 } // namespace
-void emitC(const Program& p, std::ostream& out) {
-    verify(p);
+void emitC(const Program& program, std::ostream& out) {
+    verify(program);
+    auto p = program;
+    const auto used = reachable(p);
+    for (size_t i = 0; i < used.size(); ++i)
+        if (!used[i]) p.functions[i].code.clear();
     Module(p, out).write();
     if (!out) throw std::runtime_error("writing C source failed");
 }
