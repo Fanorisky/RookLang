@@ -63,6 +63,8 @@ struct Warning {
     Loc loc;
     std::string text, message;
     Kind kind = Kind::Key;
+    // The place is in this file and not in one of the program, unless it is empty.
+    std::string path = {};
 };
 // A mistake in the text of a file. The message starts with the path of a JSON value, such as
 // $[2].name, if there is one.

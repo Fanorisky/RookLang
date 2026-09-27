@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <sstream>
 
@@ -400,8 +401,52 @@ Compilation::generate(int library, const std::vector<std::string>& calls,
     return results;
 }
 
+// Whether the text has this word, and not only as a part of a longer one.
+static bool mentions(const std::string& text, const std::string& word) {
+    auto part = [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '-' || c >= 128; };
+    for (size_t at = 0; (at = text.find(word, at)) != text.npos; ++at)
+        if ((!at || !part(text[at - 1])) &&
+            (at + word.size() == text.size() || !part(text[at + word.size()])))
+            return true;
+    return false;
+}
+
 void Compilation::generateModules(const CompileOptions& opts) {
     const int count = int(modules.size());
+    // How many generators read a file, and how many of them gave each of its warnings.
+    std::map<std::string, int> readers;
+    struct Note {
+        Warning warning;
+        std::vector<std::string> words;
+        int times = 0;
+    };
+    std::map<std::pair<std::string, std::string>, Note> notes;
+    auto take = [&](const std::string& code, const auto& sources, Loc loc) {
+        std::map<std::string, std::string> read;
+        for (auto& item : sources)
+            if (read.emplace(item.path, item.name).second) ++readers[item.path];
+        std::istringstream lines(code);
+        for (std::string line; std::getline(lines, line);) {
+            const auto bar = line.find("| ");
+            if (!line.starts_with("// warning ") || bar == line.npos) continue;
+            for (auto& [path, name] : read) {
+                auto text = line.substr(bar + 2);
+                if (!text.starts_with(name + ":")) continue;
+                text.erase(0, name.size() + 1);
+                Loc place{loc.file, 0, 0};
+                int end = 0;
+                if (std::sscanf(text.c_str(), "%9d:%9d: %n", &place.line, &place.column, &end) != 2 ||
+                    !end || place.line < 1 || place.column < 1)
+                    continue;
+                auto& note = notes[{path, text}];
+                note.warning = {place, "", text.substr(size_t(end)), Warning::Kind::Key, path};
+                std::istringstream words(line.substr(11, bar - 11));
+                note.words = {std::istream_iterator<std::string>(words), {}};
+                ++note.times;
+                break;
+            }
+        }
+    };
     for (int i = 0; i < count; ++i)
         for (size_t n = 0; n < modules[i].generates.size(); ++n) {
             const auto mark = modules[i].generates[n];
@@ -527,6 +572,7 @@ void Compilation::generateModules(const CompileOptions& opts) {
                 label += (label.empty() ? "@generate " + spelled + "(" : ", ") + quote(item.name);
             label += ")";
             if (opts.expansion) opts.expansion({p.files[i], loc, label, "", result[1]});
+            if (opts.warning) take(result[1], sources, loc);
             Origin origin{loc, library, label, result[1]};
             if (opts.locate)
                 for (auto& item : sources)
@@ -555,6 +601,19 @@ void Compilation::generateModules(const CompileOptions& opts) {
             modules[file] = std::move(module);
             modules[i].imports.push_back({mark.function, "", file, true});
         }
+    std::string own;
+    for (int i = 0; i < count; ++i) {
+        const bool wanted = std::ranges::any_of(notes, [](auto& n) { return !n.second.words.empty(); });
+        if (!wanted || sdkOwned[i] || !moduleOwners[i].empty()) continue;
+        const auto overlay = opts.overlay ? opts.overlay(fs::path(p.files[i])) : std::nullopt;
+        std::ifstream input(p.files[i], std::ios::binary);
+        own += overlay ? *overlay : std::string(std::istreambuf_iterator<char>(input), {});
+        own += '\n';
+    }
+    for (auto& [key, note] : notes)
+        if (note.times == readers[key.first] &&
+            std::ranges::none_of(note.words, [&](auto& word) { return mentions(own, word); }))
+            opts.warning(note.warning);
 }
 
 void Compilation::derive(const CompileOptions& opts) {

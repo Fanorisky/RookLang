@@ -223,7 +223,9 @@ void WarningLog::print(const Program& program) {
     std::set<std::string> current;
     for (auto& warning : found) {
         std::string text =
-            Diagnostic(program.files.at(warning.loc.file), warning.loc, warning.message).what();
+            Diagnostic(warning.path.empty() ? program.files.at(warning.loc.file) : warning.path,
+                       warning.loc, warning.message)
+                .what();
         text.replace(text.find(": error: "), 9, ": warning: ");
         if (!known.contains(text) && current.insert(text).second) std::cerr << text << std::endl;
         current.insert(std::move(text));

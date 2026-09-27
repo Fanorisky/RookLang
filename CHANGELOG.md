@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Generators can take several files, as in `@generate pages.page("menu.ui", "menu.style")`. Errors in code that a generator copies with `meta.copied` point to the line and column of the file.
+- Generators can warn about a place in their files with `meta.warning`.
 - An unknown name behind an import says which one, as in `unknown variable 'data.itemSwrd'. Did you mean 'data.itemSword'?`.
 - Native programs leave out functions and methods that cannot run. They build faster and get smaller.
 - Rook warns about discarded tasks and results. Use `await` to run a task, `match` or `?` to handle a result, and `_ = expression` to intentionally discard a value. A local named `_` keeps its existing assignment rules.
@@ -12,8 +13,6 @@
 
 - `geometry` has noise, triangulation, cells around points, hulls and polygons.
 - `panels` builds interfaces for Castrel 0.5 from a file with a style sheet.
-
-## 0.5.0
 
 - Generators can read binary files. `meta.File` has the content as `bytes`, and an error can start with its line and column, as in `3:7: message`.
 - Three new packages. `sheets` turns Aseprite files and sprite sheets into animations and regions with checked names, `csv` reads tables into structs, and `pixelkit` shades, recolors, outlines and packs pictures.

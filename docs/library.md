@@ -545,6 +545,8 @@ struct File {
     // The content of any file, such as an image. See the `bytes` module.
     var bytes: Bytes = __rook_bytes_from_array([])
 }
+// A line of generated code that lets `rook check` and `rook run` warn about a place in the file. Several generators can read one file. Then the warning needs all of them. The user's code can mention one of the words in `unless` to show that all is well.
+fn warning(file: String, line: Int, column: Int, message: String, unless: [String] = []) -> String
 // Code that a user wrote in the file, on lines of its own in the generated code. An error in it points to the line and the column of the file. Both start at 1.
 fn copied(code: String, line: Int, column: Int, file: String = "") -> String
 // A string literal for generated code.

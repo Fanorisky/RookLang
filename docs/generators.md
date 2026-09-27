@@ -358,6 +358,14 @@ A file can contain Rook expressions that your generator copies into the code. Co
 assets/menu.ui:3:12: error: Game has no field 'helth'
 ```
 
+A mistake that does not stop the program can become a warning. Add `meta.warning(file.name, line, column, message)` (Rook 0.5) to the code, and `rook check` and `rook run` print it:
+
+```text
+assets/menu.style:8:1: warning: no element has the class wide
+```
+
+If several `@generate` lines read the same file, the warning needs all of them. A list of words after the message keeps it quiet as soon as the user's code mentions one of them.
+
 ### Test a library
 
 Declare a type in a test and use the generated methods:
@@ -418,4 +426,4 @@ These rules make generated code predictable:
 
 `meta.Kind` is `Int`, `Float`, `Float32`, `Bool`, `String`, `Bytes`, `Array`, `Option`, `Map`, `Tuple`, `Function`, `Struct`, `Class`, `Enum`, `Interface`, `Parameter` for a type parameter, or `Other`.
 
-`meta.Variant` has a `name` and `fields`. `meta.File` has the `name` of the file inside `assets` and its `text`, which is empty if the file is not UTF-8. Since Rook 0.5, `bytes` holds the content of any file, such as an image. `meta.quote(text)` turns any text into a string literal. `meta.copied(code, line, column, name)` puts code from a file on lines of its own, so that errors in it point there. The name is only needed for a second file.
+`meta.Variant` has a `name` and `fields`. `meta.File` has the `name` of the file inside `assets` and its `text`, which is empty if the file is not UTF-8. Since Rook 0.5, `bytes` holds the content of any file, such as an image. `meta.quote(text)` turns any text into a string literal. `meta.copied(code, line, column, name)` puts code from a file on lines of its own, so that errors in it point there. The name is only needed for a second file. `meta.warning(name, line, column, message, unless)` warns about a place in a file.

@@ -181,7 +181,7 @@ struct LanguageServer::State {
             auto program = compile(file, proj.opts);
             indices[file] = index(program, symbols);
             for (auto& warning : warnings) {
-                if (warning.loc.file != 0) continue;
+                if (warning.loc.file != 0 || !warning.path.empty()) continue;
                 int width = warning.kind == Warning::Kind::Key ? 2 : 0;
                 for (unsigned char ch : warning.text)
                     width += units(ch);

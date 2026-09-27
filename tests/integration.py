@@ -794,6 +794,9 @@ fn raw(file: meta.File) -> core.Result<String, String> {
 @generator() fn wrong(file: meta.File) -> core.Result<String, String> { return Ok("\\nconst A: Int = 1\\nfn f() -> Int { return missing }") }
 @generator() fn imports(file: meta.File) -> core.Result<String, String> { return Ok("import fs") }
 fn plain(file: meta.File) -> core.Result<String, String> { return Ok("") }
+@generator() fn doubtful(file: meta.File, word: String) -> core.Result<String, String> {
+    return Ok(meta.warning(file.name, 2, 3, "nobody is called Bob") + meta.warning(file.name, 1, 1, "no ${word}", ["${word}x"]))
+}
 @generator("txt", "lst") fn pair(a: meta.File, b: meta.File, prefix: String = "") -> core.Result<String, String> {
     if a.text == "bad" { return Err("${a.name}:1:2: bad a") }
     if b.text == "bad" { return Err("${b.name}:1:2: bad b") }
@@ -832,6 +835,17 @@ fn main() {
         assert run(rook, "run", ".").stdout == f"{content.hex()}\n{length}\n", content
 
     main.write_text("import data as d\nfn main() {}")
+    names.write_text("Ann\nBob\n")
+    data.write_text('import gen\n@generate gen.doubtful("names.lst", "one")\n')
+    text = run(rook, "check", ".").stderr
+    assert text.count("warning") == 2 and "assets/names.lst:2:3: warning: nobody is called Bob" in text.replace("\\", "/"), text
+    data.write_text('import gen\n@generate gen.doubtful("names.lst", "one")\n@generate gen.doubtful("names.lst", "two")\n')
+    text = run(rook, "check", ".").stderr
+    assert text.count("warning") == 1 and "Bob" in text, text
+    data.write_text('import gen\n@generate gen.doubtful("names.lst", "one")\n@generate gen.names("names.lst")\n')
+    assert "warning" not in run(rook, "check", ".").stderr
+    data.write_text('import gen\n@generate gen.doubtful("names.lst", "one")\nfn some() -> Int { let onex = 1; return onex }')
+    assert run(rook, "check", ".").stderr.count("warning") == 1
 
     def fails(code, message, extra=""):
         data.write_text(f"import gen\n{extra}\n@generate {code}\n")
