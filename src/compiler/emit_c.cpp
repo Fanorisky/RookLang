@@ -889,6 +889,28 @@ std::vector<bool> reachable(const Program& p) {
     return used;
 }
 } // namespace
+void strip(Program& p) {
+    const auto used = reachable(p);
+    for (size_t i = 0; i < used.size(); ++i) {
+        auto& f = p.functions[i];
+        if (used[i] || f.code.empty()) continue;
+        f.code.assign(1, {.op = Op::Jump, .loc = f.loc, .args = {}});
+        f.regs.resize(f.params);
+    }
+    std::vector<int> moved(p.strings.size(), -1);
+    std::vector<std::string> strings;
+    for (auto& f : p.functions)
+        for (auto& i : f.code) {
+            if (i.op != Op::String) continue;
+            auto& to = moved[i.imm];
+            if (to < 0) {
+                to = int(strings.size());
+                strings.push_back(p.strings[i.imm]);
+            }
+            i.imm = to;
+        }
+    p.strings = std::move(strings);
+}
 void emitC(const Program& program, std::ostream& out) {
     verify(program);
     auto p = program;

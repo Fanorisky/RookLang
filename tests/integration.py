@@ -242,12 +242,22 @@ stage = pathlib.Path(sys.argv[2])
 project = json.loads((stage / "project.json").read_text())
 assert (stage / "game.rbc").stat().st_size > 0
 assert stage.stat().st_mode & 0o777 == 0o700
+pathlib.Path("shipped.rbc").write_bytes((stage / "game.rbc").read_bytes())
 assert project["offline"] == ("--abi" in sys.argv)
 print(json.dumps([sys.argv[1], sys.argv[3:], project["name"], project["release"], project["config"]]))
 """)
         tool.chmod(0o755)
+        main = Path("demo/src/main.rook").read_text()
+        Path("demo/src/main.rook").write_text(
+            main + 'class Quiet { fn say() { print("nobody hears this") } }\nfn silent() { Quiet().say() }\n')
+        plain = run(rook, "run", "demo").stdout
         built = run(rook, "build", "demo", "--target", "fake", "--release", "--offline",
                     "--", "--abi", "x")
+        assert run(rook, "run", "shipped.rbc").stdout == plain != ""
+        shipped = Path("shipped.rbc").read_bytes()
+        assert b"src/main.rook" in shipped and str(Path.cwd()).encode() not in shipped
+        assert b"nobody hears this" not in shipped
+        Path("demo/src/main.rook").write_text(main)
         assert json.loads(built.stdout) == ["build", ["--abi", "x"], "demo", True,
                                             {"id": "org.example.demo"}]
         assert json.loads(run(rook, "run", "demo", "--target", "fake").stdout)[:2] == ["run", []]

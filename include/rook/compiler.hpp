@@ -31,6 +31,8 @@ struct DocModule {
 DocModule document(const std::string& path, const std::string& source);
 
 void emitC(const Program& p, std::ostream& out);
+// Empties the functions that cannot run. Every function keeps its number.
+void strip(Program& p);
 
 struct SourceSymbol {
     enum class Kind { Class, Struct, Interface, Enum, Variant, Field, Constant, Function, Method };

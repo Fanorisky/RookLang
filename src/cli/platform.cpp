@@ -65,13 +65,37 @@ bool isPlatform(const std::string& target) {
     });
 }
 
+namespace {
+// Packages go to other people, so they do not tell where this computer keeps its sources.
+void shorten(std::vector<std::string>& files, const Project& proj) {
+    const std::pair<fs::path, fs::path> homes[]{
+        {proj.root, ""}, {paths().extraModules, "lib"}, {paths().lib, "lib"}};
+    for (auto& name : files) {
+        const auto file = fs::absolute(fs::path(std::u8string(name.begin(), name.end()))).lexically_normal();
+        auto found = file.parent_path().filename() / file.filename();
+        for (auto& [home, prefix] : homes) {
+            if (home.empty()) continue;
+            const auto inner = file.lexically_relative(fs::absolute(home).lexically_normal());
+            if (inner.empty() || *inner.begin() == "..") continue;
+            found = prefix / inner;
+            break;
+        }
+        name = utf8(found.generic_string());
+    }
+}
+} // namespace
+
 int runPlatform(const std::string& command, const std::string& platform, const Project& proj,
-                const Program& program, const PlatformOptions& options) {
+                Program program, const PlatformOptions& options) {
     const auto executable = tool(platform);
     std::set<std::string> plugins;
     for (auto& fn : program.externals)
         if (fn.name.starts_with(plugin::prefix)) plugins.emplace(plugin::owner(fn.name));
 
+    if (!options.update && options.tests.empty()) {
+        strip(program);
+        shorten(program.files, proj);
+    }
     Stage stage;
     auto finish = [](std::ofstream& out, const fs::path& path) {
         out.close();

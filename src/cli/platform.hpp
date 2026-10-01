@@ -19,7 +19,7 @@ struct PlatformOptions {
     std::vector<std::pair<std::string, int>> tests{};
 };
 int runPlatform(const std::string& command, const std::string& platform, const Project&,
-                const Program&, const PlatformOptions&);
+                Program, const PlatformOptions&);
 // Puts the assets into game.pak beside the program with the SDK's own tool, or returns false if
 // it has none. With `patch`, only the difference to that pack is written.
 bool packAssets(const Project&, const fs::path& assets, const fs::path& output, const fs::path& patch);
