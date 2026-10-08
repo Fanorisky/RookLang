@@ -208,6 +208,27 @@ fn main() {
 
 `process.run(executable: String, args: [String]) -> Task<core.Result<Completed, String>>` starts an executable directly without a shell. Await the task to receive the result. `process.runBlocking(executable: String, args: [String]) -> core.Result<Completed, String>` is available for synchronous CLI and test code. `process.Completed` contains `exitCode: Int`, `stdout: Bytes`, and `stderr: Bytes`. A launch failure returns `Err`. A process with a nonzero exit status still returns `Ok`. A process terminated by a signal reports `128 + signal number`. The child inherits the parent environment and working directory.
 
+`process.start(executable, args, directory)` returns while the program runs. Use it to talk to a program or to show its output as it appears:
+
+```rook
+import process
+import time
+
+fn main() {
+    match process.start("sort", []) {
+        Ok(sorter) => {
+            _ = sorter.writeText("pear\napple\n")
+            sorter.closeInput()
+            while sorter.running() { time.sleepMillis(1) }
+            print(str(sorter.read().length))
+        }
+        Err(message) => print(message)
+    }
+}
+```
+
+`read()`, `readErrors()`, `running()` and `write()` never wait, so a game can call them in every frame. A write is queued until the program takes it. `await started.wait()` pauses a task until the end. `stop()` ends the program and the programs it started, and so does the end of your own program. Without a directory, the program runs in the current one. Android starts programs only without a directory.
+
 ### Updating a process call for Rook 0.2
 
 In a synchronous function, change `process.run(tool, args)` to

@@ -13,9 +13,45 @@ import env
 import fs
 import bytes
 import process
+import strings
 import path as p
 import time
 
+fn opened(result: core.Result<process.Process, String>) -> process.Process {
+    match result {
+        Ok(value) => { return value }
+        Err(message) => { assert(false, message) }
+    }
+    return opened(result)
+}
+fn textOf(data: Bytes) -> String { return match bytes.decodeUtf8(data) { Ok(text) => text, Err(message) => message } }
+fn next(program: process.Process) -> String {
+    var text = ""
+    while !strings.endsWith(text, "\\n") && program.running() {
+        text += strings.replace(textOf(program.read()), "\\r", "")
+        time.sleepMillis(2)
+    }
+    return text
+}
+async fn twoWay(folder: String) {
+    let answers = opened(process.start(__PYTHON__, ["-u", "-c", __ANSWER__], p.join(folder, "nested")))
+    assert(next(answers) == "nested\\n", "directory of a started process")
+    for word in ["one", "two"] {
+        assert(answers.writeText(word + "\\n") && next(answers) == "<${word}>\\n", "answer to ${word}")
+    }
+    assert(answers.running() && answers.exitCode == -1, "still running")
+    answers.closeInput()
+    assert(!answers.writeText("late"), "closed input")
+    let last = await answers.wait()
+    assert(last.exitCode == 3 && textOf(last.stderr) == "bye" && last.stdout.length == 0, "end of input")
+    let family = opened(process.start(__PYTHON__, ["-u", "-c", __FAMILY__], folder))
+    assert(next(family) == "ready\\n", "process with a child")
+    family.stop()
+    assert(!family.running() && !family.writeText("x"), "stopped process")
+    time.sleepMillis(700)
+    assert(same(fs.exists(p.join(folder, "late")), false), "children stop too")
+    assert(match process.start("/no/such/rook-command", []) { Err(_) => true, Ok(_) => false }, "missing program")
+}
 fn processValue(result: core.Result<process.Completed, String>) -> process.Completed {
     match result {
         Ok(value) => { return value }
@@ -108,6 +144,7 @@ async fn main() -> Int {
     assert(processValue(process.runBlocking("false", [])).exitCode == 1,
            "nonzero process status")
     assert(failed(process.runBlocking("/no/such/rook-command", [])), "process launch error")
+    await twoWay(input[0])
 
     let start = time.monotonicMillis()
     time.sleepMillis(1)
@@ -158,8 +195,15 @@ def main():
         process_script = ("import os,sys;sys.stdout.buffer.write(bytes([0,255])+sys.argv[1].encode()"
                           "+b'|'+(os.getcwd().replace('/',chr(92)) if os.name=='nt' else os.getcwd()).encode()+b'|'+os.environ['ROOK_STDLIB_TEST'].encode());"
                           "sys.stderr.buffer.write(bytes([0])+b'ERR');import time;time.sleep(0.03);sys.exit(7)")
+        answer_script = ("import os,sys;print(os.path.basename(os.getcwd()))\n"
+                         "for line in sys.stdin: print('<'+line.strip()+'>')\n"
+                         "sys.stderr.write('bye');sys.exit(3)")
+        family_script = ("import subprocess,sys,time;subprocess.Popen([sys.executable,'-c',"
+                         "'import time;time.sleep(0.5);open(\"late\",\"w\")']);print('ready');time.sleep(30)")
         source.write_text(APP.replace("__PYTHON__", json.dumps(sys.executable))
-                          .replace("__SCRIPT__", json.dumps(process_script)),
+                          .replace("__SCRIPT__", json.dumps(process_script))
+                          .replace("__ANSWER__", json.dumps(answer_script))
+                          .replace("__FAMILY__", json.dumps(family_script)),
                           encoding="utf-8")
         (root / "invalid.txt").write_bytes(b"\xff")
         bytecode, executable = root / "app.rbc", root / "app"

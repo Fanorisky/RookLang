@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `process.start` returns a running program. Write to its input, read its output as it appears, wait for its end or stop it.
+
 ## 0.5.0
 
 - Generators can take several files, as in `@generate pages.page("menu.ui", "menu.style")`. Errors in code that a generator copies with `meta.copied` point to the line and column of the file.

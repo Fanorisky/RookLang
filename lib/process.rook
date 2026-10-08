@@ -28,3 +28,67 @@ fn runBlocking(executable: String, args: [String]) -> core.Result<Completed, Str
     while task.resume() { __rook_task_idle() }
     return task.value()
 }
+
+// A program that is still running. Dropping the last reference stops it at a later collection.
+class Process {
+    private var handle: String
+    private var printed: Bytes = __rook_bytes_from_raw_string("")
+    private var complained: Bytes = __rook_bytes_from_raw_string("")
+    private var ended: Bool = false
+    // The exit status after the program ended, and -1 before that or after stop().
+    var exitCode: Int = -1
+    constructor(handle: String) { this.handle = handle }
+
+    private fn receive() {
+        if this.ended { return }
+        let reply = __rook_process_read(this.handle)
+        if reply[0] == "error" { this.ended = true; return }
+        if reply[2] != "" { this.printed = __rook_bytes_concat(this.printed, __rook_bytes_from_raw_string(reply[2])) }
+        if reply[3] != "" { this.complained = __rook_bytes_concat(this.complained, __rook_bytes_from_raw_string(reply[3])) }
+        if reply[0] == "done" {
+            this.ended = true
+            this.exitCode = __rook_parse_int(reply[1])[0]
+        }
+    }
+    fn running() -> Bool {
+        this.receive()
+        return !this.ended
+    }
+    // What the program printed since the last call. Never waits.
+    fn read() -> Bytes {
+        this.receive()
+        let data = this.printed
+        this.printed = __rook_bytes_from_raw_string("")
+        return data
+    }
+    // What it printed to standard error since the last call.
+    fn readErrors() -> Bytes {
+        this.receive()
+        let data = this.complained
+        this.complained = __rook_bytes_from_raw_string("")
+        return data
+    }
+    // Queues data for the input of the program and returns at once.
+    // False means that the program no longer takes input.
+    fn write(data: Bytes) -> Bool { return __rook_process_write(this.handle, data, false)[0] == "ok" }
+    fn writeText(text: String) -> Bool { return this.write(__rook_encode_utf8(text)) }
+    // Tells the program that no more input follows.
+    fn closeInput() { __rook_process_write(this.handle, __rook_bytes_from_raw_string(""), true) }
+    // Waits for the end. The result holds the output that nobody read.
+    async fn wait() -> Completed {
+        while this.running() { yield }
+        return Completed(this.exitCode, this.read(), this.readErrors())
+    }
+    // Ends the program and the programs it started.
+    fn stop() {
+        this.ended = true
+        __rook_process_stop(this.handle)
+    }
+}
+
+// Starts a program and returns while it runs. An empty directory means the current one.
+fn start(executable: String, args: [String], directory: String = "") -> core.Result<Process, String> {
+    let reply = __rook_process_open(executable, args, directory)
+    if reply[0] == "error" { return Err(reply[1]) }
+    return Ok(Process(reply[1]))
+}

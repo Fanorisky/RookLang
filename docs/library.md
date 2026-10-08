@@ -372,6 +372,19 @@ struct Completed {
 }
 async fn run(executable: String, args: [String]) -> core.Result<Completed, String>
 fn runBlocking(executable: String, args: [String]) -> core.Result<Completed, String>
+class Process {
+    var exitCode: Int = -1
+    constructor(handle: String)
+    fn running() -> Bool
+    fn read() -> Bytes
+    fn readErrors() -> Bytes
+    fn write(data: Bytes) -> Bool
+    fn writeText(text: String) -> Bool
+    fn closeInput()
+    async fn wait() -> Completed
+    fn stop()
+}
+fn start(executable: String, args: [String], directory: String = "") -> core.Result<Process, String>
 ```
 
 ### thread
