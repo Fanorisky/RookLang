@@ -136,7 +136,8 @@ class Lower {
     }
     int bind(const std::string& name, const std::string& t, bool mut, int value,
              bool boxed = false) {
-        int r = reg(boxed ? "[" + t + "]" : t, name);
+        // The debugger shows what is inside.
+        int r = reg(boxed ? "[" + t + "]" : t, boxed ? name + "&" : name);
         if (!scopes.back().emplace(name, Local{r, mut, boxed}).second)
             error("duplicate local '" + name + "'");
         if (boxed)
@@ -1784,7 +1785,7 @@ class Lower {
             lexicalOwner = env.lexicalOwner;
             for (size_t j = 0; j < env.bindings.size(); ++j) {
                 auto& [name, boxed] = env.bindings[j];
-                int r = reg(p.classes[owner].fields[j].type, name);
+                int r = reg(p.classes[owner].fields[j].type, boxed ? name + "&" : name);
                 emit(Op::Get, r, 0, -1, j);
                 scopes.front()[name] = {r, boxed, boxed};
             }

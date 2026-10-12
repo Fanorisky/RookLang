@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `rook debug` takes breakpoints as `FILE:LINE`, steps out of functions with `out`, shows what objects, enums and collections hold, and stops where a program fails. `rook debug --json` lets an editor drive it.
+- `rook debug` keeps the names of variables that closures share.
+- Built programs get words on the command line without `--` in front of them.
 - `process.start` returns a running program. Write to its input, read its output as it appears, wait for its end or stop it.
 
 ## 0.5.0

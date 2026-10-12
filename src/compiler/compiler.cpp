@@ -217,7 +217,9 @@ void Compilation::layout(int i, int depth) {
         fieldAccess[i] = fieldAccess[base];
     }
     if (obj.flavor == ast::Flavor::Enum) {
-        cls.fields.push_back({"Int", "$tag"});
+        std::string tag = "$tag";
+        for (auto& variant : obj.variants) tag += " " + variant.name.text;
+        cls.fields.push_back({"Int", tag});
         std::set<std::string> tags;
         for (auto& variant : obj.variants) {
             if (!tags.insert(variant.name.text).second)

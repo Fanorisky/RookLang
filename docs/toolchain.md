@@ -33,7 +33,7 @@ Commands accept a source file, project directory, or manifest. Omitting the path
 
 The run, build, disassembly, and bundle commands also accept bytecode. When bundling a file under `out/`, the CLI checks `out/assets` before the project's `assets` directory. Elsewhere, place the asset directory next to the bytecode. Choose a different executable name if the project contains a directory named `assets`.
 
-Pass application arguments after `--`, for example `rook run hello -- input.txt --verbose`. This also works with `rook debug`, `rook test`, `castlevm hello/out/hello.rbc`, and the native executable. The program reads the arguments with [`env.args()`](application.md#environment-and-time). Put toolchain and runtime flags before the separator.
+Pass application arguments after `--`, for example `rook run hello -- input.txt --verbose`. This also works with `rook debug`, `rook test`, `castlevm hello/out/hello.rbc`, and the native executable, which also takes words without a dash and without the separator. The program reads the arguments with [`env.args()`](application.md#environment-and-time). Put toolchain and runtime flags before the separator.
 
 `rook run --watch` reloads changed sources between frames. It sets the environment variable `ROOK_WATCH=1` so that a platform can detect live reloading. Every `rook run` sets `ROOK_RUN=1`, which lets a platform offer tools that a finished program does not need. With `--target PLATFORM`, the tool of the platform sends the changes to the device.
 
@@ -343,14 +343,17 @@ The debugger pauses before the first source line and displays the `(castle)` pro
 | --- | --- |
 | `s`, `step` | Step into a call or advance to the next line |
 | `n`, `next` | Step over calls |
-| `b 12`, `break 12` | Set a breakpoint at line 12 of the current file |
+| `o`, `out` | Run until the function returns |
+| `b 12`, `break rules.rook:12` | Set a breakpoint in the current file or in another one |
 | `clear` | Remove all breakpoints |
 | `c`, `continue` | Run to the next breakpoint or to completion |
-| `locals`, `p name` | Inspect initialized, named local registers |
+| `locals`, `p name` | Show variables and what they hold |
 | `bt` | Print the call stack |
 | `q` | End the session |
 
-Stops are line-based. Statements on one line may share a stop. A local register can keep its value after leaving a block until the function returns.
+Stops are line-based. Statements on one line may share a stop. A variable can keep its value after leaving a block until the function returns. A program that fails stops at the error first.
+
+`rook debug --json` is for editors. The [CastleVM documentation](https://github.com/Fanorisky/CastleVM/blob/main/docs/runtime.md#debugger-protocol) describes its messages.
 
 `--profile` writes function counts, instruction counts, and inclusive timings to standard error. During VM runs it also emits `Castle GC event` lines with live heap counts before and after collection, reclaimed objects, and pause time. Time includes nested calls and frame waits, so adding the function time column overcounts total duration. `--limit` counts Rook instructions, including native builds before C optimization. It does not limit allocations or the cost of a single host call.
 

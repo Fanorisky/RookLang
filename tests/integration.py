@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 
 suite, rook, vm, cc, vm_include = sys.argv[1:]
 repo = Path(__file__).resolve().parents[1]
@@ -348,6 +349,7 @@ change(source.replace("1", "3"), True)
     path = source("fn main() {\n let answer = 42\n print(answer)\n}\n")
     p = run(rook, "debug", path, stdin="b 3\nc\nlocals\nbt\nc\n")
     assert "answer = 42" in p.stderr and "at main" in p.stderr
+    debugger()
     assert "Castle profile" in run(rook, "run", path, "--profile").stderr
     assert run(rook, "run", path, "--renderer", "auto", "--render-stats").stdout == "42\n"
     assert "missing value" in run(rook, "run", path, "--renderer", code=1).stderr
@@ -364,6 +366,103 @@ change(source.replace("1", "3"), True)
     Path("sample/out/assets/marker").write_text("local")
     run(rook, "bundle", "sample/out/sample.rbc", "-o", "sample-bin")
     assert Path("sample-bin/assets/marker").read_text() == "local"
+
+
+def debugger():
+    """An editor stops a program, looks around and changes breakpoints while it runs."""
+    folder = Path("debugged/src")
+    folder.mkdir(parents=True)
+    Path("debugged/rook.json").write_text('{"name": "debugged", "entry": "src/main.rook"}')
+    (folder / "hero.rook").write_text("""namespace hero
+import collections
+enum Mood { Calm, Angry(level: Int) }
+class Hero {
+    var name: String
+    var mood: Mood = Mood.Angry(2)
+    var bag: collections.Map<String, Int> = collections.Map<String, Int>()
+    fn hurt(by: Int) -> Int {
+        let left = 10 - by
+        return left
+    }
+}
+""")
+    main = folder / "main.rook"
+    main.write_text("""import hero
+fn main() {
+    let ada = hero.Hero("Ada")
+    ada.bag.set("key", 3)
+    var total = 0
+    let add = fn(n: Int) { total += n }
+    for i in 0..3 {
+        add(ada.hurt(i))
+    }
+    while total > 0 {
+        total += 1
+        if total % 2 == 9 { return }
+    }
+}
+""")
+    p = subprocess.Popen([rook, "debug", "--json", "debugged"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    timer = threading.Timer(60, p.kill)
+    timer.start()
+
+    def answer():
+        for line in p.stderr:
+            if line.startswith("\x1e"):
+                return json.loads(line[1:])
+        raise AssertionError("the debugger ended")
+
+    def say(command):
+        p.stdin.write(command + "\n")
+        p.stdin.flush()
+
+    def ask(command):
+        say(command)
+        return answer()
+
+    def go(command):
+        assert ask(command)["event"] == "running"
+        return stop()
+
+    def stop():
+        event = answer()
+        assert event["event"] == "paused", event
+        return event["reason"], [(f["name"], Path(f["file"]).name, f["line"]) for f in event["stack"]]
+
+    def variables(frame):
+        return {item["name"]: item for item in ask(f"vars {frame}")["items"]}
+
+    try:
+        assert stop() == ("start", [("main", "main.rook", 3)])
+        say("only debugged/src")
+        assert ask("lines 8,1,99 debugged/src/hero.rook")["lines"] == [9, 0, 0]
+        assert go("c") == ("breakpoint", [("hero::Hero.hurt", "hero.rook", 9), ("main", "main.rook", 8)])
+        assert variables(0)["by"]["value"] == "0"
+        ada = variables(1)["ada"]
+        assert ada["type"] == "Hero" and ada["value"] == 'Hero(name: "Ada", mood: Angry(2), bag: Map("key": 3))', ada
+        assert [item["name"] for item in ask(f"open {ada['id']}")["items"]] == ["name", "mood", "bag"]
+        assert ask("lines - debugged/src/hero.rook")["lines"] == []
+        assert go("n")[1][0][2] == 10
+        assert go("o") == ("step", [("main", "main.rook", 8)])
+        assert go("s") == ("step", [("fn", "main.rook", 6), ("main", "main.rook", 8)])
+        assert variables(0)["total"] == {"name": "total", "type": "Int", "value": "0", "id": 0}
+        assert go("n") == ("step", [("main", "main.rook", 7)])
+        assert ask("c")["event"] == "running"
+        say("pause")
+        assert stop()[0] == "pause"
+        assert ask("c")["event"] == "running"
+        assert ask("lines 11 debugged/src/main.rook")["lines"] == [11]
+        assert stop() == ("breakpoint", [("main", "main.rook", 11)])
+        p.stdin.close()
+        assert p.wait() == 1
+    finally:
+        timer.cancel()
+        p.kill()
+    main.write_text("fn main() {\n let few = [1, 2]\n print(few[5])\n}\n")
+    failed = run(rook, "debug", "debugged", stdin="b main.rook:3\nc\nc\nlocals\nc\n", code=1)
+    assert "breakpoint at 3" in failed.stderr and "error: index 5" in failed.stderr, failed.stderr
+    assert "few = 2 [1, 2]" in failed.stderr or "few = [1, 2]" in failed.stderr, failed.stderr
 
 
 def runner():

@@ -39,7 +39,7 @@ void usage() {
   rook expand [FILE | DIR] [--type NAME]   Print the code that libraries generate
   rook doc [FILE | DIR] [-o DIR] [--frozen] [--offline]   Write HTML documentation
   rook run [FILE | DIR] [options]      Compile and run (also accepts .rbc)
-  rook debug [FILE | DIR] [options]    Open the line debugger
+  rook debug [FILE | DIR] [options]    Open the line debugger (--json for editors)
   rook build [FILE | DIR] [-o FILE] [--native] [--frozen] [--offline]
   rook build [DIR] --target PLATFORM [--release] [-o FILE] [-- ARG...]
   rook run [DIR] --target PLATFORM [--release] [-- ARG...]   Run on a device or in a browser
@@ -369,7 +369,7 @@ int execute(int argc, char** argv) {
         } else if ((build || bundle || cmd == "emit-c" || cmd == "doc" || staging) && s == "-o")
             output = next();
         else if ((run && (s == "--profile" || s == "--interpret" || s == "--headless")) ||
-                 ((run || testing) && s == "--render-stats"))
+                 ((run || testing) && s == "--render-stats") || (cmd == "debug" && s == "--json"))
             runtime.push_back(s);
         else if (run && s == "--screenshot") {
             runtime.push_back(s);
