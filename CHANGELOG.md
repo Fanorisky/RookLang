@@ -6,6 +6,7 @@
 - `rook debug` keeps the names of variables that closures share.
 - Built programs get words on the command line without `--` in front of them.
 - `process.start` returns a running program. Write to its input, read its output as it appears, wait for its end or stop it.
+- `rook run --watch` compiles changes in the background, so the program no longer stops for a moment.
 
 ## 0.5.0
 

@@ -10,8 +10,9 @@ std::optional<fs::file_time_type> stamp(const fs::path& file) {
     return time;
 }
 } // namespace
-Watcher::Watcher(fs::path entry, CompileOptions options, std::chrono::milliseconds interval)
-    : entry(std::move(entry)), opts(std::move(options)), interval(interval) {
+Watcher::Watcher(fs::path entry, CompileOptions options, std::chrono::milliseconds interval,
+                 bool background)
+    : entry(std::move(entry)), opts(std::move(options)), interval(interval), background(background) {
     // The compiler asks for an overlay before it reads a file and for every
     // import location without one, so failed compilations are tracked too.
     opts.overlay = [this](const fs::path& file) -> std::optional<std::string> {
@@ -81,10 +82,18 @@ std::optional<Program> Watcher::poll(const VM& vm) {
         running = std::move(candidate);
         candidate.mark = nullptr;
     }
-    if (!changed()) return std::nullopt;
+    if (building.valid()) {
+        if (building.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return std::nullopt;
+    } else {
+        if (!changed()) return std::nullopt;
+        if (background) {
+            building = std::async(std::launch::async, [this] { return build(); });
+            return std::nullopt;
+        }
+    }
     // The VM drops a blocked candidate once the sources change, even if they do not compile.
     candidate.mark = nullptr;
-    auto built = build();
+    auto built = building.valid() ? building.get() : build();
     auto& files = built.version.files;
     std::erase_if(stamps, [&](auto& item) {
         return !files.contains(item.first) && !running.files.contains(item.first);

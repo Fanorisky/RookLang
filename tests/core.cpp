@@ -720,6 +720,32 @@ void watchReports() {
               "reload reports belong to the new version");
     }
 }
+// The program goes on while the next version is compiled.
+void watchInBackground() {
+    WatchRun w;
+    std::vector<AssetUse> assets;
+    w.compile.asset = [&](const AssetUse& asset) { assets.push_back(asset); };
+    w.edit("main.rook", "fn main() {}\n");
+    rook::cli::Watcher watcher(w.tmp.dir / "main.rook", w.compile, std::chrono::milliseconds(0), true);
+    VM vm(watcher.start());
+    auto poll = [&] {
+        auto next = watcher.poll(vm);
+        check(!next, "a change came back before it was compiled");
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (!next && std::chrono::steady_clock::now() < end) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            next = watcher.poll(vm);
+        }
+        return next;
+    };
+    w.edit("main.rook", "fn main() { texture(\"good.png\") }\n");
+    auto next = poll();
+    check(next && assets.size() == 1 && assets[0].name == "good.png", "a version from the background");
+    w.edit("main.rook", "fn main() { nothing() }\n");
+    reject(poll, "nothing");
+    w.edit("main.rook", "fn main() {}\n");
+    check(poll().has_value(), "a version after a mistake");
+}
 void watchFiles() {
     const std::string kept = "[rook] keeping current code: ";
     const std::string reloaded = "[rook] reloaded at frame boundary\n";
@@ -976,6 +1002,7 @@ int main() {
         reload();
         reloadIdentity();
         watchReports();
+        watchInBackground();
         watchFiles();
         watchModules();
         hostRoots();

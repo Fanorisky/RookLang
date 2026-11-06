@@ -421,7 +421,7 @@ int execute(int argc, char** argv) {
         if (!in) throw std::runtime_error("cannot open " + proj.entry.string());
         p = load(in);
     } else if (watch) {
-        watcher.emplace(proj.entry, proj.opts);
+        watcher.emplace(proj.entry, proj.opts, std::chrono::milliseconds(150), true);
         p = watcher->start();
     } else
         p = compile(proj.entry, proj.opts);
