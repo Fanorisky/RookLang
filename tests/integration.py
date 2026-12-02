@@ -295,6 +295,13 @@ sys.exit(pathlib.Path("fail").exists())
         assert "exclude" in run(rook, "bundle", "demo", "-o", "p2", "--loose", "--patch", tool, code=1).stderr
         run(rook, "bundle", "demo", "-o", "loose", "--loose")
         assert Path("loose/assets/used.txt").exists() and not Path("loose/game.pak").exists()
+        if os.name != "nt":
+            run(rook, "bundle", "demo", "-o", "player", "--bytecode")
+            assert json.loads(Path("player/game.pak").read_text())[1] == ["spare.txt"]
+            native = run("packed/demo").stdout
+            assert native and run("player/demo").stdout == native
+            assert str(Path.cwd()).encode() not in Path("player/game.rbc").read_bytes()
+            assert "-O3 requires" in run(rook, "bundle", "demo", "-o", "p4", "--bytecode", "-O3", code=1).stderr
         Path("fail").touch()
         assert "packing the assets failed" in run(rook, "bundle", "demo", "-o", "p3", code=1).stderr
         packer.unlink()

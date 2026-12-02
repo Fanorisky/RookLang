@@ -1,6 +1,7 @@
 #include "platform.hpp"
 #include "os.hpp"
 #include "plugins.hpp"
+#include "rook/host.hpp"
 #include "rook/plugin_contract.hpp"
 #include <algorithm>
 #include <fstream>
@@ -170,6 +171,41 @@ int runPlatform(const std::string& command, const std::string& platform, const P
         }
     });
     return runForeground(args);
+}
+
+void writePlayer(const Project& proj, Program program, const fs::path& output) {
+#if defined(_WIN32)
+    throw std::runtime_error("bundle --bytecode is not available on Windows");
+#else
+    for (auto& fn : program.externals)
+        if (fn.name.starts_with(plugin::prefix))
+            throw std::runtime_error("the program uses the plugin " + std::string(plugin::owner(fn.name)) +
+                                     ", so it needs a bundle without --bytecode");
+    std::error_code ec;
+    const auto folder = output.parent_path(), machine = folder / "castlevm",
+               source = host::executablePath(ec).parent_path() / "castlevm";
+    if (output == machine) throw std::runtime_error("executable name conflicts with the bundled castlevm");
+    if (!fs::is_regular_file(source)) throw std::runtime_error("this SDK has no castlevm: " + source.string());
+    fs::copy_file(source, machine);
+    copyLibraries(machine);
+    strip(program);
+    shorten(program.files, proj);
+    const auto write = [](const fs::path& path, auto&& fill) {
+        std::ofstream out(path, std::ios::binary);
+        fill(out);
+        out.close();
+        if (!out) throw std::runtime_error("cannot write " + path.string());
+    };
+    write(folder / "game.rbc", [&](std::ostream& out) { save(program, out); });
+    write(output, [](std::ostream& out) {
+        out << "#!/bin/sh\n"
+               "here=$(dirname \"$(readlink -f \"$0\")\")\n"
+               "LD_LIBRARY_PATH=\"$here/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\" "
+               "exec \"$here/castlevm\" \"$here/game.rbc\" \"$@\"\n";
+    });
+    fs::permissions(output, fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec,
+                    fs::perm_options::add);
+#endif
 }
 
 bool packAssets(const Project& proj, const fs::path& assets, const fs::path& output,

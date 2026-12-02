@@ -29,7 +29,7 @@ Commands accept a source file, project directory, or manifest. Omitting the path
 | `rook disasm hello` | Print instructions and source locations |
 | `rook emit-c hello -o hello.c` | Generate C11 source that calls the Castle runtime |
 | `rook build hello --native` | Produce the executable `hello/out/hello` |
-| `rook bundle hello -o dist/hello` | Place a native executable, its shared libraries and project assets in a new or empty directory. A platform SDK can put the assets into one file, `game.pak`, unless you add `--loose`. `--patch old/game.pak` then writes only the assets that changed since that build |
+| `rook bundle hello -o dist/hello` | Place a native executable, its shared libraries and project assets in a new or empty directory. A platform SDK can put the assets into one file, `game.pak`, unless you add `--loose`. `--patch old/game.pak` then writes only the assets that changed since that build. With `--bytecode`, the bundle holds a copy of CastleVM instead of machine code, so it needs no C compiler |
 
 The run, build, disassembly, and bundle commands also accept bytecode. When bundling a file under `out/`, the CLI checks `out/assets` before the project's `assets` directory. Elsewhere, place the asset directory next to the bytecode. Choose a different executable name if the project contains a directory named `assets`.
 

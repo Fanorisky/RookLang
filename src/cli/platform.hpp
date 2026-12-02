@@ -20,6 +20,8 @@ struct PlatformOptions {
 };
 int runPlatform(const std::string& command, const std::string& platform, const Project&,
                 Program, const PlatformOptions&);
+// Writes the bytecode with a copy of CastleVM and a script that starts it, for computers without a compiler.
+void writePlayer(const Project&, Program, const fs::path& output);
 // Puts the assets into game.pak beside the program with the SDK's own tool, or returns false if
 // it has none. With `patch`, only the difference to that pack is written.
 bool packAssets(const Project&, const fs::path& assets, const fs::path& output, const fs::path& patch);

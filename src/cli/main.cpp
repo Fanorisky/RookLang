@@ -45,7 +45,7 @@ void usage() {
   rook run [DIR] --target PLATFORM [--release] [-- ARG...]   Run on a device or in a browser
   rook test [DIR] --target PLATFORM [--filter TEXT] [-- ARG...]
   rook doctor [PLATFORM]               Check the tools a platform needs
-  rook bundle [FILE | DIR] -o DIR [--loose | --patch PAK] [--frozen] [--offline]
+  rook bundle [FILE | DIR] -o DIR [--bytecode] [--loose | --patch PAK] [--frozen] [--offline]
   rook emit-c [FILE | DIR] [-o FILE] [--frozen] [--offline]
   rook disasm [FILE | DIR] [--frozen] [--offline]
   rook api                             List built-in functions
@@ -310,7 +310,7 @@ int execute(int argc, char** argv) {
     NativeOptions nativeOptions;
     ProjectOptions projOpts;
     std::string nativeFlag;
-    bool native = bundle, watch = false, release = false, loose = false;
+    bool native = bundle, watch = false, release = false, loose = false, player = false;
     fs::path patch;
     std::vector<std::string> runtime;
     for (size_t i = 1; i < args.size(); ++i) {
@@ -334,6 +334,8 @@ int execute(int argc, char** argv) {
             plugins.prebuilt = true;
         else if (bundle && s == "--loose")
             loose = true;
+        else if (bundle && s == "--bytecode")
+            player = true;
         else if (bundle && s == "--patch")
             patch = next();
         else if (s == "--target")
@@ -392,6 +394,11 @@ int execute(int argc, char** argv) {
         if (release) throw std::runtime_error("--release requires --target PLATFORM");
         if (run && native) throw std::runtime_error("run --native requires --target PLATFORM");
         if (build && !runtime.empty()) throw std::runtime_error("unexpected argument: --");
+    }
+    if (player) {
+        native = false;
+        if (plugins.prebuilt) throw std::runtime_error("--prebuilt requires a bundle without --bytecode");
+        if (!nativeFlag.empty()) throw std::runtime_error(nativeFlag + " requires a bundle without --bytecode");
     }
     if (!nativeFlag.empty() && !native) throw std::runtime_error(nativeFlag + " requires --native");
     if (staging && (plugins.target.empty() || output.empty()))
@@ -504,10 +511,14 @@ int execute(int argc, char** argv) {
                 throw std::runtime_error("refusing to overwrite source");
     }
     fs::create_directories(fs::absolute(output).parent_path());
-    if (native) {
-        nativeOptions.portable = bundle;
-        buildNative(p, output, nativeOptions);
-        if (bundle) copyLibraries(output);
+    if (native || player) {
+        if (player)
+            writePlayer(proj, std::move(p), output);
+        else {
+            nativeOptions.portable = bundle;
+            buildNative(p, output, nativeOptions);
+            if (bundle) copyLibraries(output);
+        }
         if (bundle && (fs::is_directory(assets) || !patch.empty())) {
             if (loose || !packAssets(proj, assets, output.parent_path(), patch)) {
                 if (!patch.empty()) throw std::runtime_error("--patch requires an SDK that packs assets");
