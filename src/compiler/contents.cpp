@@ -77,6 +77,7 @@ void Compilation::isolate() {
 Reports runIsolated(const fs::path& input, CompileOptions opts, const Extend& extend, size_t bytes,
                     const char* refusal) {
     opts.symbol = {};
+    opts.name = {};
     opts.asset = {};
     opts.warning = {};
     opts.identity = nullptr;

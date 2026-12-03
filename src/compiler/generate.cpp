@@ -236,8 +236,12 @@ std::optional<std::pair<std::string, Loc>> Compilation::Origin::source(Loc at) c
     }
     const auto next = code.find('\n', begin);
     if (next == code.npos) return {};
-    auto mark = code.substr(begin, next - begin);
-    if (!mark.starts_with("//# ")) return {};
+    auto place = marked(code.substr(begin, next - begin));
+    if (place) place->second.column += std::max(at.column - 1, 0);
+    return place;
+}
+std::optional<std::pair<std::string, Loc>> Compilation::Origin::marked(std::string mark) const {
+    if (sources.empty() || !mark.starts_with("//# ")) return {};
     mark.erase(0, 4);
     auto place = std::pair(sources[0].second, Loc{});
     for (auto& [name, path] : sources)
@@ -250,7 +254,6 @@ std::optional<std::pair<std::string, Loc>> Compilation::Origin::source(Loc at) c
     if (std::sscanf(mark.c_str(), "%9d:%9d", &loc.line, &loc.column) != 2 || loc.line < 1 ||
         loc.column < 1)
         return {};
-    loc.column += std::max(at.column - 1, 0);
     return place;
 }
 std::string Compilation::Origin::explain(const std::string& message, int line) const {

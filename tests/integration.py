@@ -1156,6 +1156,162 @@ fn main() { Hero().act(shapes.make()) }
     assert found[len(messages) - 1]["contents"]["value"] == "fn Shape.grow(by: Float) -> Shape"
 
 
+def names():
+    """Uses, renames and signatures. Marks such as <1> say where a request points to."""
+    root = Path("names").resolve()
+    (root / "src").mkdir(parents=True)
+    (root / "tests").mkdir()
+    (root / "assets").mkdir()
+    (root / "rook.json").write_text('{"name": "names", "entry": "src/main.rook"}')
+    texts = {
+        "src/main.rook": """import shapes as s
+import json
+import core
+struct Saved { var gold: Int = 1 }
+class <round>Round extends s.Shape {
+    var extra: Int = 2
+    override fn <area>area() -> Int { return this.size * s.<scale>scale(1, 2) }
+}
+fn both<T>(<param>first: T) -> T { return first }
+fn never<T>(it: T) -> Int { return it.area() }
+fn describe(shape: s.<shape>Shape) -> String { return "🌙 ${shape.area()} ${shape.size}" }
+fn pick(kind: s.Kind) -> Int { return match kind { <big>Big(<size>size) => size + both(1), Small => 0 } }
+fn main() {
+    let <outer>size = 3
+    for step in 0..2 { let size = step; print(size) }
+    let run = fn(step: Int) -> Int { return step + size }
+    print(describe(Round())); print(run(size)); print(pick(s.Kind.Big(size)))
+    match json.decode<Saved>("{}") { Ok(saved) => { print(saved.<gold>gold) }, Err(_) => {} }
+    <print>print(str(1))
+}
+""",
+        "src/shapes.rook": """namespace shapes
+interface Sized { fn area() -> Int }
+class Shape implements Sized {
+    var <extent>size: Int = 1
+    fn area() -> Int { return this.size }
+}
+enum Kind { Small, Big(size: Int) }
+fn scale(by: Int, more: Int = 1) -> Int { return by * more }
+""",
+        "tests/shapes.rook": """import src.shapes
+test "scales" { assert(shapes.scale(2) == 2 && shapes.Shape().area() == 1, "scale") }
+""",
+        "src/gen.rook": """namespace gen
+import meta
+import core
+import shapes
+@generator("txt") fn reader(file: meta.File) -> core.Result<String, String> {
+    return Ok("fn read(it: shapes.Shape) -> Int { return " + meta.copied(file.text, 1, 1) + "}")
+}
+""",
+        "src/page.rook": """import gen
+@generate gen.reader("sum.txt")
+""",
+        "assets/sum.txt": "it.size + it.area()",
+    }
+    marks = {}
+    for name, text in texts.items():
+        while mark := re.search(r"<([a-z]+)>(?=\w)", text):
+            before = text[:mark.start()]
+            if mark[1] != "T":
+                line = before.rfind("\n") + 1
+                marks[mark[1]] = (name, before.count("\n"), len(before[line:].encode("utf-16-le")) // 2)
+            text = before + text[mark.end():]
+        texts[name] = text
+        (root / name).write_text(text, encoding="utf-8")
+
+    def ask(*requests, opened=("src/main.rook", "src/shapes.rook"), changes=None):
+        messages = [{"id": 0, "method": "initialize", "params": {}}]
+        for name in opened:
+            messages.append({"method": "textDocument/didOpen", "params": {"textDocument": {
+                "uri": (root / name).as_uri(), "text": (changes or texts)[name]}}})
+        for i, (method, mark, extra) in enumerate(requests):
+            name, line, column = marks[mark] if isinstance(mark, str) else mark
+            messages.append({"id": i + 1, "method": "textDocument/" + method, "params": {
+                "textDocument": {"uri": (root / name).as_uri()}, "position": {"line": line, "character": column}, **extra}})
+        messages += [{"id": 99, "method": "shutdown"}, {"method": "exit"}]
+        payload = b""
+        for message in messages:
+            body = json.dumps({"jsonrpc": "2.0", **message}).encode()
+            payload += f"Content-Length: {len(body)}\r\n\r\n".encode() + body
+        stream = subprocess.run([rook, "lsp"], input=payload, capture_output=True, timeout=60, check=True).stdout
+        replies = {}
+        while stream:
+            header, stream = stream.split(b"\r\n\r\n", 1)
+            n = int(header.split(b":")[1])
+            message = json.loads(stream[:n])
+            replies[message.get("id", "news")] = message
+            stream = stream[n:]
+        return [replies[i + 1] for i in range(len(requests))]
+
+    def renamed(mark, name, changes=None):
+        reply, = ask(("rename", mark, {"newName": name}), changes=changes)
+        if "error" in reply:
+            return reply["error"]["message"]
+        after = dict(changes or texts)
+        for uri, edits in reply["result"]["changes"].items():
+            path, = [path for path in texts if uri.endswith(path)]
+            lines = [line.encode("utf-16-le") for line in after[path].split("\n")]
+            for edit in sorted(edits, key=lambda edit: -edit["range"]["start"]["character"]):
+                start, end = edit["range"]["start"], edit["range"]["end"]
+                line = lines[start["line"]]
+                lines[start["line"]] = line[:start["character"] * 2] + name.encode("utf-16-le") + line[end["character"] * 2:]
+            after[path] = "\n".join(line.decode("utf-16-le") for line in lines)
+        return after, reply["result"]["notes"]
+
+    def expect(mark, name, *replaced, notes=0):
+        reply = renamed(mark, name)
+        assert not isinstance(reply, str), (mark, reply)
+        after, said = reply
+        wanted = dict(texts)
+        for path, old, new in replaced:
+            assert old in wanted[path], old
+            wanted[path] = wanted[path].replace(old, new)
+        for path in texts:
+            assert after[path] == wanted[path], (mark, path, after[path])
+        assert len(said) == notes, said
+
+    main, shapes, test, _, _, asset = texts
+    expect("outer", "count", (main, "let size = 3", "let count = 3"), (main, "step + size", "step + count"), (main, "run(size)", "run(count)"), (main, "Big(size)))", "Big(count)))"))
+    expect("size", "wide", (main, "Big(size) => size", "Big(wide) => wide"))
+    expect("param", "x", (main, "(first: T) -> T { return first }", "(x: T) -> T { return x }"))
+    expect("scale", "times", (main, "s.scale", "s.times"), (shapes, "fn scale", "fn times"), (test, ".scale(", ".times("))
+    expect("round", "Disc", (main, "class Round", "class Disc"), (main, "describe(Round", "describe(Disc"))
+    expect("big", "Large", (main, "Big(", "Large("), (shapes, "Big(", "Large("))
+    expect("gold", "coins", (main, "gold", "coins"), notes=1)
+    expect("area", "surface", (main, "fn area", "fn surface"), (main, "shape.area", "shape.surface"), (shapes, "area", "surface"), (test, "area", "surface"), (asset, "area", "surface"), notes=1)
+    expect("extent", "width", (main, "shape.size", "shape.width"), (main, "this.size", "this.width"), (shapes, "var size", "var width"),
+           (shapes, "this.size", "this.width"), (asset, "size", "width"))
+    for mark, name, problem in [("outer", "run", "duplicate"), ("outer", "step", "would mean something else"), ("print", "x", "there is no name"),
+                                ("outer", "2x", "a name has"), ("scale", "Shape", "no longer compile"), ("shape", "Form", "in the code that @generate"), ("param", "both", "")]:
+        reply = renamed(mark, name)
+        assert problem == "" or isinstance(reply, str) and problem in reply, (mark, name, reply)
+    unsaved = {**texts, main: texts[main].replace("fn main() {", "fn main() {\n    print(s.scale(9))")}
+    after, _ = renamed("scale", "times", changes=unsaved)
+    assert after[main] == unsaved[main].replace("s.scale", "s.times")
+    broken = {**texts, main: texts[main] + "fn oops( {"}
+    assert "fix the errors first" in renamed("scale", "times", changes=broken)
+
+    uses, own, shown, declared, fixed = ask(
+        ("references", "scale", {}), ("references", "scale", {"context": {"includeDeclaration": False}}), ("documentHighlight", "outer", {}),
+        ("definition", "area", {}), ("prepareRename", (main, 12, 4), {}))
+    assert len(uses["result"]) == 3 and len(own["result"]) == 2 and len(shown["result"]) == 4
+    assert declared["result"]["range"]["start"] == {"line": marks["area"][1], "character": marks["area"][2]}
+    assert "must keep its name" in fixed["error"]["message"], fixed
+    line = texts[main].split("\n")
+    row = next(i for i, text in enumerate(line) if "s.scale(1, 2)" in text)
+    at = line[row].index("(1, 2)")
+    first, second, outside, made = ask(
+        ("signatureHelp", (main, row, at + 1), {}), ("signatureHelp", (main, row, at + 4), {}), ("signatureHelp", (main, row, at), {}),
+        ("signatureHelp", (main, 16, line[16].index("Round(") + 6), {}))
+    label = first["result"]["signatures"][0]["label"]
+    assert label == "fn scale(by: Int, more: Int = 1) -> Int" and first["result"]["activeParameter"] == 0
+    assert second["result"]["activeParameter"] == 1
+    assert [label[a:b] for a, b in (part["label"] for part in second["result"]["signatures"][0]["parameters"])] == ["by: Int", "more: Int = 1"]
+    assert outside["result"] is None and made["result"] is None, (outside, made)
+
+
 def lsp():
     Path("game/assets").mkdir(parents=True)
     Path("game/assets/hero.png").write_text("")

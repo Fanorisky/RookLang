@@ -10,8 +10,7 @@ std::string literal(const Expr& e) {
         return text.size() > 24 || text.find_first_of("\"\\$\n\r\t") != text.npos
                    ? "..."
                    : "\"" + text + "\"";
-    if (e.kind == E::Unary && e.children[0].children.empty())
-        return text + literal(e.children[0]);
+    if (e.kind == E::Unary && e.children[0].children.empty()) return text + literal(e.children[0]);
     bool simple = e.children.empty() && e.kind != E::Array && e.kind != E::Lambda;
     return simple && !text.starts_with("$") ? text : "...";
 }
@@ -53,7 +52,7 @@ std::string signature(const Fn& fn, const std::string& parent) {
     else if (fn.overrideMethod)
         head = "override fn ";
     return head + parent + fn.name.text + parameters(fn.generics, true) +
-               parameters(fn.params, false, fn.defaults) + " -> " + ret;
+           parameters(fn.params, false, fn.defaults) + " -> " + ret;
 }
 } // namespace
 
@@ -142,6 +141,19 @@ void Compilation::describe(const std::function<void(const SourceSymbol&)>& repor
                 for (size_t j = 0; j < obj.implements.size(); ++j)
                     sig += (j ? ", " : " implements ") + displayType(obj.implements[j]);
                 add(obj.name, obj.access, kind, sig);
+                if (obj.constructor)
+                    add(obj.name, obj.access, K::Constructor,
+                        obj.name.text +
+                            parameters(obj.constructor->params, false, obj.constructor->defaults));
+                else if ((obj.flavor == Flavor::Class || obj.flavor == Flavor::Struct) &&
+                         obj.base.empty()) {
+                    std::string list;
+                    for (auto& f : obj.fields)
+                        list += (list.empty() ? "" : ", ") + f.name.text +
+                                (f.type.empty() ? "" : ": " + displayType(f.type)) +
+                                (f.init ? " = " + literal(*f.init) : "");
+                    add(obj.name, obj.access, K::Constructor, obj.name.text + "(" + list + ")");
+                }
                 auto parent = obj.name.text + ".";
                 for (auto& fn : obj.methods)
                     function(fn, parent);

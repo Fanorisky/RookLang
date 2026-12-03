@@ -86,6 +86,12 @@ class Lower {
         auto label = member.access == Access::Private ? "private" : "protected";
         error(std::string("cannot access ") + label + " member '" + name + "'");
     }
+    void noteMember(const Expr& member, int cls) const {
+        if (!c.name) return;
+        const auto& text = member.token.text;
+        c.note(member.token.loc, c.memberPlace(cls, text.substr(0, text.find('<'))),
+               NameUse::Kind::Typed);
+    }
     void methodAccess(int index) {
         auto& method = c.bodies[index];
         access({method.owner, method.fn->access}, p.functions[index].name);
@@ -333,6 +339,7 @@ class Lower {
             return -1;
         }
         auto& selected = c.objects[cls]->variants[tag];
+        c.note(target.token.loc, selected.name.loc, NameUse::Kind::Typed);
         if (invocation)
             arity(*invocation, selected.params.size());
         else if (!selected.params.empty())
@@ -752,6 +759,7 @@ class Lower {
                     return -1;
                 }
             }
+            noteMember(target, cls);
             int slot = c.method(cls, name);
             // Generic methods are statically specialized for the declaring
             // class. Calls inside their bodies still dispatch virtual methods.
@@ -858,6 +866,7 @@ class Lower {
                     head.token.text != item.name.text)
                     continue;
                 Pattern result{item.name.text, variants.size()};
+                c.note(head.token.loc, item.name.loc, NameUse::Kind::Typed);
                 if (pat.kind == E::Call)
                     arity(pat, item.params.size());
                 else if (!item.params.empty())
@@ -1154,6 +1163,7 @@ class Lower {
         case E::Member: {
             if (enumClass(e) >= 0) return variant(e);
             if (initializing() && onThis(e)) {
+                noteMember(e, owner);
                 int field = c.field(owner, s);
                 if (inherited(field)) return readField(parentReg, p.classes[owner].base, field);
                 if (field < 0 || initial[field] < 0) error("field '" + s + "' not initialized");
@@ -1167,6 +1177,7 @@ class Lower {
                 emit(Op::Length, dst, obj);
                 return dst;
             }
+            noteMember(e, cls);
             int field = c.field(cls, s);
             if (cls >= 0 && c.objects[cls]->flavor == Flavor::Enum && s == "tag") return tagOf(obj);
             if (field >= 0) return readField(obj, cls, field);
@@ -1208,6 +1219,7 @@ class Lower {
         int field = direct ? c.field(owner, lhs.token.text) : -1;
         if (direct && !inherited(field)) {
             if (field < 0) error("unknown field '" + lhs.token.text + "'");
+            noteMember(lhs, owner);
             access(c.fieldAccess[owner][field], lhs.token.text);
             if (scopes.size() != 1) error("initialize required fields at constructor top level");
             if (compound && initial[field] < 0) error("field not initialized");
@@ -1246,6 +1258,7 @@ class Lower {
             index = c.field(cls, lhs.token.text);
             if (index < 0) error("unknown or read-only field '" + lhs.token.text + "'");
             access(c.fieldAccess[cls][index], lhs.token.text);
+            noteMember(lhs, cls);
             t = p.classes[cls].fields[index].type;
             if (compound) {
                 old = reg(t);

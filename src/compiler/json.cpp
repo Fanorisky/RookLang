@@ -52,9 +52,11 @@ void Compilation::checkJson(const std::string& type, bool decode, Loc loc,
     int id = p.classId(type);
     auto name = displayType(type);
     if (id >= 0 && objects[id]->flavor == Flavor::Enum) {
-        for (auto& variant : objects[id]->variants)
+        for (auto& variant : objects[id]->variants) {
+            note(variant.name.loc, variant.name.loc, NameUse::Kind::Data);
             for (auto& param : variant.params)
                 checkJson(param.type, decode, variant.name.loc, seen);
+        }
         return;
     }
     if (id < 0 || objects[id]->flavor != Flavor::Struct)
@@ -70,6 +72,7 @@ void Compilation::checkJson(const std::string& type, bool decode, Loc loc,
         if (field.access != Access::Public)
             fail(field.name.loc,
                  "JSON cannot access private field '" + name + "." + field.name.text + "'");
+        note(field.name.loc, field.name.loc, NameUse::Kind::Data);
         checkJson(field.type, decode, field.name.loc, seen);
     }
 }

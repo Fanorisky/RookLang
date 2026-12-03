@@ -1,5 +1,6 @@
 #include "compiler.hpp"
 #include "rook/plugin_contract.hpp"
+#include <sstream>
 #include <algorithm>
 #include <cctype>
 #include <set>
@@ -8,7 +9,8 @@ namespace rook {
 namespace {
 using namespace ast;
 using Names = std::map<std::string, std::string>;
-using Scope = std::set<std::string>;
+// The locals with the places that declare them.
+using Scope = std::map<std::string, Loc>;
 struct Symbols {
     Names local, exported;
 };
@@ -31,14 +33,37 @@ std::string qualified(const Expr& e, const Scope& scope) {
     auto name = qualified(e.children.front(), scope);
     return name.empty() ? "" : name + "." + e.token.text;
 }
+// Reports what names mean while they are replaced.
+struct Trace {
+    const Compilation& c;
+    std::map<std::string, Loc> declared;
+};
+Scope scopeOf(const std::vector<std::string>& names, const std::vector<Loc>& places) {
+    Scope scope;
+    for (size_t i = 0; i < names.size(); ++i)
+        scope[names[i]] = i < places.size() ? places[i] : nowhere;
+    return scope;
+}
 struct Resolver {
     const Names& names;
-    Scope typeParams{};
+    const Trace* trace = nullptr;
+    std::set<std::string> typeParams{};
     Resolver nested(const std::vector<Slot>& params) const {
         Resolver child = *this;
         for (auto& p : params)
             child.typeParams.insert(p.name);
         return child;
+    }
+    void local(Scope& scope, const std::string& name, Loc place) const {
+        scope[name] = place;
+        if (trace) trace->c.note(place, place);
+    }
+    void global(Loc use, const std::string& name) const {
+        if (!trace) return;
+        auto it = names.find(name);
+        if (it == names.end()) return;
+        auto place = trace->declared.find(it->second);
+        if (place != trace->declared.end()) trace->c.note(use, place->second);
     }
 
     void type(std::string& t) const {
@@ -66,6 +91,7 @@ struct Resolver {
             auto bracket = key.find('<');
             if (names.contains(key.substr(0, bracket)) &&
                 (bracket == key.npos || key.back() == '>')) {
+                global(e.token.loc, key.substr(0, bracket));
                 type(key);
                 e.kind = E::Name;
                 e.token.text = std::move(key);
@@ -73,6 +99,9 @@ struct Resolver {
                 return;
             }
         }
+        if (trace && e.kind == E::Name)
+            if (auto it = locals.find(e.token.text); it != locals.end())
+                trace->c.note(e.token.loc, it->second);
         if (e.kind == E::Name && e.token.text.find('<') != std::string::npos) type(e.token.text);
         if (e.kind == E::Member) {
             auto angle = e.token.text.find('<');
@@ -86,7 +115,8 @@ struct Resolver {
             auto scope = locals;
             for (auto& p : e.params) {
                 if (!p.type.empty()) type(p.type);
-                scope.insert(p.name);
+                const auto index = size_t(&p - e.params.data());
+                local(scope, p.name, index < e.places.size() ? e.places[index] : nowhere);
             }
             type(e.result);
             statements(e.body, std::move(scope));
@@ -105,7 +135,7 @@ struct Resolver {
     }
     void pattern(Expr& e, Scope& scope) const {
         if (e.kind == E::Name) {
-            scope.insert(e.token.text);
+            local(scope, e.token.text, e.token.loc);
             return;
         }
         if (e.kind == E::Call) {
@@ -123,10 +153,10 @@ struct Resolver {
             type(s.type);
             for (auto& e : s.exprs)
                 expression(e, scope);
-            if (s.kind == S::Decl) scope.insert(s.name);
+            if (s.kind == S::Decl) local(scope, s.name, s.place);
             if (!s.body.empty()) {
                 auto child = scope;
-                if (s.kind == S::For) child.insert(s.name);
+                if (s.kind == S::For) local(child, s.name, s.place);
                 statements(s.body, std::move(child));
             }
             if (!s.other.empty()) statements(s.other, scope);
@@ -141,7 +171,7 @@ struct Resolver {
             if (!p.type.empty()) child.type(p.type);
             size_t index = size_t(&p - fn.params.data()), first = fn.params.size() - fn.defaults.size();
             if (index >= first) child.expression(fn.defaults[index - first], scope);
-            scope.insert(p.name);
+            local(scope, p.name, index < fn.places.size() ? fn.places[index] : nowhere);
         }
         child.type(fn.result);
         child.statements(fn.body, std::move(scope));
@@ -171,7 +201,10 @@ struct Resolver {
     }
     void module(Module& m) const {
         for (auto& macro : m.macros) {
-            Scope params(macro.params.begin(), macro.params.end());
+            const auto params = scopeOf(macro.params, macro.places);
+            if (trace)
+                for (auto& place : macro.places)
+                    trace->c.note(place, place);
             expression(macro.body, params);
         }
         for (auto& k : m.constants) {
@@ -185,6 +218,70 @@ struct Resolver {
     }
 };
 } // namespace
+void Compilation::note(Loc use, Loc declared, NameUse::Kind kind) const {
+    if (!name || use.line <= 0 || declared.line <= 0) return;
+    NameUse found{use, declared, kind};
+    const auto written = [&](Loc& loc, std::string& path) {
+        const auto origin = origins.find(loc.file);
+        if (origin == origins.end()) return true;
+        auto [it, missing] = copiedLines.try_emplace(loc.file);
+        if (missing) {
+            std::istringstream lines(origin->second.code);
+            int number = 1;
+            for (std::string line; std::getline(lines, line);) {
+                ++number;
+                if (auto place = origin->second.marked(line)) it->second.emplace(number, *place);
+            }
+        }
+        const auto place = it->second.find(loc.line);
+        if (place == it->second.end()) return false;
+        path = place->second.first;
+        loc.line = place->second.second.line;
+        loc.column += place->second.second.column - 1;
+        while (origins.contains(loc.file))
+            loc.file = origins.at(loc.file).at.file;
+        return true;
+    };
+    if (written(found.loc, found.path) && written(found.declared, found.declaredPath)) name(found);
+}
+// The members of all types, and which methods stand for each other.
+void Compilation::noteMembers() const {
+    std::map<std::string, const Object*> types;
+    for (auto& m : modules) {
+        for (auto& [use, declared] : m.parameters)
+            note(use, declared);
+        for (auto& obj : m.objects)
+            types.emplace(obj.name.text, &obj);
+    }
+    for (auto& [_, type] : types) {
+        for (auto& field : type->fields)
+            note(field.name.loc, field.name.loc, NameUse::Kind::Member);
+        for (auto& variant : type->variants) {
+            note(variant.name.loc, variant.name.loc, NameUse::Kind::Member);
+            for (auto& place : variant.places)
+                note(place, place);
+        }
+        std::map<std::string, Loc> first;
+        std::set<const Object*> seen;
+        auto visit = [&](auto& self, const Object* obj) -> void {
+            if (!obj || !seen.insert(obj).second) return;
+            for (auto& fn : obj->methods) {
+                if (fn.name.text.starts_with("$")) continue;
+                auto place = first.emplace(fn.name.text, fn.name.loc).first->second;
+                if (obj == type) note(fn.name.loc, fn.name.loc, NameUse::Kind::Member);
+                if (obj != type) note(fn.name.loc, place, NameUse::Kind::Same);
+            }
+            auto next = [&](const std::string& parent) {
+                auto it = types.find(baseName(parent));
+                self(self, it == types.end() ? nullptr : it->second);
+            };
+            next(obj->base);
+            for (auto& contract : obj->implements)
+                next(contract);
+        };
+        visit(visit, type);
+    }
+}
 void substitute(std::string& type, const Names& mapping) {
     Resolver{mapping}.type(type);
 }
@@ -274,6 +371,7 @@ Compilation::ImportScope Compilation::importScope(size_t module, size_t index) c
 }
 void Compilation::resolveModules() {
     std::vector<Symbols> symbols(modules.size());
+    Trace trace{*this, {}};
     for (size_t i = 0; i < modules.size(); ++i) {
         auto& m = modules[i];
         const auto id = moduleIds[i] + "::";
@@ -296,6 +394,11 @@ void Compilation::resolveModules() {
             if (access == Access::Public && (!i || original != "main")) {
                 symbols[i].exported.emplace(original, resolved);
                 exporters[original].insert(int(i));
+            }
+            if (name && !original.starts_with("$")) {
+                trace.declared.emplace(resolved, token.loc);
+                note(token.loc, token.loc);
+                if (entry || external) note(token.loc, token.loc, NameUse::Kind::Fixed);
             }
             token.text = resolved;
         };
@@ -337,6 +440,7 @@ void Compilation::resolveModules() {
                     m.functions.end())
                 fail(check.loc, "unknown function '" + check.text + "' in @asset");
             check.text = it->second;
+            if (name) note(check.loc, trace.declared.at(check.text));
         };
         for (auto& fn : m.functions)
             link(fn);
@@ -348,6 +452,7 @@ void Compilation::resolveModules() {
             if (it == symbols[i].local.end())
                 fail(obj.derivable->loc, "unknown function '" + obj.derivable->text + "' in @derivable");
             obj.derivable->text = it->second;
+            if (name) note(obj.derivable->loc, trace.declared.at(it->second));
         }
     }
     for (bool grown = true; grown;) {
@@ -415,10 +520,15 @@ void Compilation::resolveModules() {
                 visible[i].insert(resolved);
             else
                 qualifiers[i][name.substr(0, dot)].push_back(name.substr(dot + 1));
-        Resolver{names}.module(m);
+        const Resolver resolver{names, name ? &trace : nullptr};
+        if (name)
+            for (auto& token : m.references)
+                resolver.global(token.loc, token.text);
+        resolver.module(m);
         if (std::ranges::any_of(m.objects, [](auto& obj) { return obj.derivable.has_value(); }) ||
             std::ranges::any_of(origins, [&](auto& item) { return item.second.library == int(i); }))
             scopes.emplace(int(i), std::move(names));
     }
+    if (name) noteMembers();
 }
 } // namespace rook

@@ -35,7 +35,7 @@ void emitC(const Program& p, std::ostream& out);
 void strip(Program& p);
 
 struct SourceSymbol {
-    enum class Kind { Class, Struct, Interface, Enum, Variant, Field, Constant, Function, Method };
+    enum class Kind { Class, Struct, Interface, Enum, Variant, Field, Constant, Function, Method, Constructor };
     Kind kind;
     std::string name, prefix, signature;
     Loc loc;
@@ -43,6 +43,25 @@ struct SourceSymbol {
     bool asset = false;
     // Written by a library. The location is the annotation.
     bool generated = false;
+};
+// A place that names a declaration. The place of the declaration is a use too.
+struct NameUse {
+    enum class Kind {
+        // What the text says. A Typed use at the same place knows better.
+        Named,
+        Typed,
+        // Methods that stand for each other through a class or interface.
+        Same,
+        // The place of a declaration: a field, method or variant, a name that the system or
+        // a library looks for, and a name that data files hold too.
+        Member,
+        Fixed,
+        Data
+    };
+    Loc loc, declared;
+    Kind kind = Kind::Named;
+    // Set for a place in a file that @generate read. The line and column are those of that file.
+    std::string path{}, declaredPath{};
 };
 struct TestCase {
     std::string name;
@@ -107,6 +126,7 @@ struct CompileOptions {
     // Optional declaration index in source spelling, before specialization.
     std::function<void(const SourceSymbol&)> symbol;
     std::function<void(const TestCase&)> test;
+    std::function<void(const NameUse&)> name{};
     // Only the project's own code is reported, not packages or the SDK.
     std::function<void(const AssetUse&)> asset{};
     std::function<void(const Warning&)> warning{};

@@ -88,6 +88,7 @@ struct Compilation {
         std::vector<std::pair<std::string, std::string>> sources{};
         // The place that a line starting with "//# " above the given one names.
         std::optional<std::pair<std::string, Loc>> source(Loc at) const;
+        std::optional<std::pair<std::string, Loc>> marked(std::string line) const;
         std::string explain(const std::string& message, int line) const;
     };
     std::map<int, Origin> origins;
@@ -151,6 +152,14 @@ struct Compilation {
     std::map<int, AssetParameter> assetFunctions, assetExternals;
     std::function<void(const AssetUse&)> reportAsset;
     std::function<void(const Warning&)> warn;
+
+    std::function<void(const NameUse&)> name;
+    // Generated file -> line -> the place that the line was copied from.
+    mutable std::map<int, std::map<int, std::pair<std::string, Loc>>> copiedLines;
+    void note(Loc use, Loc declared, NameUse::Kind kind = NameUse::Kind::Named) const;
+    // Where a class or what it inherits declares a field or method.
+    Loc memberPlace(int cls, const std::string& name) const;
+    void noteMembers() const;
 
     [[noreturn]] void fail(Loc loc, const std::string& message) const;
     // Two types that read alike are followed by the file that declares them.

@@ -361,7 +361,9 @@ Stops are line-based. Statements on one line may share a stop. A variable can ke
 
 Associate `.rook` files with the `rook` language ID. Start `["rook", "lsp"]` from the directory containing `rook.json`. The server uses JSON-RPC over standard input and output, with `Content-Length` framing and full-document synchronization.
 
-The server publishes diagnostics on open and change. It supports completion, hover, go-to-definition, document symbols, and formatting. After a dot it lists the members of that value, also while the line does not compile yet. Inside `down("")` it lists the keys, and inside `texture("")` the matching files of the `assets` directory. This needs Rook 0.4. Member lookup by name can resolve to the first declaration when classes reuse a name. During a syntax error, completion may use the last successful compilation. A diagnostic reports the first error from each compilation.
+The server publishes diagnostics on open and change. It supports completion, hover, go-to-definition, references, highlights, rename, signature help, document symbols, and formatting. After a dot it lists the members of that value, also while the line does not compile yet. Inside `down("")` it lists the keys, and inside `texture("")` the matching files of the `assets` directory. This needs Rook 0.4. While a file does not compile, go-to-definition looks names up by their text and can find the wrong member. During a syntax error, completion may use the last successful compilation. A diagnostic reports the first error from each compilation.
+
+References and rename cover all files of the project, also tests and files that are not saved. A method changes together with the methods that it overrides or implements. After a rename the server compiles the project again in memory. It refuses the change if something no longer compiles or a name would mean something else, and it refuses names from libraries, packages and generated code. The reply lists places that nobody can decide yet in `notes`, such as a generic function that is never called.
 
 ## Installation and updates
 

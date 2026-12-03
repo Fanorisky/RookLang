@@ -15,6 +15,9 @@ class Parser {
     size_t at = 0;
     int depth = 0;
     Roles* roles;
+    std::vector<Token> references;
+    std::vector<std::pair<Loc, Loc>> uses;
+    std::vector<Token> generics;
     void mark(Loc loc, Role role) {
         if (roles) (*roles)[{loc.line, loc.column}] = role;
     }
@@ -54,6 +57,24 @@ class Parser {
             name += "." + id().text;
         return name;
     }
+    std::string reference() {
+        auto name = pathName();
+        const auto place = ts[at - 1].loc;
+        auto param = std::find_if(generics.rbegin(), generics.rend(),
+                                  [&](auto& token) { return token.text == name; });
+        if (param != generics.rend())
+            uses.emplace_back(place, param->loc);
+        else
+            references.push_back({Kind::Id, name, place});
+        return name;
+    }
+    // The type parameters of a declaration end with it.
+    struct Generics {
+        Parser& p;
+        size_t before;
+        explicit Generics(Parser& p) : p(p), before(p.generics.size()) {}
+        ~Generics() { p.generics.resize(before, Token{}); }
+    };
     void closeAngles() {
         mark(cur().loc, Role::Angle);
         if (is(">=")) {
@@ -71,6 +92,8 @@ class Parser {
             for (auto& p : params)
                 if (p.name == token.text) error("duplicate type parameter");
             params.push_back({eat(":") ? type() : "", token.text});
+            uses.emplace_back(token.loc, token.loc);
+            generics.push_back(std::move(token));
         } while (eat(","));
         closeAngles();
         return params;
@@ -134,7 +157,7 @@ class Parser {
             want(")");
             return items.size() == 1 ? items.front() : tupleType(items);
         }
-        auto name = pathName();
+        auto name = reference();
         if (is("<")) name += typeArgs();
         return name;
     }
@@ -166,6 +189,7 @@ class Parser {
             s.kind = S::Decl;
             s.token = items[i].token;
             s.name = s.token.text;
+            s.place = s.token.loc;
             s.mut = mut;
             s.exprs.push_back(std::move(element));
             out.push_back(std::move(s));
@@ -301,6 +325,7 @@ class Parser {
             Fn fn{};
             parameters(fn);
             lambda.params = std::move(fn.params);
+            lambda.places = std::move(fn.places);
             lambda.result = eat("->") ? type() : "Void";
             lambda.body = block();
             return lambda;
@@ -414,6 +439,7 @@ class Parser {
         if (eat("let") || eat("var")) {
             s.kind = S::Decl;
             s.mut = s.token.text == "var";
+            s.place = cur().loc;
             s.name = id().text;
             if (eat(":")) s.type = type();
             want("=");
@@ -447,7 +473,10 @@ class Parser {
         } else if (eat("for")) {
             s.kind = S::For;
             std::optional<Expr> pattern;
-            if (is("(")) pattern = tuplePattern();
+            if (is("("))
+                pattern = tuplePattern();
+            else
+                s.place = cur().loc;
             s.name = pattern ? "$item" : id().text;
             want("in");
             s.exprs.push_back(expression());
@@ -485,6 +514,7 @@ class Parser {
         want("(");
         if (!is(")")) do {
                 auto name = id();
+                f.places.push_back(name.loc);
                 f.params.push_back({eat(":") ? type() : "", name.text});
                 if (is("=")) {
                     if (!defaults) error("default values require a function, method or constructor");
@@ -505,7 +535,7 @@ class Parser {
     Generate generation() {
         at += 2;
         Generate mark{cur(), {}};
-        mark.function.text = pathName();
+        mark.function.text = reference();
         want("(");
         if (cur().kind != Kind::String || cur().text.empty())
             error("@generate expects the name of a file in quotes first");
@@ -552,7 +582,7 @@ class Parser {
             else
                 do {
                     auto token = cur();
-                    token.text = pathName();
+                    token.text = reference();
                     marks.derives.push_back(std::move(token));
                 } while (eat(",") && !is(")"));
             want(")");
@@ -592,6 +622,7 @@ class Parser {
         f.asset = std::move(asset);
     }
     Fn function(bool over = false, bool ext = false) {
+        Generics scope(*this);
         Fn f{};
         f.async = eat("async");
         f.coroutine = eat("coroutine");
@@ -618,8 +649,10 @@ class Parser {
         auto name = id();
         want("(");
         std::vector<std::string> params;
+        std::vector<Loc> places;
         if (!is(")")) do {
                 auto param = id();
+                places.push_back(param.loc);
                 if (std::ranges::find(params, param.text) != params.end())
                     error("duplicate macro parameter");
                 params.push_back(param.text);
@@ -628,7 +661,7 @@ class Parser {
         want("=>");
         auto body = expression();
         end();
-        return {name, access, std::move(params), std::move(body)};
+        return {name, access, std::move(params), std::move(body), std::move(places)};
     }
     Fn operatorMethod(bool over) {
         Fn f{};
@@ -662,6 +695,7 @@ class Parser {
         return Access::Public;
     }
     Object contract(bool trait) {
+        Generics scope(*this);
         Object obj{};
         obj.flavor = trait ? Flavor::Trait : Flavor::Interface;
         obj.name = id();
@@ -686,6 +720,7 @@ class Parser {
         return obj;
     }
     Object enumeration() {
+        Generics scope(*this);
         Object obj{};
         obj.flavor = Flavor::Enum;
         obj.name = id();
@@ -708,13 +743,14 @@ class Parser {
             auto name = id();
             Fn payload{};
             if (is("(")) parameters(payload);
-            obj.variants.push_back({name, std::move(payload.params), offset});
+            obj.variants.push_back({name, std::move(payload.params), offset, std::move(payload.places)});
             offset += obj.variants.back().params.size();
             if (!eat(",")) end();
         }
         return obj;
     }
     Object object() {
+        Generics scope(*this);
         Object obj{};
         if (ts[at - 1].text == "struct") obj.flavor = Flavor::Struct;
         obj.name = id();
@@ -798,12 +834,14 @@ class Parser {
                 if (!tests.insert(cur().text).second)
                     error("duplicate test name '" + cur().text + "'");
                 f.testName = ts[at++].text;
-                size_t before = constants.size();
+                size_t before = constants.size(), named = references.size();
                 f.body = block();
                 if (includeTests)
                     m.functions.push_back(std::move(f));
-                else
+                else {
                     constants.erase(constants.begin() + before, constants.end());
+                    references.resize(named, Token{});
+                }
                 continue;
             }
             if (is("@") && ts[at + 1].text == "generate") {
@@ -878,6 +916,8 @@ class Parser {
             m.objects.back().derivable = std::move(marks.derivable);
         }
         m.constants = std::move(constants);
+        m.references = std::move(references);
+        m.parameters = std::move(uses);
         return m;
     }
 };

@@ -1,10 +1,12 @@
 #include "lsp.hpp"
 #include "assets.hpp"
 #include "members.hpp"
+#include "names.hpp"
 #include "project.hpp"
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -107,12 +109,17 @@ struct LanguageServer::State {
         J document = J::array();
         std::set<std::string> loaders{};
         Members members{};
+        std::map<std::string, std::string> constructors{};
     };
     std::map<fs::path, Index> indices;
     Index index(const Program& p, const std::vector<SourceSymbol>& symbols) const {
         using K = SourceSymbol::Kind;
         Index result;
         for (auto& s : symbols) {
+            if (s.kind == K::Constructor) {
+                result.constructors.try_emplace(s.prefix + s.name, s.signature);
+                continue;
+            }
             result.members.add(s);
             // CompletionItemKind and SymbolKind have distinct numberings.
             auto kinds = [](K kind) -> std::pair<int, int> {
@@ -135,6 +142,8 @@ struct LanguageServer::State {
                     return {2, 6};
                 case K::Function:
                     return {3, 12};
+                case K::Constructor:
+                    break;
                 }
                 return {1, 13};
             };
@@ -162,6 +171,204 @@ struct LanguageServer::State {
         return result;
     }
 
+    // What the names in a file mean since it last compiled, and those of the whole project.
+    std::map<fs::path, std::pair<std::string, Names>> meanings;
+    Names whole;
+    Names::Overlay overlay() const { return {files.begin(), files.end()}; }
+    Names::Place placeAt(const fs::path& file, const J& pos) const {
+        const auto line = lineAt(files.at(file), pos.at("line"));
+        size_t at = 0;
+        for (int left = pos.at("character"); at < line.size() && left > 0; ++at)
+            left -= units(line[at]);
+        return {file.string(), pos.at("line").get<int>() + 1, int(at) + 1};
+    }
+    J placed(const Names::Place& place, int length) const {
+        const fs::path file = place.path;
+        const Loc loc{0, place.line, place.column};
+        int col = place.column - 1;
+        if (files.contains(file))
+            col = column(files.at(file), loc);
+        else if (std::ifstream in(file, std::ios::binary); in)
+            col = column({std::istreambuf_iterator<char>(in), {}}, loc);
+        return {{"uri", uriOf(place.path)}, {"range", range(place.line - 1, col, length)}};
+    }
+    // The names of the file, if it did not change since they were found.
+    const Names* current(const fs::path& file) const {
+        auto it = meanings.find(file);
+        return it != meanings.end() && it->second.first == files.at(file) ? &it->second.second
+                                                                          : nullptr;
+    }
+    std::optional<J> names(const std::string& method, const fs::path& file, const J& params) {
+        const auto at = placeAt(file, params.at("position"));
+        if (method == "textDocument/definition" || method == "textDocument/documentHighlight") {
+            const auto* known = current(file);
+            if (!known) return std::nullopt;
+            const auto start = known->nameAt(at);
+            if (!start.line) return std::nullopt;
+            const int length = int(known->textAt(start).size());
+            J out = J::array();
+            if (method == "textDocument/documentHighlight") {
+                for (auto& use : known->uses(start))
+                    if (use.place.path == start.path)
+                        out.push_back(
+                            {{"range", placed(use.place, length).at("range")}, {"kind", 1}});
+                return out;
+            }
+            for (auto& place : known->declared(start))
+                out.push_back(placed(place, length));
+            return out.size() == 1 ? out.front() : out;
+        }
+        try {
+            whole.read(file, overlay());
+        } catch (const Diagnostic& e) {
+            whole.clear();
+            if (method == "textDocument/prepareRename") return J();
+            throw std::runtime_error("fix the errors first: " + std::string(e.what()));
+        }
+        const auto start = whole.nameAt(at);
+        const int length = int(whole.textAt(start).size());
+        if (method == "textDocument/prepareRename") {
+            if (!start.line) return J();
+            if (const auto problem = whole.fixed(start); !problem.empty())
+                throw std::runtime_error(problem);
+            return J{{"range", placed(start, length).at("range")},
+                     {"placeholder", whole.textAt(start)}};
+        }
+        if (!start.line) {
+            if (method == "textDocument/references") return J::array();
+            throw std::runtime_error("there is no name to change here");
+        }
+        if (method == "textDocument/references") {
+            const bool all = !params.contains("context") ||
+                             params.at("context").value("includeDeclaration", true);
+            J out = J::array();
+            for (auto& use : whole.uses(start))
+                if (all || !use.declaration) out.push_back(placed(use.place, length));
+            return out;
+        }
+        const auto result = whole.rename(start, params.at("newName").get<std::string>());
+        if (!result.problem.empty()) throw std::runtime_error(result.problem);
+        J edits = J::object();
+        for (auto& edit : result.edits) {
+            auto place = placed(edit.place, int(edit.length));
+            edits[place.at("uri").get<std::string>()].push_back(
+                {{"range", place.at("range")}, {"newText", params.at("newName")}});
+        }
+        return J{{"changes", edits}, {"notes", result.notes}};
+    }
+    // The call around a position, and which of its arguments is written there.
+    J signature(const fs::path& file, const J& pos,
+                const std::map<std::string, Symbol>& known) const {
+        const auto& text = files.at(file);
+        const auto line = lineAt(text, pos.at("line"));
+        const auto until =
+            size_t(line.data() - text.data()) + size_t(placeAt(file, pos).column - 1);
+        struct Open {
+            char bracket;
+            size_t at;
+            int commas = 0;
+        };
+        std::vector<Open> open;
+        // Quotes and the code inside of them, as in "a ${b(1)} c".
+        bool quoted = false;
+        for (size_t i = 0; i < until; ++i) {
+            const char c = text[i];
+            if (quoted) {
+                if (c == '\\')
+                    ++i;
+                else if (c == '"' || c == '\n')
+                    quoted = false;
+                else if (c == '$' && i + 1 < until && text[i + 1] == '{') {
+                    quoted = false;
+                    open.push_back({'$', i++});
+                }
+                continue;
+            }
+            if (c == '/' && i + 1 < until && text[i + 1] == '/') {
+                while (i < until && text[i] != '\n')
+                    ++i;
+                continue;
+            }
+            if (c == '"')
+                quoted = true;
+            else if (c == '(' || c == '[' || c == '{')
+                open.push_back({c, i});
+            else if ((c == ')' || c == ']' || c == '}') && !open.empty()) {
+                quoted = open.back().bracket == '$';
+                open.pop_back();
+            } else if (c == ',' && !open.empty())
+                ++open.back().commas;
+        }
+        while (!open.empty() && open.back().bracket == '[')
+            open.pop_back();
+        if (open.empty() || open.back().bracket != '(') return nullptr;
+        auto end = open.back().at;
+        auto id = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+        if (end && text[end - 1] == '>')
+            for (int depth = 0; end;) {
+                --end;
+                if (text[end] == '>') ++depth;
+                if (text[end] == '<' && !--depth) break;
+            }
+        auto start = end;
+        while (start && id(text[start - 1]))
+            --start;
+        const auto name = text.substr(start, end - start);
+        if (name.empty()) return nullptr;
+        auto before = start;
+        while (before && text[before - 1] == ' ')
+            --before;
+        // The place that declares a function is no call.
+        if (before >= 2 && text.compare(before - 2, 2, "fn") == 0 &&
+            (before == 2 || !id(text[before - 3])))
+            return nullptr;
+        std::string found;
+        if (start && text[start - 1] == '.' && indices.contains(file)) {
+            for (auto& item : indices.at(file).members.of(text, start - 1))
+                if (item.name == name && item.kind == SourceSymbol::Kind::Method)
+                    found = item.signature;
+        }
+        if (found.empty()) {
+            while (start && (id(text[start - 1]) || text[start - 1] == '.'))
+                --start;
+            const auto whole = text.substr(start, end - start);
+            if (indices.contains(file)) {
+                auto& constructors = indices.at(file).constructors;
+                if (auto it = constructors.find(whole); it != constructors.end())
+                    found = it->second;
+            }
+            if (auto it = known.find(whole); found.empty() && it != known.end())
+                found = it->second.signature;
+        }
+        const auto first = found.find('(');
+        if (first == found.npos) return nullptr;
+        J parameters = J::array();
+        auto wide = [&](size_t offset) {
+            int n = 0;
+            for (unsigned char c : std::string_view(found).substr(0, offset))
+                n += units(c);
+            return n;
+        };
+        size_t from = first + 1;
+        int depth = 0;
+        quoted = false;
+        for (size_t i = from; i < found.size(); ++i) {
+            const char c = found[i];
+            if (c == '"') quoted = !quoted;
+            if (quoted) continue;
+            if (!depth && (c == ',' || c == ')')) {
+                if (i > from) parameters.push_back({{"label", J::array({wide(from), wide(i)})}});
+                if (c == ')') break;
+                from = i + 2;
+            }
+            if (c == '(' || c == '[' || c == '<') ++depth;
+            if (c == ')' || c == ']' || (c == '>' && found[i - 1] != '-')) --depth;
+        }
+        return {{"signatures", J::array({{{"label", found}, {"parameters", parameters}}})},
+                {"activeSignature", 0},
+                {"activeParameter", open.back().commas}};
+    }
+
     bool stopping = false;
     void report(const fs::path& file, const std::string& uri) {
         J diagnostics = J::array();
@@ -174,12 +381,20 @@ struct LanguageServer::State {
             };
             std::vector<SourceSymbol> symbols;
             proj.opts.symbol = [&](const auto& s) { symbols.push_back(s); };
+            std::vector<NameUse> meant;
+            proj.opts.name = [&](const NameUse& use) {
+                if (!use.loc.file || use.kind == NameUse::Kind::Same) meant.push_back(use);
+            };
             AssetLog named;
             named.collect(proj.opts);
             std::vector<Warning> warnings;
             proj.opts.warning = [&](const Warning& warning) { warnings.push_back(warning); };
             auto program = compile(file, proj.opts);
             indices[file] = index(program, symbols);
+            auto& [text, meaning] = meanings[file];
+            text = files.at(file);
+            meaning.clear();
+            meaning.add(program, meant, overlay(), false);
             for (auto& warning : warnings) {
                 if (warning.loc.file != 0 || !warning.path.empty()) continue;
                 int width = warning.kind == Warning::Kind::Key ? 2 : 0;
@@ -247,7 +462,8 @@ struct LanguageServer::State {
         }
         if (line[open] != '(') return std::nullopt;
         size_t start = open;
-        while (start && (std::isalnum(static_cast<unsigned char>(line[start - 1])) || line[start - 1] == '_'))
+        while (start && (std::isalnum(static_cast<unsigned char>(line[start - 1])) ||
+                         line[start - 1] == '_'))
             --start;
         const std::string function(line.substr(start, open - start));
         J items = J::array();
@@ -341,6 +557,10 @@ struct LanguageServer::State {
                       {"documentSymbolProvider", true},
                       {"definitionProvider", true},
                       {"documentFormattingProvider", true},
+                      {"referencesProvider", true},
+                      {"documentHighlightProvider", true},
+                      {"renameProvider", {{"prepareProvider", true}}},
+                      {"signatureHelpProvider", {{"triggerCharacters", J::array({"(", ","})}}},
                       {"completionProvider", {{"triggerCharacters", J::array({"\"", "."})}}}};
             return reply({{"capabilities", caps},
                           {"serverInfo", {{"name", "rook"}, {"version", ROOK_VERSION}}}});
@@ -357,6 +577,7 @@ struct LanguageServer::State {
             if (method == "textDocument/didClose") {
                 files.erase(file);
                 indices.erase(file);
+                meanings.erase(file);
                 send({{"jsonrpc", "2.0"},
                       {"method", "textDocument/publishDiagnostics"},
                       {"params", {{"uri", uri}, {"diagnostics", J::array()}}}});
@@ -383,7 +604,14 @@ struct LanguageServer::State {
                          {"end", {{"line", lines}, {"character", 0}}}};
                 return reply(J::array({{{"range", all}, {"newText", result}}}));
             }
+            if (method == "textDocument/references" || method == "textDocument/prepareRename" ||
+                method == "textDocument/rename" || method == "textDocument/documentHighlight")
+                return reply(this->names(method, file, params).value_or(J()));
+            if (method == "textDocument/definition")
+                if (auto place = this->names(method, file, params)) return reply(*place);
             auto names = symbols(file);
+            if (method == "textDocument/signatureHelp")
+                return reply(signature(file, params.at("position"), names));
             if (method == "textDocument/completion") {
                 if (auto items = assets(file, params.at("position"))) return reply(*items);
                 auto items = after(file, params.at("position"), names).value_or(J());
@@ -405,11 +633,10 @@ struct LanguageServer::State {
                       "extern",  "namespace",   "as",     "interface", "trait",   "implements",
                       "enum",    "match",       "struct", "operator",  "public",  "protected",
                       "private", "constructor", "super",  "coroutine", "yield",   "async",
-                      "await",   "macro",
-                      "const",   "comptime",    "test"})
+                      "await",   "macro",       "const",  "comptime",  "test"})
                     items.push_back({{"label", keyword}, {"kind", 14}});
-                for (auto type : {"Int", "Float", "Float32", "Bool", "String", "Void",
-                                  "Coroutine", "Task"})
+                for (auto type :
+                     {"Int", "Float", "Float32", "Bool", "String", "Void", "Coroutine", "Task"})
                     items.push_back({{"label", type}, {"kind", 7}});
                 return reply(items);
             }

@@ -80,6 +80,20 @@ int Compilation::field(int cls, const std::string& name) const {
         if (fields[j].name == name) return int(j);
     return -1;
 }
+Loc Compilation::memberPlace(int cls, const std::string& name) const {
+    const auto named = [&](auto& item) { return item.name.text == name; };
+    for (int id = cls; id >= 0; id = p.classes[id].base) {
+        auto& obj = *objects[id];
+        if (auto it = std::ranges::find_if(obj.fields, named); it != obj.fields.end()) return it->name.loc;
+        if (auto it = std::ranges::find_if(obj.methods, named); it != obj.methods.end())
+            return it->name.loc;
+        // Default methods of a trait.
+        for (auto& contract : obj.implements)
+            if (const int parent = p.classId(contract); parent >= 0)
+                if (auto place = memberPlace(parent, name); place.line > 0) return place;
+    }
+    return ast::nowhere;
+}
 int Compilation::declare(const ast::Fn& f, int owner) {
     Function fn{};
     fn.name = f.name.text;
@@ -666,6 +680,7 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Extend&
     }
     c.generateModules(opts);
     if (opts.symbol) c.describe(opts.symbol);
+    c.name = opts.name;
     c.resolveModules();
     c.derive(opts);
     c.inferParameters();

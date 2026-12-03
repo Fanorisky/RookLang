@@ -4,6 +4,8 @@
 #include <utility>
 
 namespace rook::ast {
+// The place of something that no source names.
+inline constexpr Loc nowhere{0, 0, 0};
 enum class Kind { Id, Number, String, Symbol, End };
 struct Token {
     Kind kind;
@@ -79,6 +81,8 @@ struct Expr {
     std::vector<Stmt> body;
     std::vector<Slot> params;
     std::string result;
+    // Where the parameters are named.
+    std::vector<Loc> places{};
     Expr(E kind, Token token, std::vector<Expr> children);
 };
 enum class S { Decl, Assign, Eval, Return, Yield, If, StaticIf, While, For, Break, Continue };
@@ -89,6 +93,8 @@ struct Stmt {
     std::vector<Expr> exprs;
     std::vector<Stmt> body, other;
     bool mut = false;
+    // Where the name is, if there is one.
+    Loc place = nowhere;
 };
 // Define the constructor after Stmt is complete. The AST is mutually recursive.
 inline Expr::Expr(E kind, Token token, std::vector<Expr> children)
@@ -110,6 +116,7 @@ struct Fn {
     std::vector<Slot> params;
     // Default values of the trailing parameters.
     std::vector<Expr> defaults;
+    std::vector<Loc> places;
     std::string result = "Void";
     std::vector<Stmt> body;
     Access access = Access::Public;
@@ -134,6 +141,7 @@ struct Variant {
     Token name;
     std::vector<Slot> params;
     size_t offset = 0;
+    std::vector<Loc> places{};
 };
 enum class Flavor { Class, Struct, Enum, Interface, Trait };
 struct Object {
@@ -163,6 +171,7 @@ struct Macro {
     Access access;
     std::vector<std::string> params;
     Expr body;
+    std::vector<Loc> places{};
 };
 struct Constant {
     Token name;
@@ -183,6 +192,9 @@ struct Module {
     std::vector<Macro> macros;
     std::vector<Fn> functions;
     std::vector<Object> objects;
+    // Names in types and annotations, at their last part, and uses of type parameters.
+    std::vector<Token> references;
+    std::vector<std::pair<Loc, Loc>> parameters;
 };
 // How the parser read a symbol whose spelling is ambiguous, by line and column.
 enum class Role { None, Angle, Unary, Binary, Postfix, Operator };

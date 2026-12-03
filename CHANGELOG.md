@@ -8,6 +8,8 @@
 - `process.start` returns a running program. Write to its input, read its output as it appears, wait for its end or stop it.
 - `rook bundle --bytecode` needs no C compiler. The bundle runs in a copy of CastleVM.
 - `rook run --watch` compiles changes in the background, so the program no longer stops for a moment.
+- The language server renames a name in all files of a project, finds its uses, highlights them and shows the parameters of a call. It refuses a rename that would break the project or change what a name means.
+- Go-to-definition finds the right member when several classes use the same name.
 
 ## 0.5.0
 
