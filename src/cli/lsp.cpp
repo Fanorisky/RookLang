@@ -6,12 +6,17 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <sstream>
+#include <thread>
 #if defined(_WIN32)
 #include <fcntl.h>
 #include <io.h>
@@ -222,7 +227,6 @@ struct LanguageServer::State {
             whole.read(file, overlay());
         } catch (const Diagnostic& e) {
             whole.clear();
-            if (method == "textDocument/prepareRename") return J();
             throw std::runtime_error("fix the errors first: " + std::string(e.what()));
         }
         const auto start = whole.nameAt(at);
@@ -545,8 +549,18 @@ struct LanguageServer::State {
         }
         return names;
     }
+    // A change that was not checked yet.
+    bool patient = false;
+    std::optional<std::pair<fs::path, std::string>> late;
+    void settle() {
+        if (!late) return;
+        const auto [file, uri] = *late;
+        late.reset();
+        report(file, uri);
+    }
     void receive(const J& msg) {
         auto method = msg.at("method").get<std::string>();
+        if (method != "textDocument/signatureHelp") settle();
         auto reply = [&](J result) {
             if (msg.contains("id"))
                 send({{"jsonrpc", "2.0"}, {"id", msg.at("id")}, {"result", result}});
@@ -590,14 +604,15 @@ struct LanguageServer::State {
                                  ? doc.at("text")
                                  : params.at("contentChanges").back().at("text");
                 files[file] = text.get<std::string>();
-                report(file, uri);
+                late = {{file, uri}};
+                if (!patient) settle();
                 return;
             }
             if (method == "textDocument/documentSymbol")
                 return reply(indices.contains(file) ? indices.at(file).document : J::array());
             if (method == "textDocument/formatting") {
                 auto& text = files.at(file);
-                auto result = format(file.string(), text);
+                auto result = rook::format(file.string(), text);
                 if (result == text) return reply(J::array());
                 int lines = int(std::ranges::count(text, '\n')) + 1;
                 J all = {{"start", {{"line", 0}, {"character", 0}}},
@@ -668,9 +683,13 @@ struct LanguageServer::State {
                   {"error", {{"code", -32601}, {"message", "Method not found"}}}});
     }
 };
-LanguageServer::LanguageServer(std::function<void(const std::string&)> send)
+LanguageServer::LanguageServer(std::function<void(const std::string&)> send, bool patient)
     : state(std::make_unique<State>()) {
     state->output = std::move(send);
+    state->patient = patient;
+}
+void LanguageServer::settle() {
+    state->settle();
 }
 LanguageServer::~LanguageServer() = default;
 bool LanguageServer::stopped() const {
@@ -696,9 +715,36 @@ int lsp() {
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
-    LanguageServer server([](const std::string& body) {
-        std::cout << "Content-Length: " << body.size() << "\r\n\r\n" << body << std::flush;
+    std::mutex guard;
+    std::condition_variable news;
+    std::deque<std::string> messages;
+    bool ended = false;
+    std::thread worker([&] {
+        LanguageServer server(
+            [](const std::string& body) {
+                std::cout << "Content-Length: " << body.size() << "\r\n\r\n" << body << std::flush;
+            },
+            true);
+        std::unique_lock lock(guard);
+        const auto ready = [&] { return ended || !messages.empty(); };
+        while (true) {
+            // Editors ask right after they told about a change.
+            if (!news.wait_for(lock, std::chrono::milliseconds(15), ready) || messages.empty()) {
+                lock.unlock();
+                server.settle();
+                lock.lock();
+                news.wait(lock, ready);
+                if (messages.empty()) return;
+            }
+            const auto body = std::move(messages.front());
+            messages.pop_front();
+            lock.unlock();
+            // The other thread still waits for input that never comes.
+            if (!server.receive(body)) std::_Exit(server.stopped() ? 0 : 1);
+            lock.lock();
+        }
     });
+    int status = 0;
     std::string line;
     while (std::getline(std::cin, line)) {
         size_t len = 0;
@@ -707,11 +753,23 @@ int lsp() {
             if (line.empty()) break;
             if (line.starts_with("Content-Length:")) len = std::stoull(line.substr(15));
         } while (std::getline(std::cin, line));
-        if (!len || len > 32 * 1024 * 1024) return 1;
-        std::string body(len, 0);
-        if (!std::cin.read(body.data(), len)) return 1;
-        if (!server.receive(body)) return server.stopped() ? 0 : 1;
+        std::string body(len <= 32 * 1024 * 1024 ? len : 0, 0);
+        if (body.empty() || !std::cin.read(body.data(), std::streamsize(len))) {
+            status = 1;
+            break;
+        }
+        {
+            std::lock_guard lock(guard);
+            messages.push_back(std::move(body));
+        }
+        news.notify_one();
     }
-    return 0;
+    {
+        std::lock_guard lock(guard);
+        ended = true;
+    }
+    news.notify_one();
+    worker.join();
+    return status;
 }
 } // namespace rook::cli

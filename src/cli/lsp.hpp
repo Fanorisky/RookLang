@@ -12,10 +12,13 @@ class LanguageServer {
 
   public:
     // `send` gets one JSON message at a time.
-    explicit LanguageServer(std::function<void(const std::string&)> send);
+    // A patient server checks a change when settle() is called or a message needs the result,
+    // so that the parameters of a call appear before a large project was compiled.
+    explicit LanguageServer(std::function<void(const std::string&)> send, bool patient = false);
     ~LanguageServer();
     // Answers mistakes in a message with an error. Returns false after `exit`.
     bool receive(const std::string& message);
+    void settle();
     bool stopped() const;
 };
 } // namespace rook::cli

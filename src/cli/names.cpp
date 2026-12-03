@@ -208,22 +208,19 @@ void Names::compileOne(const fs::path& path, const Overlay& changes) {
 void Names::compileAll(const Overlay& changes) {
     overlay = changes;
     compileOne(first, changes);
-    // Files that the entry does not import, such as tests and other programs.
-    if (entry != first) {
-        try {
-            compileOne(entry, changes);
-        } catch (const std::exception& e) {
-            failed[entry.string()] = e.what();
-        }
-    }
-    for (auto& path : files()) {
-        if (texts.contains(path.string()) || failed.contains(path.string())) continue;
+    const auto attempt = [&](const fs::path& path) {
         try {
             compileOne(path, changes);
+        } catch (const Diagnostic& e) {
+            failed[path.string()] = label({e.path, e.loc.line, e.loc.column}) + ": " + e.message;
         } catch (const std::exception& e) {
             failed[path.string()] = e.what();
         }
-    }
+    };
+    if (entry != first) attempt(entry);
+    // Files that the entry does not import, such as tests and other programs.
+    for (auto& path : files())
+        if (!texts.contains(path.string()) && !failed.contains(path.string())) attempt(path);
     for (auto& [path, _] : failed)
         if (!texts.contains(path)) {
             auto it = changes.find(path);
@@ -356,13 +353,14 @@ Names::Rename Names::rename(const Place& place, const std::string& name) const {
         if (fs::path(e.path).extension() != ".rook")
             return refuse(label({e.path, e.loc.line, e.loc.column}) + " uses the name '" + old +
                           "' too. Change it there first");
-        return refuse(std::string("the project would no longer compile: ") + e.what());
+        return refuse("the project would no longer compile, " +
+                      label({e.path, e.loc.line, e.loc.column}) + ": " + e.message);
     } catch (const std::exception& e) {
         return refuse(std::string("the project would no longer compile: ") + e.what());
     }
     for (auto& [path, problem] : after.failed)
         if (!failed.contains(path))
-            return refuse("the project would no longer compile: " + problem);
+            return refuse("the project would no longer compile, " + problem);
     for (auto& [use, found] : places) {
         auto it = after.places.find(moved(use));
         std::set<Place> expected;
