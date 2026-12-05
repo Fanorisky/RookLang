@@ -128,7 +128,7 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
     if (owner >= 0) {
         if (specializations.contains({owner, key})) return;
     } else {
-        if (key == name || globals.contains(key) || p.classId(key) >= 0) return;
+        if (key == name || globals.contains(key) || classId(key) >= 0) return;
         if (name != "$Fn" && name != "$Tuple" && name != "Coroutine" && name != "Task" && !generic(name))
             fail(loc, "unknown generic '" + name + "'");
     }
@@ -212,7 +212,7 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
         if (required == "__rook_json_encode" || required == "__rook_json_decode" ||
             required == "__rook_json_links" || required == "__rook_json_row") {
             const bool row = required.ends_with("row");
-            const int id = row ? p.classId(args[i]) : -1;
+            const int id = row ? classId(args[i]) : -1;
             if (row && (id < 0 || objects[id]->flavor != ast::Flavor::Struct ||
                         std::ranges::none_of(objects[id]->fields, [](auto& field) {
                             return field.name.text == "id" && field.type == "String";

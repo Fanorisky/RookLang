@@ -18,6 +18,10 @@ class Parser {
     std::vector<Token> references;
     std::vector<std::pair<Loc, Loc>> uses;
     std::vector<Token> generics;
+    // Set while a file is read that may have mistakes.
+    std::vector<Area>* areas = nullptr;
+    std::string owner;
+    size_t closed = 0;
     void mark(Loc loc, Role role) {
         if (roles) (*roles)[{loc.line, loc.column}] = role;
     }
@@ -419,7 +423,64 @@ class Parser {
         }
         return e;
     }
+    bool leads(size_t i) const { return !i || ts[i].loc.line != ts[i - 1].loc.line; }
+    int indent(size_t i) const {
+        while (!leads(i))
+            --i;
+        return ts[i].loc.column;
+    }
+    // Whether a line can only stand outside of a body, or closes one.
+    bool declares(size_t i) const {
+        static const std::set<std::string> words{
+            "}",       "@",      "fn",        "class",    "struct",      "enum",     "interface",
+            "trait",   "const",  "import",    "macro",    "private",     "public",   "protected",
+            "extern",  "test",   "override",  "operator", "constructor", "async",    "coroutine"};
+        return ts[i].kind != Kind::String &&
+               (words.contains(ts[i].text) || (ts[i].text == "var" && ts[i].loc.column > 1));
+    }
+    // The bracket that ends a body. The columns of its first and last line tell where a body
+    // with missing brackets ends.
+    size_t bodyEnd(size_t open) const {
+        const int column = indent(open);
+        int nesting = 0;
+        size_t match = 0, left = 0;
+        for (size_t i = open; i < ts.size(); ++i) {
+            if (i > open && !left && leads(i) && ts[i].loc.column <= column && declares(i)) left = i;
+            if (ts[i].kind != Kind::Symbol) continue;
+            if (ts[i].text == "{") ++nesting;
+            if (ts[i].text == "}" && !--nesting) {
+                match = i;
+                break;
+            }
+        }
+        if (match && (!left || left >= match)) return match;
+        if (left && ts[left].kind == Kind::Symbol && ts[left].text == "}" &&
+            ts[left].loc.column == column)
+            return left;
+        // Not laid out by lines, or the body is still open.
+        const bool even = match && std::ranges::count(ts, "{", &Token::text) ==
+                                       std::ranges::count(ts, "}", &Token::text);
+        return even ? match : left ? left : match ? match : ts.size() - 1;
+    }
+    void skipBody() {
+        const auto close = bodyEnd(at);
+        at = closed = close;
+        if (is("}")) ++at;
+    }
+    // Continues at the next line that starts no deeper than the last declaration.
+    void recover(size_t from, int column) {
+        at = std::max(at, from + 1);
+        while (at < ts.size() - 1 &&
+               !(leads(at) && ts[at].loc.column <= column && ts[at].text != ")"))
+            ++at;
+        at = std::min(at, ts.size() - 1);
+    }
     std::vector<Stmt> block() {
+        if (areas) {
+            if (!is("{")) error("expected '{'");
+            skipBody();
+            return {};
+        }
         want("{");
         std::vector<Stmt> v;
         while (!eat("}")) {
@@ -641,8 +702,19 @@ class Parser {
         if (ext)
             end();
         else
-            f.body = block();
+            f.body = body(f.name);
         return f;
+    }
+    std::vector<Stmt> body(const Token& name) {
+        const auto open = at;
+        auto body = block();
+        if (areas) {
+            auto start = open;
+            while (start && !(ts[start].loc.line == name.loc.line && leads(start)))
+                --start;
+            areas->push_back({ts[start].loc, ts[open].loc, ts[closed].loc, owner, name.text});
+        }
+        return body;
     }
     Macro macro(Access access) {
         want("fn");
@@ -685,7 +757,7 @@ class Parser {
         if (f.result == "Void") error("operator must return a value");
         if ((logical || level == 3 || level == 4) && f.result != "Bool")
             error("comparison and logical operators must return Bool");
-        f.body = block();
+        f.body = body(f.name);
         return f;
     }
     Access visibility() {
@@ -694,6 +766,26 @@ class Parser {
         eat("public");
         return Access::Public;
     }
+    // The members of a type, up to the bracket that ends it.
+    struct Within {
+        Parser& p;
+        std::string outer;
+        size_t open, close = 0;
+        Within(Parser& p, const Object& obj) : p(p), outer(p.owner), open(p.at - 1) {
+            p.owner = obj.name.text;
+            if (!p.areas) return;
+            close = p.bodyEnd(open);
+            p.areas->push_back({p.ts[open].loc, p.ts[open].loc, p.ts[close].loc, p.owner, ""});
+        }
+        ~Within() { p.owner = outer; }
+        bool ends() const {
+            if (!p.areas) return p.eat("}");
+            if (p.at < close) return false;
+            p.at = close;
+            p.eat("}");
+            return true;
+        }
+    };
     Object contract(bool trait) {
         Generics scope(*this);
         Object obj{};
@@ -701,23 +793,33 @@ class Parser {
         obj.name = id();
         obj.generics = typeParams();
         want("{");
-        while (!eat("}")) {
-            eat("public");
-            want("fn");
-            Fn fn{};
-            fn.name = id();
-            parameters(fn, true);
-            if (eat("->")) fn.result = type();
-            if (is("{")) {
-                if (!trait) error("use trait for a default method");
-                fn.body = block();
-            } else {
-                fn.required = true;
-                end();
+        const Within within(*this, obj);
+        while (!within.ends()) {
+            const auto from = at;
+            try {
+                requirement(obj, trait);
+            } catch (const Diagnostic&) {
+                if (!areas) throw;
+                recover(from, ts[from].loc.column);
             }
-            obj.methods.push_back(std::move(fn));
         }
         return obj;
+    }
+    void requirement(Object& obj, bool trait) {
+        eat("public");
+        want("fn");
+        Fn fn{};
+        fn.name = id();
+        parameters(fn, true);
+        if (eat("->")) fn.result = type();
+        if (is("{")) {
+            if (!trait) error("use trait for a default method");
+            fn.body = body(fn.name);
+        } else {
+            fn.required = true;
+            end();
+        }
+        obj.methods.push_back(std::move(fn));
     }
     Object enumeration() {
         Generics scope(*this);
@@ -729,25 +831,35 @@ class Parser {
                 obj.implements.push_back(type());
             } while (eat(","));
         want("{");
-        if (is("}")) error("enum needs at least one variant");
+        if (is("}") && !areas) error("enum needs at least one variant");
         size_t offset = 1;
-        while (!eat("}")) {
-            if (is("fn") || is("private") || is("public") || is("async") || is("coroutine")) {
-                if (obj.variants.empty()) error("enum variants come before its methods");
-                auto access = visibility();
-                obj.methods.push_back(function());
-                obj.methods.back().access = access;
-                continue;
+        const Within within(*this, obj);
+        while (!within.ends()) {
+            const auto from = at;
+            try {
+                variant(obj, offset);
+            } catch (const Diagnostic&) {
+                if (!areas) throw;
+                recover(from, ts[from].loc.column);
             }
-            if (!obj.methods.empty()) error("enum variants come before its methods");
-            auto name = id();
-            Fn payload{};
-            if (is("(")) parameters(payload);
-            obj.variants.push_back({name, std::move(payload.params), offset, std::move(payload.places)});
-            offset += obj.variants.back().params.size();
-            if (!eat(",")) end();
         }
         return obj;
+    }
+    void variant(Object& obj, size_t& offset) {
+        if (is("fn") || is("private") || is("public") || is("async") || is("coroutine")) {
+            if (obj.variants.empty()) error("enum variants come before its methods");
+            auto access = visibility();
+            obj.methods.push_back(function());
+            obj.methods.back().access = access;
+            return;
+        }
+        if (!obj.methods.empty()) error("enum variants come before its methods");
+        auto name = id();
+        Fn payload{};
+        if (is("(")) parameters(payload);
+        obj.variants.push_back({name, std::move(payload.params), offset, std::move(payload.places)});
+        offset += obj.variants.back().params.size();
+        if (!eat(",")) end();
     }
     Object object() {
         Generics scope(*this);
@@ -755,55 +867,72 @@ class Parser {
         if (ts[at - 1].text == "struct") obj.flavor = Flavor::Struct;
         obj.name = id();
         obj.generics = typeParams();
-        if (eat("extends")) obj.base = type();
+        if (eat("extends") && !(areas && is("{"))) obj.base = type();
         if (eat("implements")) do {
                 obj.implements.push_back(type());
             } while (eat(","));
         want("{");
-        while (!eat("}")) {
-            auto marks = annotations();
-            auto access = visibility();
-            placed(marks, is("fn") || is("override") || is("async") || is("coroutine"), false, false,
-                   false);
-            if (eat("constructor")) {
-                if (obj.constructor) error("duplicate constructor");
-                Fn f{};
-                f.name = ts[at - 1];
-                f.name.text = "$new";
-                f.access = access;
-                f.result = obj.name.text;
-                parameters(f, true);
-                f.body = block();
-                obj.constructor = std::move(f);
-            } else if (eat("var")) {
-                Field field{};
-                field.access = access;
-                field.name = id();
-                if (eat(":")) field.type = type();
-                if (eat("="))
-                    field.init = expression();
-                else if (field.type.empty())
-                    error("field '" + field.name.text + "' needs a type or an initial value");
-                end();
-                obj.fields.push_back(std::move(field));
-            } else {
-                bool over = eat("override");
-                auto method = eat("operator") ? operatorMethod(over) : function(over);
-                for (auto& param : method.generics)
-                    if (std::ranges::find(obj.generics, param.name, &Slot::name) !=
-                        obj.generics.end())
-                        error("method type parameter shadows class parameter '" + param.name + "'");
-                method.access = access;
-                annotate(method, std::move(marks.asset));
-                obj.methods.push_back(std::move(method));
+        const Within within(*this, obj);
+        while (!within.ends()) {
+            const auto from = at;
+            try {
+                member(obj);
+            } catch (const Diagnostic&) {
+                if (!areas) throw;
+                recover(from, ts[from].loc.column);
             }
         }
         return obj;
+    }
+    void member(Object& obj) {
+        auto marks = annotations();
+        auto access = visibility();
+        placed(marks, is("fn") || is("override") || is("async") || is("coroutine"), false, false,
+               false);
+        if (eat("constructor")) {
+            if (obj.constructor) error("duplicate constructor");
+            Fn f{};
+            f.name = ts[at - 1];
+            f.name.text = "$new";
+            f.access = access;
+            f.result = obj.name.text;
+            parameters(f, true);
+            f.body = body(f.name);
+            obj.constructor = std::move(f);
+        } else if (eat("var")) {
+            Field field{};
+            field.access = access;
+            field.name = id();
+            if (eat(":")) field.type = type();
+            if (eat("="))
+                field.init = expression();
+            else if (field.type.empty())
+                error("field '" + field.name.text + "' needs a type or an initial value");
+            end();
+            obj.fields.push_back(std::move(field));
+        } else {
+            bool over = eat("override");
+            auto method = eat("operator") ? operatorMethod(over) : function(over);
+            for (auto& param : method.generics)
+                if (std::ranges::find(obj.generics, param.name, &Slot::name) !=
+                    obj.generics.end())
+                    error("method type parameter shadows class parameter '" + param.name + "'");
+            method.access = access;
+            annotate(method, std::move(marks.asset));
+            obj.methods.push_back(std::move(method));
+        }
     }
 
   public:
     Parser(const std::string& path, int file, const std::string& s, Roles* roles)
         : path(path), ts(lex(path, file, s)), roles(roles) {}
+    Parser(const std::string& path, std::vector<Token> tokens, std::vector<Area>* areas)
+        : path(path), ts(std::move(tokens)), roles(nullptr), areas(areas) {}
+    Expr whole() { return expression(); }
+    std::pair<std::string, size_t> typeName() {
+        auto name = type();
+        return {std::move(name), at};
+    }
     Module module(bool includeTests) {
         Module m;
         std::set<std::string> tests;
@@ -812,118 +941,167 @@ class Parser {
             end();
         }
         while (cur().kind != Kind::End) {
-            bool reexport = cur().text == "public" && ts[at + 1].text == "import";
-            if (reexport) ++at;
-            if (eat("import")) {
-                Token t = id();
-                while (eat("."))
-                    t.text += "/" + id().text;
-                std::string alias;
-                if (eat("as")) alias = id().text;
-                end();
-                m.imports.push_back({t, alias, -1, reexport});
-                continue;
+            const auto from = at;
+            try {
+                declaration(m, tests, includeTests);
+            } catch (const Diagnostic&) {
+                if (!areas) throw;
+                recover(from, areas && leads(from) ? ts[from].loc.column : 1);
             }
-            if (eat("test")) {
-                Fn f{};
-                f.name = ts[at - 1];
-                f.name.text = "$test" + std::to_string(tests.size());
-                f.access = Access::Private;
-                if (cur().kind != Kind::String || cur().text.empty())
-                    error("test requires a non-empty literal name");
-                if (!tests.insert(cur().text).second)
-                    error("duplicate test name '" + cur().text + "'");
-                f.testName = ts[at++].text;
-                size_t before = constants.size(), named = references.size();
-                f.body = block();
-                if (includeTests)
-                    m.functions.push_back(std::move(f));
-                else {
-                    constants.erase(constants.begin() + before, constants.end());
-                    references.resize(named, Token{});
-                }
-                continue;
-            }
-            if (is("@") && ts[at + 1].text == "generate") {
-                m.generates.push_back(generation());
-                continue;
-            }
-            auto marks = annotations();
-            auto access = visibility();
-            placed(marks, is("fn") || is("extern") || is("async") || is("coroutine"),
-                   is("class") || is("struct") || is("enum"), is("interface") || is("trait"));
-            if (access == Access::Protected) error("protected requires a class member");
-            if (eat("macro")) {
-                m.macros.push_back(macro(access));
-                continue;
-            }
-            if (eat("const")) {
-                auto name = id();
-                auto annotation = eat(":") ? type() : "";
-                want("=");
-                auto init = expression();
-                constants.push_back({name, access, annotation, std::move(init)});
-                end();
-                continue;
-            }
-            if (eat("interface"))
-                m.objects.push_back(contract(false));
-            else if (eat("trait"))
-                m.objects.push_back(contract(true));
-            else if (eat("enum"))
-                m.objects.push_back(enumeration());
-            else if (eat("class") || eat("struct"))
-                m.objects.push_back(object());
-            else {
-                bool calc = eat("comptime");
-                bool external = eat("extern");
-                if (external && eat("plugin")) {
-                    if (marks.asset) error("@asset requires a function");
-                    if (calc || access != Access::Public)
-                        error("plugin declarations must be public runtime functions");
-                    if (cur().kind != Kind::String || !plugin::identifier(cur().text))
-                        error("expected a plugin identifier in quotes");
-                    auto component = ts[at++].text;
-                    want("{");
-                    if (is("}")) error("expected a plugin function");
-                    while (!eat("}")) {
-                        auto binding = function(false, true);
-                        binding.plugin = component;
-                        m.functions.push_back(std::move(binding));
-                    }
-                    continue;
-                }
-                auto fn = function(false, external);
-                if (calc && (fn.external || fn.coroutine || fn.async))
-                    error("comptime requires a regular function body");
-                fn.compileOnly = calc;
-                if (fn.external && access != Access::Public)
-                    error("external binding must be public");
-                fn.access = access;
-                annotate(fn, std::move(marks.asset));
-                if (marks.generator &&
-                    (fn.params.empty() || !fn.generics.empty() || fn.external || fn.compileOnly ||
-                     fn.async || fn.coroutine || access != Access::Public))
-                    throw Diagnostic(path, fn.name.loc,
-                                     "a @generator is a public function whose first parameter is a "
-                                     "meta.File");
-                fn.generator = std::move(marks.generator);
-                m.functions.push_back(std::move(fn));
-                continue;
-            }
-            m.objects.back().access = access;
-            m.objects.back().derives = std::move(marks.derives);
-            m.objects.back().derivable = std::move(marks.derivable);
         }
         m.constants = std::move(constants);
         m.references = std::move(references);
         m.parameters = std::move(uses);
         return m;
     }
+
+  private:
+    void declaration(Module& m, std::set<std::string>& tests, bool includeTests) {
+        bool reexport = cur().text == "public" && ts[at + 1].text == "import";
+        if (reexport) ++at;
+        if (eat("import")) {
+            Token t = id();
+            while (eat("."))
+                t.text += "/" + id().text;
+            std::string alias;
+            if (eat("as")) alias = id().text;
+            end();
+            m.imports.push_back({t, alias, -1, reexport});
+            return;
+        }
+        if (eat("test")) {
+            Fn f{};
+            f.name = ts[at - 1];
+            f.name.text = "$test" + std::to_string(tests.size());
+            f.access = Access::Private;
+            if (cur().kind != Kind::String || cur().text.empty())
+                error("test requires a non-empty literal name");
+            if (!tests.insert(cur().text).second)
+                error("duplicate test name '" + cur().text + "'");
+            f.testName = ts[at++].text;
+            size_t before = constants.size(), named = references.size();
+            f.body = body(f.name);
+            if (includeTests)
+                m.functions.push_back(std::move(f));
+            else {
+                constants.erase(constants.begin() + before, constants.end());
+                references.resize(named, Token{});
+            }
+            return;
+        }
+        if (is("@") && ts[at + 1].text == "generate") {
+            m.generates.push_back(generation());
+            return;
+        }
+        auto marks = annotations();
+        auto access = visibility();
+        placed(marks, is("fn") || is("extern") || is("async") || is("coroutine"),
+               is("class") || is("struct") || is("enum"), is("interface") || is("trait"));
+        if (access == Access::Protected) error("protected requires a class member");
+        if (eat("macro")) {
+            m.macros.push_back(macro(access));
+            return;
+        }
+        if (eat("const")) {
+            auto name = id();
+            auto annotation = eat(":") ? type() : "";
+            want("=");
+            auto init = expression();
+            constants.push_back({name, access, annotation, std::move(init)});
+            end();
+            return;
+        }
+        if (eat("interface"))
+            m.objects.push_back(contract(false));
+        else if (eat("trait"))
+            m.objects.push_back(contract(true));
+        else if (eat("enum"))
+            m.objects.push_back(enumeration());
+        else if (eat("class") || eat("struct"))
+            m.objects.push_back(object());
+        else {
+            bool calc = eat("comptime");
+            bool external = eat("extern");
+            if (external && eat("plugin")) {
+                if (marks.asset) error("@asset requires a function");
+                if (calc || access != Access::Public)
+                    error("plugin declarations must be public runtime functions");
+                if (cur().kind != Kind::String || !plugin::identifier(cur().text))
+                    error("expected a plugin identifier in quotes");
+                auto component = ts[at++].text;
+                want("{");
+                if (is("}")) error("expected a plugin function");
+                while (!eat("}")) {
+                    auto binding = function(false, true);
+                    binding.plugin = component;
+                    m.functions.push_back(std::move(binding));
+                }
+                return;
+            }
+            auto fn = function(false, external);
+            if (calc && (fn.external || fn.coroutine || fn.async))
+                error("comptime requires a regular function body");
+            fn.compileOnly = calc;
+            if (fn.external && access != Access::Public)
+                error("external binding must be public");
+            fn.access = access;
+            annotate(fn, std::move(marks.asset));
+            if (marks.generator &&
+                (fn.params.empty() || !fn.generics.empty() || fn.external || fn.compileOnly ||
+                 fn.async || fn.coroutine || access != Access::Public))
+                throw Diagnostic(path, fn.name.loc,
+                                 "a @generator is a public function whose first parameter is a "
+                                 "meta.File");
+            fn.generator = std::move(marks.generator);
+            m.functions.push_back(std::move(fn));
+            return;
+        }
+        m.objects.back().access = access;
+        m.objects.back().derives = std::move(marks.derives);
+        m.objects.back().derivable = std::move(marks.derivable);
+    }
 };
 } // namespace
 Module parse(const std::string& path, int file, const std::string& source, bool includeTests,
              Roles* roles) {
     return Parser(path, file, source, roles).module(includeTests);
+}
+Module sketch(const std::string& path, const std::string& source, std::vector<Area>& areas) {
+    Inside end;
+    Parser parser(path, lex(path, 0, source, nullptr, &end), &areas);
+    try {
+        return parser.module(false);
+    } catch (const Diagnostic&) {
+        return {};
+    }
+}
+static std::vector<Token> cut(const std::vector<Token>& tokens, size_t from, size_t limit) {
+    std::vector<Token> part(tokens.begin() + std::ptrdiff_t(from),
+                            tokens.begin() + std::ptrdiff_t(limit));
+    part.push_back({Kind::End, "<eof>", part.back().loc});
+    return part;
+}
+std::optional<Expr> expression(const std::vector<Token>& tokens, size_t from, size_t limit) {
+    static const std::string path;
+    if (from >= limit) return std::nullopt;
+    std::vector<Area> areas;
+    try {
+        return Parser(path, cut(tokens, from, limit), &areas).whole();
+    } catch (const Diagnostic&) {
+        return std::nullopt;
+    }
+}
+std::optional<std::pair<std::string, size_t>> type(const std::vector<Token>& tokens, size_t from,
+                                                   size_t limit) {
+    static const std::string path;
+    if (from >= limit) return std::nullopt;
+    std::vector<Area> areas;
+    try {
+        auto result = Parser(path, cut(tokens, from, std::min(limit, from + 256)), &areas).typeName();
+        result.second += from;
+        return result;
+    } catch (const Diagnostic&) {
+        return std::nullopt;
+    }
 }
 } // namespace rook::ast

@@ -64,7 +64,7 @@ void Compilation::checkType(std::string t, Loc loc) {
         t = element(t);
     if (plugin::handle(t)) return;
     specialize(t, loc);
-    if (!primitive(t) && p.classId(t) < 0) fail(loc, "unknown value type '" + t + "'");
+    if (!primitive(t) && classId(t) < 0) fail(loc, "unknown value type '" + t + "'");
 }
 int Compilation::method(int cls, const std::string& name) const {
     if (cls < 0) return -1;
@@ -89,7 +89,7 @@ Loc Compilation::memberPlace(int cls, const std::string& name) const {
             return it->name.loc;
         // Default methods of a trait.
         for (auto& contract : obj.implements)
-            if (const int parent = p.classId(contract); parent >= 0)
+            if (const int parent = classId(contract); parent >= 0)
                 if (auto place = memberPlace(parent, name); place.line > 0) return place;
     }
     return ast::nowhere;
@@ -103,7 +103,7 @@ int Compilation::declare(const ast::Fn& f, int owner) {
         auto name = p.classes[owner].name;
         if (f.name.text != "$new") fn.regs.push_back({name, "this"});
         fn.name = name + "." + fn.name;
-    } else if (reserved(fn.name) || p.classId(fn.name) >= 0 || globals.contains(fn.name) ||
+    } else if (reserved(fn.name) || classId(fn.name) >= 0 || globals.contains(fn.name) ||
                externals.contains(fn.name)) {
         fail(fn.loc, "duplicate global '" + fn.name + "'");
     }
@@ -163,7 +163,7 @@ void Compilation::contracts(int id, int depth) {
     std::map<std::string, const ast::Fn*> defaults;
     for (auto& name : obj.implements) {
         specialize(name, obj.name.loc);
-        int contract = p.classId(name);
+        int contract = classId(name);
         if (contract < 0 || !p.classes[contract].abstract)
             fail(obj.name.loc, "expected interface or trait '" + name + "'");
         layout(contract, depth + 1);
@@ -214,7 +214,7 @@ void Compilation::layout(int i, int depth) {
     auto& cls = p.classes[i];
     if (!obj.base.empty()) {
         specialize(obj.base, obj.name.loc);
-        int base = p.classId(obj.base);
+        int base = classId(obj.base);
         if (base < 0) fail(obj.name.loc, "unknown base class '" + obj.base + "'");
         if (objects[base]->flavor == ast::Flavor::Enum)
             fail(obj.name.loc, "enum cannot be extended");
@@ -330,7 +330,7 @@ void Compilation::structHelpers(int id, int depth) {
     if (depth > 128) fail(loc, "struct nesting too deep");
     copies[id] = -2;
     for (auto& field : cls.fields)
-        structHelpers(p.classId(field.type), depth + 1);
+        structHelpers(classId(field.type), depth + 1);
     copies[id] = int(p.functions.size());
     p.functions.push_back({cls.name + ".$copy", cls.name, 1, {{cls.name, "self"}}, {}, loc});
     bodies.push_back({nullptr, nullptr, id});
@@ -352,11 +352,12 @@ int Compilation::hashHelper(int id) {
 }
 int Compilation::registerObject(const ast::Object& obj) {
     auto name = obj.name.text;
-    if (reserved(name) || p.classId(name) >= 0 || globals.contains(name) ||
+    if (reserved(name) || classId(name) >= 0 || globals.contains(name) ||
         externals.contains(name))
         fail(obj.name.loc, "duplicate class '" + name + "'");
     if (objects.size() >= 4096) fail(obj.name.loc, "too many types");
     int id = int(objects.size());
+    classIds.emplace(name, int(p.classes.size()));
     p.classes.push_back({name, -1, {}, {}});
     p.classes.back().abstract =
         obj.flavor == ast::Flavor::Interface || obj.flavor == ast::Flavor::Trait;
@@ -403,12 +404,12 @@ void Compilation::link(bool requireMain) {
     for (size_t i = 0; i < p.functions.size(); ++i)
         if (p.functions[i].code.empty() &&
             (bodies[i].init || bodies[i].owner < 0 || !p.classes[bodies[i].owner].abstract))
-            lower(int(i));
+            lower(int(i)), pause();
     if (p.entry >= 0 && bodies[p.entry].fn && bodies[p.entry].fn->async) {
         const int asyncEntry = p.entry;
         const auto taskType = p.functions[asyncEntry].result;
         const auto item = taskType.substr(5, taskType.size() - 6);
-        const int taskClass = p.classId(taskType);
+        const int taskClass = classId(taskType);
         const int resume = method(taskClass, "resume");
         const int value = method(taskClass, "value");
         if (taskClass < 0 || resume < 0 || (item != "Void" && value < 0))
@@ -574,7 +575,9 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Extend&
                 c.fail(loc, "package entry escapes package root");
         }
     };
+    c.stop = opts.stop;
     for (size_t i = 0; i < c.p.files.size(); ++i) {
+        c.pause();
         std::string file = c.p.files[i];
         std::string ownerPkgId = c.moduleOwners[i];
         if (i >= 1024) c.fail({int(i)}, "too many imported modules");
@@ -680,8 +683,14 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Extend&
     }
     c.generateModules(opts);
     if (opts.symbol) c.describe(opts.symbol);
+    if (opts.outline) {
+        c.outline = std::make_shared<Outline>(c.outlined());
+        opts.outline(c.outline);
+        if (opts.outlineOnly) return {};
+    }
     c.name = opts.name;
     c.resolveModules();
+    c.pause();
     c.derive(opts);
     c.inferParameters();
     c.evaluateConstants();

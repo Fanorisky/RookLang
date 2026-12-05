@@ -319,6 +319,8 @@ def language_server(root):
                 {"id": 2, "method": "textDocument/completion", "params": at},
                 {"id": 3, "method": "textDocument/hover", "params": at},
                 {"id": 4, "method": "textDocument/definition", "params": at}]
+    inner = {**at, "position": {**at["position"], "character": texts[0].split("\n")[2].index("visible") + 2}}
+    messages += [{"id": 6, "method": "textDocument/completion", "params": inner}]
     messages += [{"method": "textDocument/didChange", "params": {"textDocument": doc, "contentChanges": [{"text": t}]}}
                  for t in texts[1:]]
     messages += [{"id": 5, "method": "shutdown"}, {"method": "exit"}]
@@ -335,12 +337,14 @@ def language_server(root):
         stream = stream[size:]
     assert results[1]["params"]["diagnostics"] == [], results[1]
     labels = {item["label"] for item in results[2]["result"]}
-    assert {"f.count", "f.Item", "f.Side.Left", "visible"} <= labels, labels
-    assert not {"other", "Item", "count"} & labels, labels
+    assert {"f.count", "f.Item", "f.Side.Left"} <= labels, labels
+    bare = {item["label"] for item in results[5]["result"]}
+    assert {"f.count", "f.Item", "f.Side.Left", "visible"} <= bare, bare
+    assert not {"other", "Item", "count"} & (labels | bare), labels
     assert results[3]["result"]["contents"]["value"] == "fn count(i: Item) -> Int"
     assert results[4]["result"]["uri"] == (root / "a.rook").as_uri()
-    assert results[5]["params"]["diagnostics"][0]["message"] == "expected Item (a.rook), got Item (b.rook)"
-    assert "It is declared in b.rook" in results[6]["params"]["diagnostics"][0]["message"], results[6]
+    assert results[6]["params"]["diagnostics"][0]["message"] == "expected Item (a.rook), got Item (b.rook)"
+    assert "It is declared in b.rook" in results[7]["params"]["diagnostics"][0]["message"], results[7]
 
 
 def formatting(root):

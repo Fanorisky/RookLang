@@ -18,7 +18,8 @@ class LanguageServer {
     ~LanguageServer();
     // Answers mistakes in a message with an error. Returns false after `exit`.
     bool receive(const std::string& message);
-    void settle();
+    // It gives up once `stop` says true, and goes on with the next call.
+    void settle(std::function<bool()> stop = {});
     bool stopped() const;
 };
 } // namespace rook::cli

@@ -311,11 +311,15 @@ void Compilation::inferParameters() {
                 for (auto& param : fn.params)
                     if (param.type.empty()) fail(fn.name.loc, "extern parameter needs a type");
             }
+            pause();
             changed |= infer.function(fn, owner);
             infer.remember(fn, fn.name.text);
             if (!owner.empty()) infer.remember(fn, owner + "." + fn.name.text);
         });
-        each([&](Fn& fn, const std::string& owner) { infer.calls(fn, owner); });
+        each([&](Fn& fn, const std::string& owner) {
+            pause();
+            infer.calls(fn, owner);
+        });
         each([&](Fn& fn, const std::string& owner) {
             auto sync = [&](const std::string& name) {
                 auto it = infer.signature(name);

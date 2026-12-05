@@ -59,7 +59,7 @@ class Lower {
         }
         checkQualifier(member);
         int obj = value(member.children[0]);
-        return {obj, p.classId(type(obj))};
+        return {obj, c.classId(type(obj))};
     }
     std::string qualifier(const Expr& e) const {
         if (e.kind == E::Name) return local(e.token.text) ? "" : e.token.text;
@@ -134,7 +134,7 @@ class Lower {
     // when crossing a binding, argument, return or storage boundary.
     int copy(int src) {
         if (src < 0) return src;
-        int cls = p.classId(type(src));
+        int cls = c.classId(type(src));
         if (cls < 0 || c.copies[cls] < 0) return src;
         int dst = reg(type(src));
         emit(Op::Call, dst, -1, -1, c.copies[cls], {src});
@@ -200,7 +200,7 @@ class Lower {
         return dst;
     }
     int overload(const std::string& op, int left, int right = -1) {
-        int cls = p.classId(type(left));
+        int cls = c.classId(type(left));
         if (cls < 0) return -1;
         auto prefix = right < 0 ? "$unary" : "$binary";
         int slot = c.method(cls, prefix + (op == "!=" ? std::string("==") : op));
@@ -250,7 +250,7 @@ class Lower {
             return dst;
         };
         if ((op == "==" || op == "!=") && (p.assignable(lt, rt) || p.assignable(rt, lt))) {
-            int cls = p.classId(lt);
+            int cls = c.classId(lt);
             int dst;
             if (lt == rt && cls >= 0 && c.equals[cls] >= 0) {
                 dst = reg("Bool");
@@ -298,7 +298,7 @@ class Lower {
         if (target.kind != E::Member || target.children[0].kind != E::Name) return -1;
         auto& qualifier = target.children[0].token.text;
         c.specialize(qualifier, loc);
-        int i = p.classId(qualifier);
+        int i = c.classId(qualifier);
         return i >= 0 && c.objects[i]->flavor == Flavor::Enum && !local(qualifier) ? i : -1;
     }
     int variant(const Expr& target, const Expr* invocation = nullptr,
@@ -307,7 +307,7 @@ class Lower {
         int qualifier = enumClass(target);
         // A contextual enum type distinguishes shared names such as
         // Option<Int>.None and Option<String>.None without relying on link order.
-        int preferred = p.classId(expected);
+        int preferred = c.classId(expected);
         if (qualifier < 0 && preferred >= 0 && c.objects[preferred]->flavor == Flavor::Enum &&
             std::ranges::any_of(
                 c.objects[preferred]->variants, [&](auto& v) { return v.name.text == name; }))
@@ -387,7 +387,7 @@ class Lower {
             // Split the literal so it cannot form a trigraph.
             error("operator '?" "?' expects a core.Option value, got " +
                   displayType(type(option)));
-        auto& variants = c.objects[p.classId(type(option))]->variants;
+        auto& variants = c.objects[c.classId(type(option))]->variants;
         auto some = std::ranges::find(variants, "Some", [](auto& v) { return v.name.text; });
         int dst = reg(item);
         int tag = literal("Int", Op::Int, some - variants.begin());
@@ -418,7 +418,7 @@ class Lower {
             error(std::string("operator '?' requires a function that returns ") +
                   (option ? "core.Option" : "core.Result") + ", this one returns " +
                   displayType(to));
-        int cls = p.classId(from), target = p.classId(to);
+        int cls = c.classId(from), target = c.classId(to);
         auto& variants = c.objects[cls]->variants;
         auto find = [&](const char* name) {
             return std::ranges::find(variants, name, [](auto& v) { return v.name.text; });
@@ -472,7 +472,7 @@ class Lower {
     // type that compares identity or can change in place, gets a constant hash.
     int hashOf(int r) {
         const auto t = type(r);
-        if (int cls = p.classId(t); cls >= 0) {
+        if (int cls = c.classId(t); cls >= 0) {
             const auto flavor = c.objects[cls]->flavor;
             if ((flavor == Flavor::Struct || flavor == Flavor::Enum) &&
                 c.method(cls, "$binary==") < 0) {
@@ -725,7 +725,7 @@ class Lower {
         auto callback = [&](int obj) {
             auto t = type(obj);
             if (!t.starts_with("$Fn<")) error("value of type " + t + " is not callable");
-            int id = p.classes[p.classId(t)].methods[0];
+            int id = p.classes[c.classId(t)].methods[0];
             auto& fn = p.functions[id];
             args.push_back(obj);
             return invoke(Op::Dispatch, id, fn.result, paramTypes(fn, 1));
@@ -800,7 +800,7 @@ class Lower {
                 noteAsset(e, it->second);
             return invoke(Op::External, i, fn.result, paramTypes(fn));
         }
-        int cls = p.classId(name);
+        int cls = c.classId(name);
         if (cls >= 0) {
             if (p.classes[cls].abstract)
                 error("cannot instantiate interface or trait '" + name + "'");
@@ -852,7 +852,7 @@ class Lower {
         auto test = [&](int r) { failures.push_back(emit(Op::Unless, r)); };
         if (pat.kind == E::Name && pat.token.text == "_") return {};
         auto t = type(subject);
-        int cls = p.classId(t);
+        int cls = c.classId(t);
         bool enumeration = cls >= 0 && c.objects[cls]->flavor == Flavor::Enum;
         if (enumeration) {
             const auto& head = pat.kind == E::Call ? pat.children[0] : pat;
@@ -915,7 +915,7 @@ class Lower {
         if (tuple(t) && std::any_of(e.children.begin() + 1, e.children.end(),
                                     [](auto& arm) { return arm.children.size() == 3; }))
             subject = copy(subject);
-        int cls = p.classId(t);
+        int cls = c.classId(t);
         std::set<std::string> missing, covered;
         std::map<std::string, std::vector<Pattern>> partial;
         if (t == "Bool")
@@ -1100,7 +1100,7 @@ class Lower {
             auto t = tupleType(items);
             c.checkType(t, loc);
             int dst = reg(t);
-            emit(Op::New, dst, -1, -1, p.classId(t), std::move(args));
+            emit(Op::New, dst, -1, -1, c.classId(t), std::move(args));
             return dst;
         }
         case E::Unpack: {
@@ -1426,7 +1426,7 @@ class Lower {
         if (!taskType.starts_with("Task<") || taskType.back() != '>')
             error("await expects a Task value, got " + displayType(taskType));
         auto item = taskType.substr(5, taskType.size() - 6);
-        int cls = p.classId(taskType);
+        int cls = c.classId(taskType);
         int resumeSlot = c.method(cls, "resume");
         int valueSlot = c.method(cls, "value");
         if (resumeSlot < 0 || (item != "Void" && valueSlot < 0))
@@ -1577,7 +1577,7 @@ class Lower {
                 emit(Op::Length, end, source);
                 scopes.back()["$end"] = {end, false};
             } else if (t.starts_with("Coroutine<") && t != "Coroutine<Void>") {
-                stream = p.classId(t);
+                stream = c.classId(t);
             } else
                 error("for expects an array, an integer range or a value-yielding coroutine");
         }
@@ -1769,7 +1769,7 @@ class Lower {
             }
             int b = reg(t);
             emit(Op::Get, b, 1, -1, j);
-            int nested = p.classId(t);
+            int nested = c.classId(t);
             if (nested >= 0 && c.equals[nested] >= 0)
                 emit(Op::Call, result, -1, -1, c.equals[nested], {a, b});
             else

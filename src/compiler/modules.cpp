@@ -520,6 +520,7 @@ void Compilation::resolveModules() {
                 visible[i].insert(resolved);
             else
                 qualifiers[i][name.substr(0, dot)].push_back(name.substr(dot + 1));
+        pause();
         const Resolver resolver{names, name ? &trace : nullptr};
         if (name)
             for (auto& token : m.references)

@@ -1,8 +1,8 @@
 #include "lsp.hpp"
 #include "assets.hpp"
-#include "members.hpp"
 #include "names.hpp"
 #include "project.hpp"
+#include "rook/scope.hpp"
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -113,7 +113,6 @@ struct LanguageServer::State {
         std::map<std::string, Symbol> symbols;
         J document = J::array();
         std::set<std::string> loaders{};
-        Members members{};
         std::map<std::string, std::string> constructors{};
     };
     std::map<fs::path, Index> indices;
@@ -125,7 +124,6 @@ struct LanguageServer::State {
                 result.constructors.try_emplace(s.prefix + s.name, s.signature);
                 continue;
             }
-            result.members.add(s);
             // CompletionItemKind and SymbolKind have distinct numberings.
             auto kinds = [](K kind) -> std::pair<int, int> {
                 switch (kind) {
@@ -327,10 +325,8 @@ struct LanguageServer::State {
             (before == 2 || !id(text[before - 3])))
             return nullptr;
         std::string found;
-        if (start && text[start - 1] == '.' && indices.contains(file)) {
-            for (auto& item : indices.at(file).members.of(text, start - 1))
-                if (item.name == name && item.kind == SourceSymbol::Kind::Method)
-                    found = item.signature;
+        if (start && text[start - 1] == '.') {
+            if (auto hint = scope(file).explain(end); hint && hint->call) found = hint->detail;
         }
         if (found.empty()) {
             while (start && (id(text[start - 1]) || text[start - 1] == '.'))
@@ -377,12 +373,28 @@ struct LanguageServer::State {
     void report(const fs::path& file, const std::string& uri) {
         J diagnostics = J::array();
         try {
-            auto proj = project(file);
-            proj.opts.requireMain = false;
-            proj.opts.overlay = [&](const fs::path& path) -> std::optional<std::string> {
+            auto read = [&](const fs::path& path) -> std::optional<std::string> {
                 if (files.contains(path)) return files.at(path);
                 return std::nullopt;
             };
+            Project proj;
+            try {
+                proj = project(file);
+            } catch (const std::exception&) {
+                auto opts = partial(file).opts;
+                opts.requireMain = false;
+                opts.overlay = read;
+                sketch(file, opts);
+                throw;
+            }
+            bool outlined = false;
+            proj.opts.outline = [&](std::shared_ptr<const Outline> outline) {
+                outlines[file] = std::move(outline);
+                outlined = true;
+            };
+            proj.opts.requireMain = false;
+            proj.opts.stop = stop;
+            proj.opts.overlay = read;
             std::vector<SourceSymbol> symbols;
             proj.opts.symbol = [&](const auto& s) { symbols.push_back(s); };
             std::vector<NameUse> meant;
@@ -393,7 +405,13 @@ struct LanguageServer::State {
             named.collect(proj.opts);
             std::vector<Warning> warnings;
             proj.opts.warning = [&](const Warning& warning) { warnings.push_back(warning); };
-            auto program = compile(file, proj.opts);
+            Program program;
+            try {
+                program = compile(file, proj.opts);
+            } catch (const Diagnostic&) {
+                if (!outlined) sketch(file, proj.opts);
+                throw;
+            }
             indices[file] = index(program, symbols);
             auto& [text, meaning] = meanings[file];
             text = files.at(file);
@@ -487,51 +505,225 @@ struct LanguageServer::State {
             items.push_back({{"label", name}, {"kind", 17}});
         return items;
     }
-    // What follows a dot. Names behind an import or enum keep their full label, as in the list of
-    // all names, and insert only the rest. Nothing if the position has no dot before it.
-    std::optional<J> after(const fs::path& file, const J& pos,
-                           const std::map<std::string, Symbol>& names) const {
+    // Where an offset in units lies in the text.
+    size_t offsetOf(const fs::path& file, const J& pos) const {
         const auto& text = files.at(file);
         const auto line = lineAt(text, pos.at("line"));
-        size_t at = 0;
-        for (int left = pos.at("character"); at < line.size() && left > 0; ++at)
-            left -= units(line[at]);
-        while (at < line.size() && (line[at] & 0xc0) == 0x80)
-            ++at;
-        auto id = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
-        while (at && id(line[at - 1]))
-            --at;
-        if (!at || line[at - 1] != '.') return std::nullopt;
-        const auto dot = at - 1;
-        auto start = dot;
-        while (start && (id(line[start - 1]) || line[start - 1] == '.'))
-            --start;
+        if (!line.data()) return text.size();
+        return size_t(line.data() - text.data()) + size_t(placeAt(file, pos).column - 1);
+    }
+    // What is known about the modules that a file uses, also while something does not compile.
+    std::map<fs::path, std::shared_ptr<const Outline>> outlines;
+    Scope scope(const fs::path& file) const {
+        auto it = outlines.find(file);
+        return {it == outlines.end() ? nullptr : it->second, file.string(), files.at(file)};
+    }
+    // Reads the modules of a file and only their declarations.
+    void sketch(const fs::path& file, CompileOptions opts) {
+        std::map<std::string, std::string> texts;
+        std::map<std::string, std::string> whole;
+        const auto read = opts.overlay;
+        auto textOf = [&](const std::string& path) -> std::string {
+            if (auto text = read(path)) return *text;
+            std::ifstream in(path, std::ios::binary);
+            return {std::istreambuf_iterator<char>(in), {}};
+        };
+        auto shorten = [&](const std::string& path) {
+            whole[path] = textOf(path);
+            texts[path] = importsOf(path, whole[path]);
+        };
+        shorten(file.string());
+        opts.overlay = [&](const fs::path& path) -> std::optional<std::string> {
+            if (auto it = texts.find(path.string()); it != texts.end()) return it->second;
+            return read(path);
+        };
+        opts.outlineOnly = true;
+        opts.stop = {};
+        opts.symbol = {};
+        opts.name = {};
+        opts.warning = {};
+        opts.asset = {};
+        std::shared_ptr<const Outline> found;
+        opts.outline = [&](std::shared_ptr<const Outline> outline) { found = std::move(outline); };
+        for (int i = 0; i < 100 && !found; ++i) {
+            try {
+                compile(file, opts);
+            } catch (const Diagnostic& e) {
+                if (!texts.contains(e.path)) {
+                    shorten(e.path);
+                    continue;
+                }
+                // Leaves out the import that fails.
+                auto& text = texts[e.path];
+                const auto line = lineAt(text, e.loc.line - 1);
+                if (line.empty()) return;
+                text.replace(size_t(line.data() - text.data()), line.size(), "");
+            }
+        }
+        if (found) outlines[file] = refreshed(*found, whole);
+    }
+    // All modules that a file can import.
+    std::map<fs::path, std::pair<std::chrono::steady_clock::time_point, Scope::Modules>> modules;
+    static std::string spaceOf(const fs::path& path) {
+        std::ifstream in(path);
+        std::string line;
+        for (int i = 0; i < 40 && std::getline(in, line); ++i) {
+            if (line.starts_with("namespace ")) {
+                line = line.substr(10);
+                return line.substr(0, line.find_first_of(" ;\r/"));
+            }
+            if (!line.empty() && !line.starts_with("//") && line != "\r") break;
+        }
+        return {};
+    }
+    static Project partial(const fs::path& file) {
+        ProjectOptions opts;
+        opts.cacheOnlyNoFetch = opts.partial = true;
+        return project(file, opts);
+    }
+    const Scope::Modules& importable(const fs::path& file) {
+        const auto proj = partial(file);
+        auto& [time, list] = modules[proj.root];
+        const auto now = std::chrono::steady_clock::now();
+        if (!list.empty() && now - time < std::chrono::seconds(3)) return list;
+        time = now;
+        list.clear();
+        auto add = [&](const fs::path& root) {
+            std::error_code ec;
+            if (root.empty() || !fs::is_directory(root, ec)) return;
+            int count = 0;
+            for (auto it = fs::recursive_directory_iterator(
+                     root, fs::directory_options::skip_permission_denied, ec);
+                 !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+                if (++count > 20000) break;
+                const auto name = it->path().filename().string();
+                if (it->is_directory(ec)) {
+                    if (name.starts_with(".") || name == "deps" || name == "build" ||
+                        it.depth() > 5 || fs::exists(it->path() / "rook.json", ec))
+                        it.disable_recursion_pending();
+                    continue;
+                }
+                if (it->path().extension() != ".rook") continue;
+                auto module =
+                    fs::relative(it->path(), root, ec).replace_extension().generic_string();
+                if (!std::ranges::all_of(module, [](unsigned char c) {
+                        return std::isalnum(c) || c == '_' || c == '/';
+                    }))
+                    continue;
+                std::ranges::replace(module, '/', '.');
+                const auto path = fs::weakly_canonical(it->path(), ec);
+                if (module.starts_with("src.") && list.contains(module.substr(4))) continue;
+                list.try_emplace(module, Scope::Module{path.string(), spaceOf(path)});
+            }
+        };
+        if (fs::is_regular_file(proj.root / "rook.json")) {
+            add(proj.root / "src");
+            add(proj.root);
+        } else
+            add(file.parent_path());
+        for (auto& root : proj.opts.sdkRoots)
+            add(root);
+        auto package = [&](const std::string& name, const fs::path& entry) {
+            if (!entry.empty()) list.insert_or_assign(name, Scope::Module{entry.string(), name});
+        };
+        for (auto& [name, entry] : proj.opts.packages)
+            package(name, entry);
+        for (auto& [name, id] : proj.opts.rootPackages)
+            if (auto it = proj.opts.packageGraph.find(id); it != proj.opts.packageGraph.end())
+                package(name, it->second.entry);
+        return list;
+    }
+    static int kindOf(Hint::Kind kind) {
+        using K = Hint::Kind;
+        switch (kind) {
+        case K::Local:
+            return 6;
+        case K::Field:
+            return 5;
+        case K::Method:
+            return 2;
+        case K::Function:
+            return 3;
+        case K::Constructor:
+            return 4;
+        case K::Constant:
+            return 21;
+        case K::Class:
+            return 7;
+        case K::Struct:
+            return 22;
+        case K::Interface:
+            return 8;
+        case K::Enum:
+            return 13;
+        case K::Variant:
+            return 20;
+        case K::Module:
+            return 9;
+        case K::Keyword:
+            return 14;
+        case K::Text:
+            break;
+        }
+        return 1;
+    }
+    // Whether the editor puts the cursor where the text says.
+    bool snippets = false;
+    J completions(const fs::path& file, const J& pos) {
+        const auto& text = files.at(file);
+        const auto offset = offsetOf(file, pos);
+        const auto hints = scope(file).complete(
+            offset, [&]() -> const Scope::Modules& { return importable(file); });
+        auto end = offset;
+        while (end < text.size() &&
+               (std::isalnum(static_cast<unsigned char>(text[end])) || text[end] == '_'))
+            ++end;
+        const bool called = end < text.size() && text[end] == '(';
+        std::string indent;
+        for (char c : lineAt(text, pos.at("line"))) {
+            if (c != ' ' && c != '\t') break;
+            indent += c;
+        }
+        // The line for a new import: behind the others, or at the top.
+        int line = 0, number = 0;
+        std::istringstream lines(text);
+        for (std::string row; std::getline(lines, row); ++number) {
+            if (row.starts_with("import ") || row.starts_with("public import ") ||
+                (row.starts_with("namespace ") && !line))
+                line = number + 1;
+            if (!row.empty() && row[0] == '}') break;
+        }
         J items = J::array();
-        // Not a number or a range.
-        if (start == dot ? dot && line[dot - 1] == '.'
-                         : std::isdigit(static_cast<unsigned char>(line[start])))
-            return items;
-        const auto prefix = std::string(line.substr(start, at - start));
-        if (prefix != ".")
-            for (auto it = names.lower_bound(prefix);
-                 it != names.end() && it->first.starts_with(prefix); ++it)
-                items.push_back({{"label", it->first},
-                                 {"insertText", it->first.substr(prefix.size())},
-                                 {"filterText", it->first.substr(prefix.size())},
-                                 {"sortText", "0" + it->first},
-                                 {"kind", it->second.kind},
-                                 {"detail", it->second.signature}});
-        if (!items.empty() || !indices.contains(file)) return items;
-        for (auto& item :
-             indices.at(file).members.of(text, size_t(line.data() - text.data()) + dot))
-            items.push_back({{"label", item.name},
-                             {"kind", item.kind == SourceSymbol::Kind::Method ? 2 : 5},
-                             {"detail", item.signature}});
-        if (items.empty())
-            for (auto& [name, sym] : names)
-                if (sym.kind == 2 || sym.kind == 5)
-                    items.push_back(
-                        {{"label", name}, {"kind", sym.kind}, {"detail", sym.signature}});
+        std::set<std::pair<std::string, std::string>> listed;
+        for (auto& hint : hints.list) {
+            if (!listed.insert({hint.name, hint.import}).second) continue;
+            J item = {{"label", hint.name}, {"kind", kindOf(hint.kind)}};
+            if (!hint.detail.empty()) item["detail"] = hint.detail;
+            item["sortText"] = std::to_string(hint.rank) + hint.name;
+            auto insert = hint.text;
+            const bool call = snippets && hint.call && !called;
+            if (call)
+                insert = (insert.empty() ? hint.name : insert) + (hint.empty ? "()$0" : "($0)");
+            const bool marked = insert.find("$0") != insert.npos;
+            if (marked && !snippets) insert.erase(insert.find("$0"), 2);
+            for (size_t at = 0; (at = insert.find('\n', at)) != insert.npos;
+                 at += indent.size() + 1)
+                insert.insert(at + 1, indent);
+            if (!insert.empty()) {
+                item["insertText"] = insert;
+                item["insertTextMode"] = 1;
+                if (marked && snippets) item["insertTextFormat"] = 2;
+            }
+            if (!hint.text.empty() && hints.member) item["filterText"] = hint.text;
+            if (hint.name.starts_with("this.")) item["filterText"] = hint.name.substr(5);
+            if (call && !hint.empty)
+                item["command"] = {{"title", "Parameters"},
+                                   {"command", "editor.action.triggerParameterHints"}};
+            if (!hint.import.empty())
+                item["additionalTextEdits"] = J::array(
+                    {{{"range", range(line, 0, 0)}, {"newText", "import " + hint.import + "\n"}}});
+            items.push_back(std::move(item));
+        }
         return items;
     }
     std::map<std::string, Symbol> symbols(const fs::path& file) const {
@@ -552,20 +744,45 @@ struct LanguageServer::State {
     // A change that was not checked yet.
     bool patient = false;
     std::optional<std::pair<fs::path, std::string>> late;
-    void settle() {
+    // Whether the next change of the same file makes it needless to check this one.
+    bool passing = false;
+    std::function<bool()> stop;
+    void settle(std::function<bool()> until = {}) {
         if (!late) return;
-        const auto [file, uri] = *late;
+        const auto change = *late;
         late.reset();
-        report(file, uri);
+        stop = std::move(until);
+        try {
+            report(change.first, change.second);
+        } catch (const Stopped&) {
+            late = change;
+            passing = true;
+        }
+        stop = {};
+    }
+    bool answers(const std::string& method, const J& params) const {
+        if (method == "textDocument/signatureHelp") return true;
+        if (!late || !params.is_object() || !params.contains("textDocument")) return false;
+        const auto file = pathOf(params["textDocument"].value("uri", ""));
+        if (method == "textDocument/didChange") return passing && file == late->first;
+        return method == "textDocument/completion" && outlines.contains(file);
     }
     void receive(const J& msg) {
         auto method = msg.at("method").get<std::string>();
-        if (method != "textDocument/signatureHelp") settle();
+        const bool quick = answers(method, msg.value("params", J()));
+        if (!quick)
+            settle();
+        else if (method == "textDocument/completion")
+            passing = true;
         auto reply = [&](J result) {
             if (msg.contains("id"))
                 send({{"jsonrpc", "2.0"}, {"id", msg.at("id")}, {"result", result}});
         };
         if (method == "initialize") {
+            const auto& asked = msg.at("params");
+            snippets = asked.value(
+                "/capabilities/textDocument/completion/completionItem/snippetSupport"_json_pointer,
+                false);
             J caps = {{"textDocumentSync", 1},
                       {"hoverProvider", true},
                       {"documentSymbolProvider", true},
@@ -591,6 +808,7 @@ struct LanguageServer::State {
             if (method == "textDocument/didClose") {
                 files.erase(file);
                 indices.erase(file);
+                outlines.erase(file);
                 meanings.erase(file);
                 send({{"jsonrpc", "2.0"},
                       {"method", "textDocument/publishDiagnostics"},
@@ -605,6 +823,7 @@ struct LanguageServer::State {
                                  : params.at("contentChanges").back().at("text");
                 files[file] = text.get<std::string>();
                 late = {{file, uri}};
+                passing = false;
                 if (!patient) settle();
                 return;
             }
@@ -629,47 +848,14 @@ struct LanguageServer::State {
                 return reply(signature(file, params.at("position"), names));
             if (method == "textDocument/completion") {
                 if (auto items = assets(file, params.at("position"))) return reply(*items);
-                auto items = after(file, params.at("position"), names).value_or(J());
-                if (items.is_array() && (items.empty() || !items[0].contains("insertText")))
-                    return reply(items);
-                // Names of an import or enum lead the list of all names.
-                std::set<std::string> listed;
-                for (auto& item : items)
-                    listed.insert(item.at("label"));
-                if (items.is_null()) items = J::array();
-                for (auto& [name, sym] : names)
-                    if (!listed.contains(name))
-                        items.push_back(
-                            {{"label", name}, {"kind", sym.kind}, {"detail", sym.signature}});
-                for (auto keyword :
-                     {"let",     "var",         "fn",     "class",     "extends", "override",
-                      "return",  "while",       "if",     "else",      "for",     "in",
-                      "import",  "this",        "break",  "continue",  "true",    "false",
-                      "extern",  "namespace",   "as",     "interface", "trait",   "implements",
-                      "enum",    "match",       "struct", "operator",  "public",  "protected",
-                      "private", "constructor", "super",  "coroutine", "yield",   "async",
-                      "await",   "macro",       "const",  "comptime",  "test"})
-                    items.push_back({{"label", keyword}, {"kind", 14}});
-                for (auto type :
-                     {"Int", "Float", "Float32", "Bool", "String", "Void", "Coroutine", "Task"})
-                    items.push_back({{"label", type}, {"kind", 7}});
-                return reply(items);
+                return reply(completions(file, params.at("position")));
             }
             if (method == "textDocument/hover" || method == "textDocument/definition") {
                 auto name = wordAt(files.at(file), params.at("position"));
-                if (const auto dot = name.rfind('.');
-                    dot != name.npos && !names.contains(name) && method == "textDocument/hover") {
-                    auto place = params.at("position");
-                    const auto items = after(file, place, names);
-                    if (items)
-                        for (auto& item : *items)
-                            if (item.value("insertText", item.at("label").get<std::string>()) ==
-                                    name.substr(dot + 1) &&
-                                item.contains("detail"))
-                                return reply(
-                                    {{"contents",
-                                      {{"kind", "plaintext"}, {"value", item.at("detail")}}}});
-                }
+                if (method == "textDocument/hover")
+                    if (auto hint = scope(file).explain(offsetOf(file, params.at("position"))))
+                        return reply(
+                            {{"contents", {{"kind", "plaintext"}, {"value", hint->detail}}}});
                 if (!names.contains(name)) name = name.substr(name.rfind('.') + 1);
                 if (!names.contains(name)) return reply(nullptr);
                 auto& sym = names.at(name);
@@ -688,8 +874,8 @@ LanguageServer::LanguageServer(std::function<void(const std::string&)> send, boo
     state->output = std::move(send);
     state->patient = patient;
 }
-void LanguageServer::settle() {
-    state->settle();
+void LanguageServer::settle(std::function<bool()> stop) {
+    state->settle(std::move(stop));
 }
 LanguageServer::~LanguageServer() = default;
 bool LanguageServer::stopped() const {
@@ -731,8 +917,12 @@ int lsp() {
             // Editors ask right after they told about a change.
             if (!news.wait_for(lock, std::chrono::milliseconds(15), ready) || messages.empty()) {
                 lock.unlock();
-                server.settle();
+                server.settle([&] {
+                    std::lock_guard look(guard);
+                    return !messages.empty();
+                });
                 lock.lock();
+                if (!messages.empty()) continue;
                 news.wait(lock, ready);
                 if (messages.empty()) return;
             }

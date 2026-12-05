@@ -17,8 +17,11 @@ struct Span {
     size_t begin, end;
     Loc loc;
 };
+// What the end of a text lies in.
+enum class Inside { Code, String, Comment };
+// With `end`, mistakes do not matter and it tells what the text ends in.
 std::vector<Token> lex(const std::string& path, int file, const std::string& source,
-                       std::vector<Span>* spans = nullptr);
+                       std::vector<Span>* spans = nullptr, Inside* end = nullptr);
 
 inline std::string functionType(const std::string& result, const std::vector<Slot>& params) {
     std::string t = "$Fn<" + result;
@@ -201,4 +204,17 @@ enum class Role { None, Angle, Unary, Binary, Postfix, Operator };
 using Roles = std::map<std::pair<int, int>, Role>;
 Module parse(const std::string& path, int file, const std::string& source, bool includeTests,
              Roles* roles = nullptr);
+// The place of a function or type in a file. It ends at the token at `end`.
+struct Area {
+    Loc start, open, end;
+    // The type around it, or the type itself without a function name.
+    std::string type, function;
+};
+// Reads the declarations that make sense and leaves out what functions do. Never fails.
+Module sketch(const std::string& path, const std::string& source, std::vector<Area>& areas);
+// The expression that starts at a token, if there is a whole one before the limit.
+std::optional<Expr> expression(const std::vector<Token>& tokens, size_t from, size_t limit);
+// The same for a type, with the token behind it.
+std::optional<std::pair<std::string, size_t>> type(const std::vector<Token>& tokens, size_t from,
+                                                   size_t limit);
 } // namespace rook::ast

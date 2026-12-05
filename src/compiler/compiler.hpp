@@ -1,5 +1,6 @@
 #pragma once
 #include "ast.hpp"
+#include "outline.hpp"
 #include <map>
 #include <set>
 #include <unordered_map>
@@ -63,6 +64,15 @@ struct Compilation {
         std::string declaredName;
     };
     Program p;
+    std::unordered_map<std::string, int> classIds;
+    int classId(const std::string& name) const {
+        auto it = classIds.find(name);
+        return it == classIds.end() ? -1 : it->second;
+    }
+    std::function<bool()> stop;
+    void pause() const {
+        if (stop && stop()) throw Stopped{};
+    }
     std::vector<ast::Module> modules;
     std::vector<std::string> moduleOwners;
     std::vector<bool> sdkOwned;
@@ -211,6 +221,8 @@ struct Compilation {
     int registerObject(const ast::Object& obj);
     void contracts(int id, int depth);
     void layout(int i, int depth = 0);
+    Outline outlined() const;
+    std::shared_ptr<Outline> outline;
     void describe(const std::function<void(const SourceSymbol&)>& report) const;
     void resolveModules();
     void inferParameters();

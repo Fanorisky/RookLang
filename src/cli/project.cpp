@@ -118,18 +118,23 @@ Project project(fs::path input, const ProjectOptions& pkgOpts) {
     auto sdk = sdkRoots();
     Project proj{root, input, input.stem().string(), {}};
     if (fs::is_regular_file(root / "rook.json")) {
-        pkg::PackageManager mgr(
-            makeManagerOptions(pkgOpts.offline, pkgOpts.frozen, pkgOpts.cacheOnlyNoFetch));
-        auto graph = mgr.resolveProject(root, false);
-        if (dir || input.filename() == "rook.json") {
-            proj.name = graph.rootManifest.name;
-            proj.entry = graph.rootManifest.validateEntryOnDisk(root);
+        try {
+            pkg::PackageManager mgr(
+                makeManagerOptions(pkgOpts.offline, pkgOpts.frozen, pkgOpts.cacheOnlyNoFetch));
+            auto graph = mgr.resolveProject(root, false);
+            if (dir || input.filename() == "rook.json") {
+                proj.name = graph.rootManifest.name;
+                proj.entry = graph.rootManifest.validateEntryOnDisk(root);
+            }
+            graph.populateCompileOptions(proj.opts, sdk);
+            proj.plugins = std::move(graph.native);
+            proj.version = graph.rootManifest.versionRaw.value_or("");
+            proj.platforms = graph.rootManifest.platforms;
+            if (!graph.rootManifest.assets.empty()) proj.packing = graph.rootManifest.assets;
+        } catch (const std::exception&) {
+            if (!pkgOpts.partial) throw;
+            proj.opts.sdkRoots = sdk;
         }
-        graph.populateCompileOptions(proj.opts, sdk);
-        proj.plugins = std::move(graph.native);
-        proj.version = graph.rootManifest.versionRaw.value_or("");
-        proj.platforms = graph.rootManifest.platforms;
-        if (!graph.rootManifest.assets.empty()) proj.packing = graph.rootManifest.assets;
     } else {
         if (dir) {
             proj.entry = root / "main.rook";

@@ -14,8 +14,9 @@ std::string literal(const Expr& e) {
     bool simple = e.children.empty() && e.kind != E::Array && e.kind != E::Lambda;
     return simple && !text.starts_with("$") ? text : "...";
 }
-std::string parameters(const std::vector<Slot>& slots, bool generic = false,
-                       const std::vector<Expr>& defaults = {}) {
+} // namespace
+std::string parameters(const std::vector<Slot>& slots, bool generic,
+                       const std::vector<Expr>& defaults) {
     std::string out;
     size_t first = slots.size() - defaults.size();
     for (size_t i = 0; i < slots.size(); ++i) {
@@ -29,11 +30,13 @@ std::string parameters(const std::vector<Slot>& slots, bool generic = false,
     if (generic) return out.empty() ? "" : "<" + out + ">";
     return "(" + out + ")";
 }
+namespace {
 std::string visibility(Access access) {
     if (access == Access::Private) return "private ";
     if (access == Access::Protected) return "protected ";
     return "";
 }
+} // namespace
 std::string signature(const Fn& fn, const std::string& parent) {
     auto ret = displayType(fn.result);
     std::string head = "fn ";
@@ -54,7 +57,63 @@ std::string signature(const Fn& fn, const std::string& parent) {
     return head + parent + fn.name.text + parameters(fn.generics, true) +
            parameters(fn.params, false, fn.defaults) + " -> " + ret;
 }
-} // namespace
+Outline Compilation::outlined() const {
+    Outline result;
+    for (size_t i = 0; i < modules.size(); ++i) {
+        auto part = std::make_shared<Outline::Part>();
+        part->path = p.files[i];
+        part->generated = origins.contains(int(i));
+        auto& m = modules[i];
+        auto& code = part->code;
+        code.space = m.space;
+        code.imports = m.imports;
+        code.constants = m.constants;
+        for (size_t j = 0; j < m.imports.size(); ++j) {
+            auto [qualifier, direct] = importScope(i, j);
+            part->scopes.push_back({qualifier, direct});
+        }
+        for (auto& macro : m.macros)
+            code.macros.push_back({macro.name, macro.access, macro.params, {E::Int, {}, {}}});
+        // Without the bodies, which nothing here reads.
+        auto head = [](const Fn& fn) {
+            Fn copy{};
+            copy.name = fn.name;
+            copy.generics = fn.generics;
+            copy.params = fn.params;
+            copy.defaults = fn.defaults;
+            copy.result = fn.result;
+            copy.access = fn.access;
+            copy.testName = fn.testName;
+            copy.plugin = fn.plugin;
+            copy.coroutine = fn.coroutine;
+            copy.async = fn.async;
+            copy.compileOnly = fn.compileOnly;
+            copy.overrideMethod = fn.overrideMethod;
+            copy.external = fn.external;
+            copy.required = fn.required;
+            return copy;
+        };
+        for (auto& fn : m.functions)
+            code.functions.push_back(head(fn));
+        for (auto& obj : m.objects) {
+            Object copy{};
+            copy.flavor = obj.flavor;
+            copy.access = obj.access;
+            copy.name = obj.name;
+            copy.generics = obj.generics;
+            copy.base = obj.base;
+            copy.implements = obj.implements;
+            copy.fields = obj.fields;
+            copy.variants = obj.variants;
+            for (auto& fn : obj.methods)
+                copy.methods.push_back(head(fn));
+            if (obj.constructor) copy.constructor = head(*obj.constructor);
+            code.objects.push_back(std::move(copy));
+        }
+        result.parts.push_back(std::move(part));
+    }
+    return result;
+}
 
 void Compilation::describeMethod(const Object& object, const Fn& fn,
                                  const std::function<void(const SourceSymbol&)>& report) const {

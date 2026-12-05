@@ -773,6 +773,11 @@ void Compilation::derive(const CompileOptions& opts) {
             fail(fn.name.loc, "two generators write the method '" + fn.name.text + "' of " +
                                   displayType(object->name.text));
         if (opts.symbol && !fn.name.text.starts_with("$")) describeMethod(*object, fn, opts.symbol);
+        if (outline) {
+            auto copy = fn;
+            copy.body.clear();
+            outline->derived.push_back({object->name.loc.file, object->name.text, std::move(copy)});
+        }
         object->methods.push_back(std::move(fn));
     }
     for (auto& [object, methods] : derived)

@@ -49,7 +49,7 @@ void Compilation::checkJson(const std::string& type, bool decode, Loc loc,
         return checkJson(item, decode, loc, seen);
     }
     if (auto item = mapItem(type); !item.empty()) return checkJson(item, decode, loc, seen);
-    int id = p.classId(type);
+    int id = classId(type);
     auto name = displayType(type);
     if (id >= 0 && objects[id]->flavor == Flavor::Enum) {
         for (auto& variant : objects[id]->variants) {
@@ -142,7 +142,7 @@ void Compilation::deriveJson(Fn& fn, const std::string& type, Loc loc) {
                                       ", found)\n";
         };
         const std::string key = "path + \"[\\\"\" + key + \"\\\"]\"";
-        const int id = p.classId(type);
+        const int id = classId(type);
         if (scalar(type) || type == "json::Value")
             ;
         else if (arrayType(type))
@@ -219,7 +219,7 @@ void Compilation::deriveJson(Fn& fn, const std::string& type, Loc loc) {
         else
             code = guard + "let fields = value\nlet output = " + map + value + ">()\n" + loop +
                    "return Ok(" + value + ".Object(output))";
-    } else if (auto& obj = *objects[p.classId(type)]; obj.flavor == Flavor::Enum) {
+    } else if (auto& obj = *objects[classId(type)]; obj.flavor == Flavor::Enum) {
         std::string plain, loaded;
         const std::string nested = "if " + helper("tooDeep") +
                                    "(depth + 1) { return Err(\": JSON nesting exceeds 128 levels\") }\n";
@@ -317,7 +317,7 @@ void Compilation::deriveJson(Fn& fn, const std::string& type, Loc loc) {
             if (field.init) {
                 // The layout already declares a function for each initial value.
                 auto initial = type + ".$" + name;
-                globals.emplace(initial, defaults[p.classId(type)][i]);
+                globals.emplace(initial, defaults[classId(type)][i]);
                 code += slot + ".push(" + use(initial) + "())";
             } else if (!optionItem(field.type).empty())
                 code += slot + ".push(" + use(field.type) + ".None)";

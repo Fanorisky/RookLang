@@ -3,6 +3,7 @@
 #include "rook/program.hpp"
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 
 namespace rook {
@@ -117,6 +118,9 @@ struct Expansion {
     Loc loc;
     std::string annotation, type, code;
 };
+struct Outline;
+// Thrown when `stop` ends a compilation.
+struct Stopped {};
 struct CompileOptions {
     // Without sdkRoots, a root that does not hold the entry file counts as one.
     std::vector<fs::path> roots;
@@ -125,6 +129,12 @@ struct CompileOptions {
     bool requireMain = true;
     // Optional declaration index in source spelling, before specialization.
     std::function<void(const SourceSymbol&)> symbol;
+    // Asked now and then. The compilation ends once it says true.
+    std::function<bool()> stop{};
+    // The declarations of all modules, for `Scope`. It comes before what functions do is checked.
+    std::function<void(std::shared_ptr<const Outline>)> outline{};
+    // Ends after the outline. The program stays empty.
+    bool outlineOnly = false;
     std::function<void(const TestCase&)> test;
     std::function<void(const NameUse&)> name{};
     // Only the project's own code is reported, not packages or the SDK.

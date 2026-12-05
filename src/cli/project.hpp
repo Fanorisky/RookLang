@@ -16,6 +16,8 @@ struct ProjectOptions {
     bool offline = false;
     bool frozen = false;
     bool cacheOnlyNoFetch = false;
+    // Goes on without the packages if one is missing.
+    bool partial = false;
 };
 
 struct Project {

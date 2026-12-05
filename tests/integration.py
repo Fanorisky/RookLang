@@ -1085,15 +1085,18 @@ interface Bare { fn count() -> Int }
         return {"textDocument": doc, "position": {"line": line, "character": column}}
     replies, notes = language_server(
         ("textDocument/didOpen", {"textDocument": {**doc, "text": text}}),
-        ("textDocument/completion", at(4, 0)),
+        ("textDocument/completion", at(4, 26)),
         ("textDocument/hover", at(4, 26)),
         ("textDocument/definition", at(4, 26)),
         ("textDocument/definition", at(4, 45)),
         ("textDocument/documentSymbol", {"textDocument": doc}),
+        ("textDocument/completion", at(4, 44)),
         ("textDocument/didChange", {"textDocument": doc, "contentChanges": [{"text": text.replace("n: Int", "n: String").replace("A(1)", "A(str(1))")}]}))
     assert notes[0] == [], notes[0]
     labels = {item["label"] for item in replies[1]}
-    assert {"count", "d.idAnn", "d.all"} <= labels, labels
+    assert "count" in labels and "n" in labels, labels
+    labels = {item["label"] for item in replies[6]}
+    assert {"d.idAnn", "d.all"} <= labels and "count" not in labels, labels
     assert replies[2]["contents"]["value"] == "fn A.count() -> Int", replies[2]
     assert replies[3]["range"]["start"]["line"] == 2, replies[3]
     assert replies[4]["uri"].endswith("src/data.rook") and replies[4]["range"]["start"]["line"] == 1, replies[4]
@@ -1136,7 +1139,8 @@ fn main() { Hero().act(shapes.make()) }
              "shapes.": {"Shape", "Square", "make"}, "Mode.": {"Idle", "Run"},
              "this.body.": square, "this.body.grow(1).": {"width", "grow"}, "shapes.make().": square,
              "this.parts.": {"length", "push", "pop", "remove", "clear"}, "this.parts[0].": {"width", "grow"},
-             "made.": {"width", "grow"}, "part.": {"width", "grow"}, "other.": {"width", "grow"},
+             "made.": {"width", "grow"}, "part.": set(), "other.": {"width", "grow"},
+             "for part in this.parts { part.": {"width", "grow"},
              '"text".': {"length"}, "1.": set(), "0..": set(), "Hero().": {"body", "parts", "act", "lives"}}
     messages = [("textDocument/didOpen", {"textDocument": {"uri": uri, "text": whole}})]
     for i, (typed, _) in enumerate(cases.items()):
@@ -1154,6 +1158,121 @@ fn main() { Hero().act(shapes.make()) }
         names = {item["insertText"] for item in items if "insertText" in item} or {item["label"] for item in items}
         assert names == expected, (typed, names)
     assert found[len(messages) - 1]["contents"]["value"] == "fn Shape.grow(by: Float) -> Shape"
+
+
+def suggestions():
+    """Names at a place. `|` is the cursor, the second set must be there, the third must not."""
+    Path("shapes.rook").write_text("""namespace shapes
+class Shape {
+    var width: Float = 1
+    private var secret: Int = 0
+    fn grow(by: Float) -> Shape { return this }
+    protected fn paint(tone: Int = 1) -> Int { return tone }
+    fn done() {}
+}
+""")
+    Path("extra").mkdir()
+    Path("extra/colors.rook").write_text("namespace colors\nconst RED = 1\nfn mix(a: Int) -> Int { return a }\n")
+    whole = """import collections
+import shapes
+import strings
+enum Loot { Potion(power: Int), Sword(name: String, edge: Int), Nothing }
+struct Item {
+    var title: String
+    var loot: Loot
+}
+fn pick(items: [Item], test: fn(Item) -> Bool) -> Int { return 0 }
+class Bag extends shapes.Shape {
+    var items: [Item] = []
+    // TYPE
+    fn fill(count: Int, other: Item) {
+        let first = this.items[0]
+        let named: collections.Map<String, Item> = collections.Map<String, Item>()
+        // HERE
+    }
+}
+fn main() { Bag().fill(1, Item("a", Loot.Nothing)) }
+"""
+    item, none = {"title", "loot"}, set()
+    names = {"first", "count", "other", "this", "Item", "pick", "print"}
+    cases = [
+        ("this.|", {"items", "fill", "width", "grow", "paint"}, {"secret", "first"}),
+        ("strings.|", {"split"}, {"items", "first"}), ("shapes.|", {"Shape"}, {"items"}),
+        ("fi|", names, {"title", "secret"}), ("first.|", item, {"items"}), ("other.|", item, {"items"}),
+        ("for it in this.items { it.|", item, {"items"}), ("for it in this.items { i|", {"it"}, none),
+        ("for it in this.items { print(it) }\n        i|", names, {"it"}),
+        ("for (key, value) in named.items() { value.|", item, {"items"}),
+        ("for (key, value) in named.items() { key.|", {"length"}, item),
+        ("let pair = (1, first)\n        pair.1.|", item, none), ("let (a, b) = (1, first)\n        b.|", item, none),
+        ("let it = named.get(\"a\") ?? other\n        it.|", item, none),
+        ("let all = collections.map(this.items, fn(i: Item) -> Item { return i })\n        all[0].|", item, {"length"}),
+        ("pick(this.items, fn(i) { return i.|", item, none), ("pick(this.items, fn(i) { return i|", {"i"}, none),
+        ("match first.loot { |", {"Potion", "Sword", "Nothing", "first"}, none),
+        ("match first.loot { Potion(power) => { print(power) }\n        |", {"Sword", "Nothing"}, {"Potion", "power"}),
+        ("match first.loot { Potion(power) => { p|", {"power"}, none),
+        ("match named.get(\"a\") { Some(found) => found.|", item, none),
+        ("match first.loot { Sword(name, edge) => name.|", {"length"}, item),
+        ("let l = Loot.|", {"Potion", "Sword", "Nothing"}, {"first"}),
+        ("let n: |", {"Int", "Item", "Loot", "collections", "Bag"}, {"first", "print", "this", "while"}),
+        ("let n: shapes.|", {"Shape"}, none), ("let |", none, names), ("count.|", none, names | item | {"grow", "set"}),
+        ("mystery.|", none, names | item | {"grow", "set"}), ("print(\"a |", none, names), ("// a |", none, names),
+        ("colors.|", {"RED", "mix"}, names), ("col|", {"colors", "collections"}, none), ("1.|", none, names),
+    ]
+    uri = (Path.cwd() / "bag.rook").as_uri()
+    doc = {"uri": uri, "version": 1, "languageId": "rook"}
+    support = {"capabilities": {"textDocument": {"completion": {"completionItem": {"snippetSupport": True}}}}}
+
+    def ask(places):
+        """The names at each cursor. Every text is new to the server, as if it was broken since it was opened."""
+        messages = [("initialize", support)]
+        for i, text in enumerate(places):
+            before, after = text.split("|", 1)
+            place = {**doc, "uri": uri.replace("bag", f"bag{i}")}
+            line = before[before.rfind("\n") + 1:]
+            messages += [("textDocument/didOpen", {"textDocument": {**place, "text": before + after}}),
+                         ("textDocument/completion", {"textDocument": place, "position": {
+                             "line": before.count("\n"), "character": len(line)}})]
+        replies, _ = language_server(*messages)
+        return [sorted(replies[2 * i + 2], key=lambda item: item["sortText"]) for i in range(len(places))]
+
+    def words(items):
+        return {re.split(r"[ (<]", item.get("filterText") or item.get("insertText") or item["label"])[0] for item in items}
+    for wrong in ("", "\nfn broken( { let = }\n", "\nfn wrong() -> Int { return missing }\n"):
+        found = ask([whole.replace("// HERE", typed) + wrong for typed, _, _ in cases])
+        for (typed, there, absent), items in zip(cases, found):
+            assert there <= words(items), (typed, wrong, there - words(items))
+            assert not absent & words(items), (typed, wrong, absent & words(items))
+            assert there or not items, (typed, wrong, items[:3])
+
+    # What leads back to itself has no type, and ends.
+    circles = "const A = B\nconst B = A\nclass C<T> extends C<(T, T)> { var c: C<C<T>> }\nfn main() { let x = x; "
+    assert ask([circles + "A.| }", circles + "x.| }"]) == [[], []]
+    assert "c" in words(ask([circles + "C<Int>().| }"])[0])
+
+    method, plain, type_, use, called, module, arm, packages, folder, order = ask([
+        whole.replace("// TYPE", "override fn |"), whole.replace("// TYPE", "pai|"), whole.replace("// TYPE", "var n: |"),
+        whole.replace("// HERE", "pi|"), whole.replace("// HERE", "pi|(this.items)"), whole.replace("// HERE", "colo|"),
+        whole.replace("// HERE", "match first.loot {\n            |\n        }"), "import |\n" + whole, "import extra.|\n" + whole,
+        whole.replace("// HERE", "f|")])
+    texts = {item["label"]: item["insertText"] for item in method}
+    assert set(texts) == {"grow", "paint", "done"}, texts
+    assert texts["grow"] == "grow(by: Float) -> shapes.Shape {\n        return super.grow(by)$0\n    }", texts
+    assert texts["done"] == "done() {\n        $0\n    }", texts
+    texts = {item["label"]: item.get("insertText", "") for item in plain}
+    assert texts["paint"].startswith("protected override fn paint(tone: Int) -> Int {"), texts
+    assert "print" not in texts and "Int" in words(type_) and "print" not in words(type_)
+    text = {item["label"]: item for item in use}
+    assert text["pick"]["insertText"] == "pick($0)" and text["pick"]["insertTextFormat"] == 2, text["pick"]
+    assert "(" not in {item["label"]: item for item in called}["pick"].get("insertText", "")
+    edit = {item["label"]: item for item in module}["colors"]
+    assert edit["additionalTextEdits"][0]["newText"] == "import extra.colors as colors\n", edit
+    assert edit["additionalTextEdits"][0]["range"]["start"] == {"line": 3, "character": 0}, edit
+    assert [item["label"] for item in arm[:3]] == ["Nothing", "Potion", "Sword"], arm[:4]
+    assert arm[1]["insertText"] == "Potion(power) => ", arm[1]
+    assert {"shapes", "strings", "collections", "extra"} <= words(packages) and "first" not in words(packages)
+    assert words(folder) == {"colors"}, folder
+    ranks = [next(i for i, item in enumerate(order) if item["label"] == name) for name in ("first", "this.fill", "pick", "floor", "for")]
+    assert ranks == sorted(ranks), ranks
 
 
 def names():
@@ -1369,6 +1488,8 @@ fn main() { let x = t.Rank(4);  print(x.amount) }
     assert results[4]["result"]["uri"] == uri
     diag = results[5]["params"]["diagnostics"][0]
     assert "unknown variable" in diag["message"] and diag["range"]["start"]["character"] == 31, diag
+    # Names are answered before the change is checked.
+    results[6:8] = sorted(results[6:8], key=lambda r: "id" in r)
     assert results[6]["params"]["diagnostics"] == [], results[6]
     items = {item["label"]: item.get("detail") for item in results[7]["result"]}
     assert {"Float32", "float32"} <= items.keys()
@@ -1389,7 +1510,7 @@ fn main() { let x = t.Rank(4);  print(x.amount) }
     assert "does not exist" in missing["message"], missing
     assert [missing["range"][end]["character"] for end in ("start", "end")] == [17, 25], missing
     assert [item["label"] for item in results[12]["result"]] == ["hero.png"]
-    assert len(results[13]["result"]) > 20
+    assert results[13]["result"] == [], results[13]
     assert [item["label"] for item in results[14]["result"]] == ["hero.png"], results[14]
     assert results[15]["result"] is None
 

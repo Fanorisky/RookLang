@@ -4,7 +4,7 @@
 
 namespace rook::ast {
 std::vector<Token> lex(const std::string& path, int file, const std::string& s,
-                       std::vector<Span>* spans) {
+                       std::vector<Span>* spans, Inside* end) {
     std::vector<Token> tokens;
     // Each interpolation is lowered to a grouped string concatenation. Only
     // braces in the expression count; quotes and comments use normal lexing.
@@ -28,6 +28,7 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
             ++loc.column;
         return ch;
     };
+    if (end) *end = Inside::Code;
     while (i < s.size()) {
         if (std::isspace(peek())) {
             advance();
@@ -40,6 +41,7 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
         if (peek() == '/' && peek(1) == '/') {
             while (i < s.size() && peek() != '\n')
                 advance();
+            if (end && i == s.size()) *end = Inside::Comment;
         } else if (peek() == '/' && peek(1) == '*') {
             advance();
             advance();
@@ -56,7 +58,8 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
                 } else
                     advance();
             }
-            if (level) throw Diagnostic(path, start, "unterminated block comment");
+            if (level && !end) throw Diagnostic(path, start, "unterminated block comment");
+            if (level) *end = Inside::Comment;
         } else if (std::isalpha(peek()) || peek() == '_') {
             do {
                 advance();
@@ -66,7 +69,7 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
             if (peek() == '0' && (peek(1) == 'x' || peek(1) == 'X')) {
                 advance();
                 advance();
-                if (!std::isxdigit(peek()))
+                if (!std::isxdigit(peek()) && !end)
                     throw Diagnostic(path, loc, "expected hexadecimal digits");
                 while (std::isxdigit(peek()))
                     advance();
@@ -81,7 +84,8 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
                 if (peek() == 'e' || peek() == 'E') {
                     advance();
                     if (peek() == '+' || peek() == '-') advance();
-                    if (!std::isdigit(peek())) throw Diagnostic(path, loc, "expected exponent");
+                    if (!std::isdigit(peek()) && !end)
+                        throw Diagnostic(path, loc, "expected exponent");
                     while (std::isdigit(peek()))
                         advance();
                 }
@@ -98,6 +102,7 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
             bool more = false;
             std::string str;
             while (i < s.size() && peek() != '"') {
+                if (end && peek() == '\n') break;
                 if (peek() == '\n' || peek() == 0)
                     throw Diagnostic(path, start, "unterminated string");
                 if (peek() == '$' && peek(1) == '{') {
@@ -139,12 +144,16 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
                     str += '"';
                     break;
                 default:
+                    if (end) break;
                     throw Diagnostic(path, esc, "unknown string escape");
                 }
             }
             if (more) continue;
-            if (i == s.size()) throw Diagnostic(path, start, "unterminated string");
-            advance();
+            if (i == s.size()) {
+                if (!end) throw Diagnostic(path, start, "unterminated string");
+                *end = Inside::String;
+            } else
+                advance();
             tokens.push_back({Kind::String, std::move(str), start});
             if (resumed) symbol(")", loc);
         } else {
@@ -154,8 +163,10 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
                 if (c == '{') ++splices.back().depth;
                 if (c == '}') --splices.back().depth;
             }
-            if (symbols.find(c) == symbols.npos)
+            if (symbols.find(c) == symbols.npos) {
+                if (end) continue;
                 throw Diagnostic(path, start, "unexpected character");
+            }
             // The parser joins '>>' because nested type arguments also end with it.
             if (c == '<' && peek() == '<') {
                 advance();
@@ -169,7 +180,7 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
         }
         if (spans && splices.empty()) spans->back().end = i;
     }
-    if (!splices.empty())
+    if (!splices.empty() && !end)
         throw Diagnostic(path, splices.back().start, "unterminated interpolation");
     tokens.push_back({Kind::End, "<eof>", loc});
     return tokens;
