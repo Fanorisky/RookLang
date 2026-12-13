@@ -538,7 +538,7 @@ struct LanguageServer::State {
             return read(path);
         };
         opts.outlineOnly = true;
-        opts.stop = {};
+        opts.stop = stop;
         opts.symbol = {};
         opts.name = {};
         opts.warning = {};
