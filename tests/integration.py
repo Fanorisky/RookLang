@@ -1268,6 +1268,7 @@ fn main() { Bag().fill(1, Item("a", Loot.Nothing)) }
     assert edit["additionalTextEdits"][0]["newText"] == "import extra.colors as colors\n", edit
     assert edit["additionalTextEdits"][0]["range"]["start"] == {"line": 3, "character": 0}, edit
     assert [item["label"] for item in arm[:3]] == ["Nothing", "Potion", "Sword"], arm[:4]
+    assert [item["label"] for item in arm[3:5]] == ["count", "first"], arm[3:5]
     assert arm[1]["insertText"] == "Potion(power) => ", arm[1]
     assert {"shapes", "strings", "collections", "extra"} <= words(packages) and "first" not in words(packages)
     assert words(folder) == {"colors"}, folder

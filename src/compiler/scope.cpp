@@ -1073,6 +1073,7 @@ struct Scope::State {
         auto add = [&](Hint it, const std::string& own = {}) {
             if (hidden(it.name)) return;
             it.rank = rank;
+            if (!prefix.empty() && (it.kind == H::Constant || it.kind == H::Variant)) ++it.rank;
             if (!prefix.empty() || !own.empty()) {
                 if (!prefix.empty()) it.text = own + it.name;
                 it.name = prefix + own + it.name;
@@ -1091,7 +1092,11 @@ struct Scope::State {
             }
             if (types) continue;
             for (auto& fn : code.functions)
-                if (seen(fn.access) && fn.name.text != "main") add(hint(fn));
+                if (seen(fn.access) && fn.name.text != "main") {
+                    add(hint(fn));
+                    // What libraries wrap stands behind what they offer.
+                    if (fn.external && !out.empty()) ++out.back().rank;
+                }
             for (auto& constant : code.constants)
                 if (seen(constant.access) && !hidden(constant.name.text)) add(hint(constant, next));
             for (auto& macro : code.macros)
@@ -1607,7 +1612,11 @@ Hints Scope::State::complete(size_t offset, const std::function<const Modules&()
     }
     if (s.object && s.function) {
         out.push_back({"this", shown("this", here.self), H::Keyword});
-        if (!s.object->base.empty()) out.push_back({"super", "", H::Keyword});
+        out.back().rank = arm;
+        if (!s.object->base.empty()) {
+            out.push_back({"super", "", H::Keyword});
+            out.back().rank = arm;
+        }
         std::vector<Hint> own;
         membersOf(here.self, s.object, own);
         for (auto& it : own) {

@@ -699,7 +699,10 @@ struct LanguageServer::State {
             if (!listed.insert({hint.name, hint.import}).second) continue;
             J item = {{"label", hint.name}, {"kind", kindOf(hint.kind)}};
             if (!hint.detail.empty()) item["detail"] = hint.detail;
-            item["sortText"] = std::to_string(hint.rank) + hint.name;
+            auto order = std::to_string(hint.rank) + hint.name;
+            std::ranges::transform(order, order.begin(),
+                                   [](unsigned char c) { return char(std::tolower(c)); });
+            item["sortText"] = order;
             auto insert = hint.text;
             const bool call = snippets && hint.call && !called;
             if (call)
