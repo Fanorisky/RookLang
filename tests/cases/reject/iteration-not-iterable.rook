@@ -1,0 +1,2 @@
+// for expects an array
+fn main() { for n in 10 { print(n) } }

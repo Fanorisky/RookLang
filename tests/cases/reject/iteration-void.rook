@@ -1,0 +1,3 @@
+// for expects an array
+coroutine fn wait() { yield }
+fn main() { for step in wait() { print(step) } }

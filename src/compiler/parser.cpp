@@ -295,8 +295,7 @@ class Parser {
             s.name = id().text;
             want("in");
             s.exprs.push_back(expression());
-            want("..");
-            s.exprs.push_back(expression());
+            if (eat("..")) s.exprs.push_back(expression());
             s.body = block();
             return s;
         } else if (eat("break"))

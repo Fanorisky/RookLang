@@ -1019,6 +1019,69 @@ class Lower {
         emit(Op::Return, instance);
     }
 
+    void loop(const Stmt& s) {
+        scopes.emplace_back();
+        auto& x = s.exprs;
+        int counter = -1, end = -1, source = -1, stream = -1;
+        if (s.kind == S::For && x.size() == 2) {
+            int start = value(x[0], "Int");
+            end = bind("$end", "Int", false, value(x[1], "Int"));
+            counter = bind(s.name, "Int", false, start);
+        } else if (s.kind == S::For) {
+            // Keep the original collection and the initial upper bound even
+            // if the body reassigns the source variable or pushes new items.
+            int item = value(x.front());
+            auto t = type(item);
+            source = bind("$source", t, false, item);
+            if (arrayType(t)) {
+                counter = bind("$index", "Int", false, literal("Int", Op::Int, 0));
+                end = reg("Int");
+                emit(Op::Length, end, source);
+                scopes.back()["$end"] = {end, false};
+            } else if (t.starts_with("Coroutine<") && t != "Coroutine<Void>") {
+                stream = p.classId(t);
+            } else
+                error("for expects an array, an integer range or a value-yielding coroutine");
+        }
+        auto advance = [&](const std::string& name) {
+            int method = p.classes[stream].methods[c.method(stream, name)];
+            int result = reg(p.functions[method].result);
+            emit(Op::Dispatch, result, -1, -1, method, {source});
+            return result;
+        };
+        int top = pc();
+        int cond = counter >= 0  ? binary("<", counter, end)
+                   : stream >= 0 ? advance("resume")
+                                 : value(x.front(), "Bool");
+        int done = emit(Op::Unless, cond);
+        int shortened = -1;
+        if (source >= 0) {
+            int item;
+            if (stream >= 0)
+                item = advance("value");
+            else {
+                int length = reg("Int");
+                emit(Op::Length, length, source);
+                shortened = emit(Op::Unless, binary("<", counter, length));
+                item = reg(element(type(source)));
+                emit(Op::Load, item, source, counter);
+            }
+            bind(s.name, type(item), false, item);
+        }
+        loops.emplace_back();
+        block(s.body);
+        for (int jump : loops.back().continues)
+            patch(jump);
+        if (counter >= 0) emit(Op::AddI, counter, counter, literal("Int", Op::Int, 1));
+        emit(Op::Jump, -1, -1, -1, top);
+        patch(done);
+        if (shortened >= 0) patch(shortened);
+        for (int jump : loops.back().breaks)
+            patch(jump);
+        loops.pop_back();
+        scopes.pop_back();
+    }
+
     bool statement(const Stmt& s) {
         auto& x = s.exprs;
         switch (s.kind) {
@@ -1078,41 +1141,9 @@ class Lower {
             return true;
         }
         case S::While:
-        case S::For: {
-            bool range = s.kind == S::For;
-            int it = -1, end = -1;
-            scopes.emplace_back();
-            if (range) {
-                int start = value(x[0], "Int");
-                end = reg("Int");
-                int limit = value(x[1], "Int");
-                emit(Op::Move, end, limit);
-                if (frame) scopes.back()["$end"] = {end, false};
-                it = bind(s.name, "Int", false, start);
-            }
-            int top = pc(), cond;
-            if (range) {
-                cond = reg("Bool");
-                emit(Op::LessI, cond, it, end);
-            } else
-                cond = value(x[0], "Bool");
-            int done = emit(Op::Unless, cond);
-            loops.emplace_back();
-            block(s.body);
-            for (int jump : loops.back().continues)
-                patch(jump);
-            if (range) {
-                int one = literal("Int", Op::Int, 1);
-                emit(Op::AddI, it, it, one);
-            }
-            emit(Op::Jump, -1, -1, -1, top);
-            patch(done);
-            for (int jump : loops.back().breaks)
-                patch(jump);
-            loops.pop_back();
-            scopes.pop_back();
+        case S::For:
+            loop(s);
             break;
-        }
         }
         return false;
     }
