@@ -17,7 +17,11 @@ struct Analysis {
                 pattern(pat.children[j], locals);
     }
     void expression(const Expr& e, const Scope& locals, Names& free) {
-        if (e.kind == E::Name && !locals.contains(e.token.text)) free.insert(e.token.text);
+        if (e.kind == E::Name) {
+            // super selects the lexical parent implementation on the same receiver.
+            auto name = e.token.text == "super" ? "this" : e.token.text;
+            if (!locals.contains(name)) free.insert(name);
+        }
         if (e.kind == E::Lambda) {
             auto& child = result.names[&e];
             Scope params;

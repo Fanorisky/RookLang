@@ -37,7 +37,7 @@ class Parser {
             "fn",      "class", "extends", "override", "let",      "var",    "while",
             "if",      "else",  "return",  "break",    "continue", "for",    "in",
             "true",    "false", "import",  "extern",   "this",     "public", "protected",
-            "private", "match", "yield",   "comptime"};
+            "private", "match", "yield",   "comptime", "super"};
         if (cur().kind != Kind::Id || std::ranges::find(keywords, cur().text) != std::end(keywords))
             error("expected identifier, got '" + cur().text + "'");
         return ts[at++];
@@ -208,7 +208,7 @@ class Parser {
             ++at;
             return {E::String, std::move(t), {}};
         }
-        if (eat("this")) return {E::Name, t, {}};
+        if (eat("this") || eat("super")) return {E::Name, t, {}};
         if (t.kind == Kind::Id) return {E::Name, id(), {}};
         error("expected expression, got '" + t.text + "'");
     }

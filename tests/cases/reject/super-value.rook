@@ -1,0 +1,3 @@
+// use super.method()
+class A {}
+class B extends A { fn parent() -> A { return super } }

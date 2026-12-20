@@ -4,6 +4,7 @@
 #include <charconv>
 #include <cmath>
 #include <set>
+#include <tuple>
 #include <utility>
 
 namespace rook {
@@ -40,6 +41,19 @@ class Lower {
     bool inherited(int field) const {
         return parentReg >= 0 && field >= 0 &&
                size_t(field) < p.classes[p.classes[owner].base].fields.size();
+    }
+    static bool onSuper(const Expr& e) {
+        return e.kind == E::Member && e.children[0].kind == E::Name &&
+               e.children[0].token.text == "super";
+    }
+    std::pair<int, int> memberTarget(const Expr& member) {
+        if (onSuper(member)) {
+            if (lexicalOwner < 0 || p.classes[lexicalOwner].base < 0)
+                error("super requires a subclass");
+            return {readLocal(lookup("this")), p.classes[lexicalOwner].base};
+        }
+        int obj = value(member.children[0]);
+        return {obj, p.classId(type(obj))};
     }
     void access(Compilation::Member member, const std::string& name) {
         if (member.access == Access::Public || member.owner == lexicalOwner) return;
@@ -340,7 +354,9 @@ class Lower {
         Fn thunk{};
         thunk.result = result;
         std::map<std::string, Local> captures;
-        if (receiver >= 0) {
+        if (onSuper(target)) {
+            captures["this"] = {receiver, false};
+        } else if (receiver >= 0) {
             captures["$receiver"] = {receiver, false};
             target.children[0] = {E::Name, {Kind::Id, "$receiver", loc}, {}};
         }
@@ -399,7 +415,7 @@ class Lower {
         expansion.pop_back();
         return result;
     }
-    int call(const Expr& e, const std::string& expected = {}) {
+    int call(const Expr& e, const std::string& expected = {}, bool parentConstructor = false) {
         auto& target = e.children[0];
         auto name = target.token.text;
         Site site(*this, target.token.loc);
@@ -438,8 +454,8 @@ class Lower {
         };
         if (target.kind == E::Member) {
             if (enumClass(target) >= 0) return variant(target, &e);
-            int obj = value(target.children[0]);
-            auto t = type(obj);
+            auto [obj, cls] = memberTarget(target);
+            auto t = cls < 0 ? type(obj) : p.classes[cls].name;
             if (arrayType(t)) {
                 if (name == "push") {
                     arity(e, 1);
@@ -465,7 +481,7 @@ class Lower {
                     return -1;
                 }
             }
-            int cls = p.classId(t), slot = c.method(cls, name);
+            int slot = c.method(cls, name);
             // Generic methods are statically specialized for the declaring
             // class. Calls inside their bodies still dispatch virtual methods.
             if (int declaring = c.genericOwner(cls, name); declaring >= 0) {
@@ -479,15 +495,18 @@ class Lower {
             if (int field = c.field(cls, name); field >= 0)
                 return callback(readField(obj, cls, field));
             if (slot < 0) error(t + " has no method '" + name + "'");
-            methodAccess(p.classes[cls].methods[slot]);
+            int id = p.classes[cls].methods[slot];
+            methodAccess(id);
             args.push_back(obj);
-            const auto& fn = p.functions[p.classes[cls].methods[slot]];
+            const auto& fn = p.functions[id];
+            if (onSuper(target)) return invoke(Op::Call, id, fn.result, paramTypes(fn, 1));
             if (p.classes[cls].abstract)
-                return invoke(Op::Dispatch, p.classes[cls].methods[slot], fn.result,
-                              paramTypes(fn, 1));
+                return invoke(Op::Dispatch, id, fn.result, paramTypes(fn, 1));
             return invoke(Op::Virtual, slot, fn.result, paramTypes(fn, 1));
         }
-        if (target.kind != E::Name || local(name)) return callback(value(target));
+        if (target.kind != E::Name || (!parentConstructor && local(name)))
+            return callback(value(target));
+        if (name == "super") error("super(...) must be first in a derived constructor");
         if (auto it = c.macros.find(name); it != c.macros.end())
             return expand(*it->second, e, expected);
         if (c.compileOnly.contains(name.substr(0, name.find('<'))))
@@ -713,6 +732,7 @@ class Lower {
         case E::Bool:
             return literal("Bool", Op::Bool, s == "true");
         case E::Name:
+            if (s == "super") error("use super.method() to call a parent implementation");
             if (!local(s)) {
                 if (s == "__LINE__" || s == "__FILE__") {
                     auto site = expansion.empty() ? e.token.loc : expansionSite;
@@ -796,14 +816,14 @@ class Lower {
                 access(c.fieldAccess[owner][field], s);
                 return initial[field];
             }
-            int obj = value(x[0]);
-            auto t = type(obj);
+            auto [obj, cls] = memberTarget(e);
+            auto t = cls < 0 ? type(obj) : p.classes[cls].name;
             if ((arrayType(t) || t == "String") && s == "length") {
                 int dst = reg("Int");
                 emit(Op::Length, dst, obj);
                 return dst;
             }
-            int cls = p.classId(t), field = c.field(cls, s);
+            int field = c.field(cls, s);
             if (cls >= 0 && c.objects[cls]->flavor == Flavor::Enum && s == "tag") return tagOf(obj);
             if (field >= 0) return readField(obj, cls, field);
             if (int declaring = c.genericOwner(cls, s); declaring >= 0) {
@@ -868,8 +888,12 @@ class Lower {
                 t = type(old);
             }
         } else if (lhs.kind == E::Member) {
-            obj = direct ? parentReg : value(lhs.children[0]);
-            int cls = p.classId(type(obj));
+            int cls;
+            if (direct) {
+                obj = parentReg;
+                cls = p.classes[owner].base;
+            } else
+                std::tie(obj, cls) = memberTarget(lhs);
             index = c.field(cls, lhs.token.text);
             if (index < 0) error("unknown or read-only field '" + lhs.token.text + "'");
             access(c.fieldAccess[cls][index], lhs.token.text);
@@ -1185,7 +1209,7 @@ class Lower {
             // The synthetic call holds copies of the original arguments.
             auto copied = analyzeCaptures(nullptr, &super);
             captures.names.merge(copied.names);
-            parentReg = call(super);
+            parentReg = call(super, {}, true);
             firstField = parent.fields.size();
         }
         for (size_t j = firstField; j < initial.size(); ++j) {

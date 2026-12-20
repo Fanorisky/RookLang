@@ -1,0 +1,2 @@
+// super requires a subclass
+class Base { fn test() { super.test() } }

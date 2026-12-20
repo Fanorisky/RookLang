@@ -1,0 +1,3 @@
+// cannot access private
+class A { private fn hit() {} }
+class B extends A { fn attack() { super.hit() } }

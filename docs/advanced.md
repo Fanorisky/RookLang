@@ -14,6 +14,30 @@ Satu kelas dapat mendefinisikan `constructor(name: String) { this.name = name }`
 
 Jika constructor induk menyimpan `this` atau callback seperti `this.label`, referensinya tetap menunjuk objek yang sama. Selama field wajib turunan belum lengkap, method virtual memakai implementasi induk. Begitu semua field turunan terisi, referensi tadi mengikuti override turunan. Lihat [contoh registry aktor](../tests/cases/identity.rook).
 
+## Memanggil implementasi induk
+
+`super.method(args)` memilih implementasi pada induk langsung dari kelas tempat method ditulis. Penerimanya tetap objek `this`, sehingga pemanggilan virtual lain di dalam implementasi induk mengikuti override objek tersebut. `super.method` tanpa kurung bisa disimpan sebagai callback. Aturan `private` dan `protected` tetap berlaku. Di constructor, selesaikan inisialisasi field wajib sebelum memakai `super.method`.
+
+```rook
+class Actor {
+    var hp: Int = 10
+    fn damage(n: Int) { this.hp -= n }
+}
+class Knight extends Actor {
+    override fn damage(n: Int) { super.damage(n / 2) }
+    fn directHit() -> fn(Int) { return super.damage }
+}
+fn main() {
+    let knight = Knight()
+    let poison = knight.directHit()
+    knight.damage(4)
+    poison(3)
+    assert(knight.hp == 5, "armor and poison")
+}
+```
+
+Lihat [kasus pewarisan bertingkat, closure dan coroutine](../tests/cases/super.rook).
+
 ## Operator
 
 Deklarasikan `operator +(other: Point) -> Point { ... }` sebagai method. Penerima adalah operand kiri. Operator biner yang dapat diubah ialah `+ - * / % == < <= > >=`, serta unary `-` dan `!`. Perbandingan dan `!` harus menghasilkan Bool. Operator `!=` membalik hasil `==`. Tiap simbol dan jumlah operand memiliki satu implementasi per kelas. Library game menyediakan operasi vektor seperti `pos += velocity * dt`.
