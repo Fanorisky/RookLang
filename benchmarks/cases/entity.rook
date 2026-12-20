@@ -1,0 +1,16 @@
+class Entity {
+    var x: Int
+    var velocity: Int
+
+    fn update(i: Int) {
+        this.velocity = (this.velocity * 3 + i) % 997
+        this.x += this.velocity
+    }
+}
+
+fn main() {
+    let n = beginSample(0)
+    let actor = Entity(0, n)
+    for i in 0..200000 { actor.update(i) }
+    endSample(actor.x)
+}

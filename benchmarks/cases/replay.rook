@@ -1,0 +1,15 @@
+fn main() {
+    let seedValue = beginSample(0)
+    let keys = [1, 1, 0, -1, 1, 0, 0, -1, -1, 1, -1, 0, 1, 1, 0, 0]
+    var score = 0
+    var x = seedValue
+    var speed = 0
+    for tick in 0..200000 {
+        speed = (speed * 7 + keys[tick % 16] * 12) / 8
+        x += speed
+        if x < 0 { x = 0; speed = 0 }
+        if x > 320 { x = 320; speed = 0 }
+        if x % 13 == 0 { score += tick }
+    }
+    endSample(score + x)
+}

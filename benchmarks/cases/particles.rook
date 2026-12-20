@@ -1,0 +1,24 @@
+struct Particle {
+    var x: Float
+    var y: Float
+    var vx: Float
+    var vy: Float
+}
+
+fn main() {
+    let n = beginSample(0)
+    let particles: [Particle] = []
+    for i in 0..2048 {
+        particles.push(Particle(i, n, (i % 11) * 0.25, n * 0.125))
+    }
+    for tick in 0..128 {
+        for i in 0..particles.length {
+            particles[i].x += particles[i].vx
+            particles[i].y += particles[i].vy
+            particles[i].vy -= 0.0625
+        }
+    }
+    var total = 0.0
+    for p in particles { total += p.x + p.y }
+    endSample(int(total))
+}

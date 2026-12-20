@@ -1,0 +1,15 @@
+class Node { var value: Int }
+
+fn main() {
+    let n = beginSample(0)
+    let live: [Node] = []
+    for i in 0..128 { live.push(Node(n + i)) }
+    var sum = 0
+    for i in 0..50000 {
+        let slot = i % 128
+        let old = live[slot]
+        sum += old.value
+        live[slot] = Node(old.value + 3)
+    }
+    endSample(sum)
+}
