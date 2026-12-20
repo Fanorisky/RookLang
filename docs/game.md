@@ -1,8 +1,25 @@
-# Membuat game dengan Rook
+<p align="center">
+  <img src="media/castrel.svg" alt="Logo Castrel Engine" width="96" height="96">
+</p>
 
-![Layar judul Moonkeep](media/moonkeep.png)
+<h1 align="center">Castrel Engine</h1>
 
-Jalankan `rook new demo --game`, lalu `rook run demo --watch`. Template menggunakan [game.rook](../lib/game.rook). Framework ini ditulis dalam Rook sehingga bisa dipelajari langsung atau diganti oleh library sendiri.
+<p align="center">
+  <img src="media/moonkeep.png" width="48%" alt="Layar judul Moonkeep">
+  <img src="media/relay-play.png" width="48%" alt="Pemain mengumpulkan sel energi di Neon Relay">
+</p>
+
+Castrel Engine adalah mesin game 2D dan 3D untuk Rook. Modul [game](../lib/game.rook) menyediakan siklus permainan, pengelolaan scene, sprite, dan tilemap. Modul [three](../lib/three.rook) menambahkan mesh dan kamera orbit. Keduanya memakai renderer perangkat lunak yang sama di CastleVM dan executable native.
+
+Buat proyek, jalankan tes bawaan, lalu buka jendela permainan.
+
+```sh
+rook new demo --game
+rook test demo
+rook run demo --watch
+```
+
+Tekan panah kiri atau kanan untuk menggerakkan kotak ungu. Ubah kecepatan di `demo/src/main.rook` dan simpan file untuk mencoba hot reload. Tekan Esc untuk keluar.
 
 Untuk melihat contoh yang memadukan input, event, timer, dan coroutine, ikuti [alur satu ketukan di Neon Relay](relay.md).
 
