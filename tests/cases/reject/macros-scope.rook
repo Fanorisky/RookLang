@@ -1,0 +1,3 @@
+// unknown variable 'hidden'
+macro fn leak() => hidden
+fn main() { let hidden = 42; print(leak()) }

@@ -80,11 +80,12 @@ int Compilation::constantGetter(const std::string& name, Loc loc) {
 void Compilation::evaluateConstants() {
     Compilation stage;
     stage.p.files = p.files;
+    stage.macros = macros;
     auto& code = stage.modules.emplace_back();
     for (auto& m : modules) {
         for (auto& decl : m.constants) {
             auto& name = decl.name.text;
-            if (!stage.constDecls.emplace(name, &decl).second ||
+            if (!stage.constDecls.emplace(name, &decl).second || macros.contains(name) ||
                 std::ranges::find(builtins(), name, &Builtin::name) != builtins().end() ||
                 scalar(name) || name == "Void" || name == "main" || name == "Coroutine")
                 fail(decl.name.loc, "duplicate or reserved constant '" + name + "'");

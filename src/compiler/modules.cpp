@@ -140,6 +140,10 @@ struct Resolver {
                 type(p.type);
     }
     void module(Module& m) const {
+        for (auto& macro : m.macros) {
+            Scope params(macro.params.begin(), macro.params.end());
+            expression(macro.body, params);
+        }
         for (auto& k : m.constants) {
             type(k.type);
             expression(k.init, {});
@@ -172,6 +176,13 @@ void Compilation::resolveModules() {
             if (access == Access::Public) symbols[i].exported.emplace(original, resolved);
             token.text = resolved;
         };
+        for (auto& macro : m.macros) {
+            bind(macro.name, macro.access);
+            auto& name = macro.name.text;
+            if (!macros.emplace(name, &macro).second || name == "main" || name == "Coroutine" ||
+                std::ranges::find(builtins(), name, &Builtin::name) != builtins().end())
+                fail(macro.name.loc, "duplicate or reserved macro '" + name + "'");
+        }
         for (auto& k : m.constants)
             bind(k.name, k.access);
         for (auto& obj : m.objects)

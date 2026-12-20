@@ -153,6 +153,8 @@ void Compilation::specialize(const std::string& key, Loc loc) {
 }
 void Compilation::templates() {
     std::set<std::string> all;
+    for (auto& [name, macro] : macros)
+        all.insert(name);
     for (auto& m : modules) {
         for (auto& obj : m.objects) {
             if (obj.name.text == "Coroutine") fail(obj.name.loc, "reserved type Coroutine");

@@ -4,6 +4,7 @@
 #include <charconv>
 #include <cmath>
 #include <set>
+#include <utility>
 
 namespace rook {
 namespace {
@@ -23,6 +24,8 @@ class Lower {
     std::vector<std::map<std::string, Local>> scopes{1};
     std::vector<Loop> loops;
     Captures captures;
+    std::vector<std::string> expansion;
+    Loc expansionSite;
     int depth = 0;
     int owner = -1, lexicalOwner = -1;
     CoroutineFrame* frame = nullptr;
@@ -340,7 +343,42 @@ class Lower {
         emit(Op::Get, dst, obj, -1, field);
         return dst;
     }
-    int call(const Expr& e) {
+    int expand(const Macro& macro, const Expr& e, const std::string& expected) {
+        arity(e, macro.params.size());
+        std::map<std::string, Local> params;
+        // Materialize arguments in the caller before entering the macro's
+        // lexical scope. Repeated parameter uses cannot repeat side effects.
+        for (size_t j = 0; j < macro.params.size(); ++j) {
+            int r = copy(value(e.children[j + 1]));
+            params.emplace(macro.params[j], Local{r, false});
+        }
+        auto& name = macro.name.text;
+        if (std::ranges::find(expansion, name) != expansion.end())
+            error("recursive macro '" + name + "'");
+        if (expansion.size() >= 32 || ++c.expansions > 8192)
+            error("macro expansion limit exceeded");
+        if (expansion.empty()) expansionSite = loc;
+        expansion.push_back(name);
+        auto caller = std::move(scopes);
+        scopes.clear();
+        scopes.push_back(std::move(params));
+        auto outer = std::exchange(captures, analyzeCaptures(nullptr, &macro.body));
+        auto access = std::exchange(lexicalOwner, -1);
+        auto ctor = std::exchange(inConstructor, false);
+        int result;
+        try {
+            result = expr(macro.body, expected);
+        } catch (const Diagnostic& d) {
+            error("in macro '" + name + "': " + d.message);
+        }
+        inConstructor = ctor;
+        lexicalOwner = access;
+        captures = std::move(outer);
+        scopes = std::move(caller);
+        expansion.pop_back();
+        return result;
+    }
+    int call(const Expr& e, const std::string& expected = {}) {
         auto& target = e.children[0];
         auto name = target.token.text;
         Site site(*this, target.token.loc);
@@ -404,6 +442,8 @@ class Lower {
             return invoke(Op::Virtual, slot, fn.result, paramTypes(fn, 1));
         }
         if (target.kind != E::Name || local(name)) return callback(value(target));
+        if (auto it = c.macros.find(name); it != c.macros.end())
+            return expand(*it->second, e, expected);
         if (c.compileOnly.contains(name.substr(0, name.find('<'))))
             error("call compile-time function '" + name + "' inside const or comptime(...)");
         if (c.generic(name)) {
@@ -642,6 +682,12 @@ class Lower {
             return literal("Bool", Op::Bool, s == "true");
         case E::Name:
             if (!local(s)) {
+                if (s == "__LINE__" || s == "__FILE__") {
+                    auto site = expansion.empty() ? e.token.loc : expansionSite;
+                    if (s == "__LINE__") return literal("Int", Op::Int, site.line);
+                    auto name = fs::path(p.files.at(site.file)).filename().string();
+                    return expr({E::String, {Kind::String, name, site}, {}});
+                }
                 if (auto it = c.constants.find(s); it != c.constants.end()) return expr(it->second);
                 if (c.constDecls.contains(s)) {
                     int getter = c.constantGetter(s, loc);
@@ -661,7 +707,7 @@ class Lower {
             }
             return readLocal(lookup(s));
         case E::Call:
-            return call(e);
+            return call(e, expected);
         case E::Unary: {
             if (s == "-" && x[0].kind == E::Int && x[0].token.text == "9223372036854775808")
                 return literal("Int", Op::Int, INT64_MIN);
