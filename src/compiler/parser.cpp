@@ -328,13 +328,13 @@ class Parser {
             } while (eat(",") && !is(")"));
         want(")");
     }
-    Fn function(bool over = false, bool ext = false, bool top = false) {
+    Fn function(bool over = false, bool ext = false) {
         Fn f{};
         f.coroutine = eat("coroutine");
         if (f.coroutine && ext) error("a coroutine needs a body");
         want("fn");
         f.name = id();
-        if (top && !ext) f.generics = typeParams();
+        if (!ext) f.generics = typeParams();
         f.overrideMethod = over;
         f.external = ext;
         parameters(f);
@@ -468,6 +468,10 @@ class Parser {
             } else {
                 bool over = eat("override");
                 auto method = eat("operator") ? operatorMethod(over) : function(over);
+                for (auto& param : method.generics)
+                    if (std::ranges::find(obj.generics, param.name, &Slot::name) !=
+                        obj.generics.end())
+                        error("method type parameter shadows class parameter '" + param.name + "'");
                 method.access = access;
                 obj.methods.push_back(std::move(method));
             }
@@ -520,7 +524,7 @@ class Parser {
                 m.objects.push_back(object());
             else {
                 bool calc = eat("comptime");
-                auto fn = function(false, eat("extern"), true);
+                auto fn = function(false, eat("extern"));
                 if (calc && (fn.external || fn.coroutine))
                     error("comptime requires a regular function body");
                 fn.compileOnly = calc;

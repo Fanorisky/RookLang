@@ -1,0 +1,42 @@
+class Inventory<T> {
+    var items: [T]
+
+    fn map<U>(f: fn(T) -> U) -> Inventory<U> {
+        let values: [U] = []
+        for i in 0..this.items.length { values.push(f(this.items[i])) }
+        return Inventory(values)
+    }
+
+    coroutine fn visit<U>(f: fn(T) -> U) -> U {
+        for i in 0..this.items.length { yield f(this.items[i]) }
+    }
+}
+
+fn convert<A, B>(items: Inventory<A>, callback: fn(A) -> B) -> Inventory<B> {
+    return items.map<B>(callback)
+}
+fn label(n: Int) -> String { return "item-${n}" }
+
+class Base {
+    fn score() -> Int { return 1 }
+    fn apply<T>(f: fn(Int) -> T) -> T { return f(this.score()) }
+}
+class Derived extends Base { override fn score() -> Int { return 8 } }
+
+struct Accumulator {
+    var total: Int = 0
+    fn track<T>(item:T) -> T { this.total += 1; return item }
+}
+fn main() {
+    let bag = Inventory([1, 3, 5])
+    let labels = bag.map(label)
+    let f = bag.map<Float>
+    assert(labels.items[1] == "item-3" && f(float).items[2] == 5.0, "method value")
+    assert(convert(bag, label).items[2] == "item-5", "generic call")
+    assert(Derived().apply(label) == "item-8", "inherited virtual call")
+    let queue = bag.visit(label)
+    assert(queue.resume() && queue.value() == "item-1", "coroutine method")
+    let meter = Accumulator()
+    assert(meter.track("x") == "x" && meter.track(4) == 4 && meter.total == 2, "receiver")
+    print("ok")
+}

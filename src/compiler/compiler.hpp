@@ -58,6 +58,11 @@ struct Compilation {
     }
     std::map<std::string, const ast::Fn*> genericFns;
     std::map<std::string, const ast::Object*> genericTypes;
+    using MethodKey = std::pair<int, std::string>;
+    std::map<MethodKey, const ast::Fn*> genericMethods;
+    std::map<MethodKey, int> specializations;
+    int genericOwner(int id, const std::string& name) const;
+    int specializeMethod(int owner, const std::string& name, Loc loc);
     std::deque<ast::Fn> generatedFns;
     std::deque<ast::Object> generatedTypes;
     struct Environment {
@@ -76,8 +81,9 @@ struct Compilation {
     int addSpill(int cls, const std::string& type, const std::string& name);
     void templates();
     bool generic(const std::string& name) const;
-    std::string infer(const std::string& name, const std::vector<std::string>& args, Loc loc);
-    void specialize(const std::string& name, Loc loc);
+    std::string infer(const std::string& name, const std::vector<std::string>& args, Loc loc,
+                      int owner = -1);
+    void specialize(const std::string& name, Loc loc, int owner = -1);
     void checkType(std::string t, Loc loc);
     int method(int cls, const std::string& name) const;
     int field(int cls, const std::string& name) const;

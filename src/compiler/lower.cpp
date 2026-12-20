@@ -394,7 +394,7 @@ class Lower {
         auto name = target.token.text;
         Site site(*this, target.token.loc);
         std::vector<int> args, inferred;
-        auto infer = [&]() {
+        auto infer = [&](int declaring = -1) {
             // Evaluate and snapshot arguments left-to-right. A later argument
             // can call a method that mutates an earlier struct lvalue.
             std::vector<std::string> types;
@@ -403,7 +403,7 @@ class Lower {
                 inferred.push_back(item);
                 types.push_back(type(item));
             }
-            name = c.infer(name, types, loc);
+            name = c.infer(name, types, loc, declaring);
         };
         auto argument = [&](size_t index, const std::string& t) {
             if (!inferred.empty()) return coerce(inferred[index], t);
@@ -456,6 +456,16 @@ class Lower {
                 }
             }
             int cls = p.classId(t), slot = c.method(cls, name);
+            // Generic methods are statically specialized for the declaring
+            // class. Calls inside their bodies still dispatch virtual methods.
+            if (int declaring = c.genericOwner(cls, name); declaring >= 0) {
+                if (name.find('<') == name.npos) infer(declaring);
+                int id = c.specializeMethod(declaring, name, loc);
+                methodAccess(id);
+                args.push_back(obj);
+                auto& fn = p.functions[id];
+                return invoke(Op::Call, id, fn.result, paramTypes(fn, 1));
+            }
             if (int field = c.field(cls, name); field >= 0)
                 return callback(readField(obj, cls, field));
             if (slot < 0) error(t + " has no method '" + name + "'");
@@ -785,6 +795,12 @@ class Lower {
             int cls = p.classId(t), field = c.field(cls, s);
             if (cls >= 0 && c.objects[cls]->flavor == Flavor::Enum && s == "tag") return tagOf(obj);
             if (field >= 0) return readField(obj, cls, field);
+            if (int declaring = c.genericOwner(cls, s); declaring >= 0) {
+                int id = c.specializeMethod(declaring, s, loc);
+                methodAccess(id);
+                auto& fn = p.functions[id];
+                return reference(e, paramTypes(fn, 1), fn.result, obj);
+            }
             if (int slot = c.method(cls, s); slot >= 0) {
                 int id = p.classes[cls].methods[slot];
                 methodAccess(id);

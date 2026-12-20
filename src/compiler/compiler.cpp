@@ -89,6 +89,8 @@ void Compilation::contracts(int id, int depth) {
         }
     }
     for (auto& [name, fn] : defaults) {
+        if (genericOwner(id, name) >= 0)
+            fail(obj.name.loc, "generic method conflicts with trait method '" + name + "'");
         if (field(id, name) >= 0)
             fail(obj.name.loc, "field conflicts with trait method '" + name + "'");
         cls.methods.push_back(declare(*fn, id));
@@ -166,7 +168,8 @@ void Compilation::layout(int i, int depth) {
     }
     for (auto& v : obj.fields) {
         auto loc = v.name.loc;
-        if (field(i, v.name.text) >= 0 || method(i, v.name.text) >= 0)
+        if (field(i, v.name.text) >= 0 || method(i, v.name.text) >= 0 ||
+            genericOwner(i, v.name.text) >= 0)
             fail(loc, "duplicate member '" + v.name.text + "'");
         checkType(v.type, loc);
         cls.fields.push_back({v.type, v.name.text});
@@ -190,6 +193,13 @@ void Compilation::layout(int i, int depth) {
         if (!names.insert(name).second || field(i, name) >= 0)
             fail(loc, "duplicate member '" + name + "'");
         int slot = method(i, name);
+        if (genericOwner(i, name) >= 0) fail(loc, "cannot override generic method '" + name + "'");
+        if (!f.generics.empty()) {
+            if (slot >= 0 || f.overrideMethod)
+                fail(loc, "generic method cannot override a virtual method");
+            genericMethods.emplace(MethodKey{i, name}, &f);
+            continue;
+        }
         int func = declare(f, i);
         if (slot >= 0) {
             if (!f.overrideMethod)
