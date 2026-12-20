@@ -142,10 +142,13 @@ void Compilation::specialize(const std::string& key, Loc loc) {
     for (size_t i = 0; i < args.size(); ++i) {
         checkType(args[i], loc);
         mapping.emplace(params[i].name, args[i]);
-        if (!params[i].type.empty()) {
-            checkType(params[i].type, loc);
-            bounds.push_back({args[i], params[i].type, loc});
-        }
+    }
+    for (size_t i = 0; i < args.size(); ++i) {
+        if (params[i].type.empty()) continue;
+        auto required = params[i].type;
+        substitute(required, mapping);
+        checkType(required, loc);
+        bounds.push_back({args[i], required, loc});
     }
     if (isFn) {
         auto& fn = generatedFns.emplace_back(*genericFns.at(name));

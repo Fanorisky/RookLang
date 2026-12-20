@@ -18,6 +18,7 @@ fn identity<T>(x: T) -> T { return x }
 fn unwrap<T>(x: Box<T>) -> T { return x.get() }
 fn score<T: Rated>(x: T) -> Int { return x.rating() }
 fn main() {
+    checkOrder()
     let numbers = Stack<Int>()
     numbers.push(12)
     let number = identity(numbers.pop())
@@ -34,4 +35,19 @@ fn main() {
     let n = match option { Some(x) => x, Nothing => 0 }
     assert(n == 42, "enum")
     print("ok")
+}
+
+interface Source<T> { fn read() -> T }
+class TextSource implements Source<String> { fn read() -> String { return "word" } }
+fn read<T, U: Source<T>>(source: U) -> T { return source.read() }
+
+struct Meter {
+    var n: Int
+    fn increment() -> Int { this.n += 1; return this.n }
+}
+fn before<T>(item: T, after: Int) -> T { return item }
+fn checkOrder() {
+    let m = Meter(2)
+    assert(before(m, m.increment()).n == 2 && m.n == 3, "snapshot before mutation")
+    assert(read<String, TextSource>(TextSource()) == "word", "dependent bound")
 }

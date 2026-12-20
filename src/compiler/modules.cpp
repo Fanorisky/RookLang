@@ -155,6 +155,9 @@ struct Resolver {
     }
 };
 } // namespace
+void substitute(std::string& type, const Names& mapping) {
+    Resolver{mapping}.type(type);
+}
 void substitute(ast::Fn& fn, const Names& mapping) {
     Resolver{mapping}.function(fn);
 }

@@ -393,12 +393,27 @@ class Lower {
         auto& target = e.children[0];
         auto name = target.token.text;
         Site site(*this, target.token.loc);
-        std::vector<int> args;
+        std::vector<int> args, inferred;
+        auto infer = [&]() {
+            // Evaluate and snapshot arguments left-to-right. A later argument
+            // can call a method that mutates an earlier struct lvalue.
+            std::vector<std::string> types;
+            for (size_t j = 1; j < e.children.size(); ++j) {
+                int item = copy(value(e.children[j]));
+                inferred.push_back(item);
+                types.push_back(type(item));
+            }
+            name = c.infer(name, types, loc);
+        };
+        auto argument = [&](size_t index, const std::string& t) {
+            if (!inferred.empty()) return coerce(inferred[index], t);
+            return copy(value(e.children[index + 1], t));
+        };
         auto invoke = [&](Op op, int index, const std::string& result,
                           const std::vector<std::string>& params) {
             arity(e, params.size());
             for (size_t i = 0; i < params.size(); ++i)
-                args.push_back(copy(value(e.children[i + 1], params[i])));
+                args.push_back(argument(i, params[i]));
             int dst = reg(result);
             emit(op, dst, -1, -1, index, std::move(args));
             return dst;
@@ -457,23 +472,7 @@ class Lower {
             return expand(*it->second, e, expected);
         if (c.compileOnly.contains(name.substr(0, name.find('<'))))
             error("call compile-time function '" + name + "' inside const or comptime(...)");
-        if (c.generic(name)) {
-            // Evaluate arguments exactly once before deriving the specialization.
-            std::vector<std::string> types;
-            Expr resolved = e;
-            scopes.emplace_back();
-            for (size_t j = 1; j < e.children.size(); ++j) {
-                int arg = value(e.children[j]);
-                types.push_back(type(arg));
-                auto key = "$arg" + std::to_string(j);
-                scopes.back()[key] = {arg, false};
-                resolved.children[j] = {E::Name, {Kind::Id, key, e.children[j].token.loc}, {}};
-            }
-            resolved.children.front().token.text = c.infer(name, types, loc);
-            int dst = call(resolved);
-            scopes.pop_back();
-            return dst;
-        }
+        if (c.generic(name)) infer();
         c.specialize(name, loc);
         if (c.globals.contains(name)) {
             int i = c.globals.at(name);
@@ -500,7 +499,7 @@ class Lower {
             for (size_t i = 0; i < fields.size(); ++i) {
                 if (i + 1 < e.children.size()) {
                     access(c.fieldAccess[cls][i], fields[i].name);
-                    args.push_back(copy(value(e.children[i + 1], fields[i].type)));
+                    args.push_back(argument(i, fields[i].type));
                 } else {
                     int init = c.defaults[cls][i];
                     if (init < 0) error("missing initializer for " + name + "." + fields[i].name);
