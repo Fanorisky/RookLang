@@ -36,7 +36,13 @@ void codec() {
     auto legacy = bytes;
     legacy.at(4) = 1;
     std::istringstream old(legacy);
-    check(VM(load(old)).run() == 42, "RBC 1 compatibility");
+    auto original = load(old);
+    check(VM(original).run() == 42, "RBC 1 compatibility");
+    std::ostringstream listing, upgraded;
+    disassemble(original, listing);
+    check(listing.str().starts_with("Castle bytecode v1,"), "lost input file version");
+    save(original, upgraded);
+    check(upgraded.str() == bytes, "saving old bytecode did not upgrade its format");
     legacy[4] = 99;
     std::istringstream future(legacy);
     reject([&] { load(future); }, "version");
