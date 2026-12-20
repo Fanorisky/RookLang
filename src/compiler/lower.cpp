@@ -295,7 +295,7 @@ class Lower {
         Compilation::Environment env{lexicalOwner, {}};
         std::vector<int> fields;
         for (auto& [name, local] : captures) {
-            Token key{Kind::Id, "$capture" + std::to_string(fields.size()), loc};
+            Token key{Kind::Id, "$capture." + name, loc};
             obj.fields.push_back({key, type(local.reg), {}, Access::Private});
             fields.push_back(copy(local.reg));
             env.bindings.emplace_back(name, local.boxed);
