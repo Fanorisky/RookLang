@@ -9,7 +9,7 @@ bool primitive(const std::string& s) {
     return s == "Int" || s == "Bool" || s == "Float" || s == "String";
 }
 bool reserved(const std::string& s) {
-    return s == "Void" || primitive(s) ||
+    return s == "Void" || s == "Coroutine" || primitive(s) ||
            std::ranges::any_of(builtins(), [&](auto& b) { return b.name == s; });
 }
 } // namespace
@@ -273,7 +273,9 @@ void Compilation::link(bool requireMain) {
     } else if (requireMain)
         fail({}, "expected entry point 'fn main()'");
     for (size_t i = 0; i < p.functions.size(); ++i)
-        if (bodies[i].owner < 0 || !p.classes[bodies[i].owner].abstract) lower(int(i));
+        if (p.functions[i].code.empty() &&
+            (bodies[i].owner < 0 || !p.classes[bodies[i].owner].abstract))
+            lower(int(i));
     for (auto& bound : bounds)
         if (!p.assignable(bound.type, bound.required))
             fail(bound.loc, bound.type + " does not satisfy " + bound.required);

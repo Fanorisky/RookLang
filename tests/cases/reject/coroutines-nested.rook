@@ -1,0 +1,3 @@
+// yield outside coroutine
+coroutine fn bad() { let cb = fn() { yield }; cb() }
+fn main() {}

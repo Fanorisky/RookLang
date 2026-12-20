@@ -7,6 +7,13 @@
 namespace rook {
 void substitute(ast::Fn&, const std::map<std::string, std::string>&);
 void substitute(ast::Object&, const std::map<std::string, std::string>&);
+std::vector<ast::Fn> coroutineMethods(const std::string& item, Loc loc, bool required);
+struct CoroutineFrame {
+    int cls, factory;
+    std::string item;
+    std::map<int, int> spills;
+    std::vector<int> entries;
+};
 struct Captures {
     std::set<const ast::Stmt*> cells;
     std::map<const ast::Expr*, std::set<std::string>> names;
@@ -54,6 +61,8 @@ struct Compilation {
     std::vector<Bound> bounds;
     int factoryDepth = 0;
     bool linked = false;
+    CoroutineFrame makeFrame(int factory);
+    int addSpill(int cls, const std::string& type, const std::string& name);
     void templates();
     bool generic(const std::string& name) const;
     std::string infer(const std::string& name, const std::vector<std::string>& args, Loc loc);

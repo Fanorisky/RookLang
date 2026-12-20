@@ -256,8 +256,8 @@ class Parser {
             if (eat(":")) s.type = type();
             want("=");
             s.exprs.push_back(expression());
-        } else if (eat("return")) {
-            s.kind = S::Return;
+        } else if (eat("return") || eat("yield")) {
+            s.kind = s.token.text == "yield" ? S::Yield : S::Return;
             if (!is(";") && !is("}") && cur().loc.line == s.token.loc.line)
                 s.exprs.push_back(expression());
         } else if (eat("if") || eat("while")) {
@@ -310,14 +310,17 @@ class Parser {
         want(")");
     }
     Fn function(bool over = false, bool ext = false, bool top = false) {
-        want("fn");
         Fn f{};
+        f.coroutine = eat("coroutine");
+        if (f.coroutine && ext) error("a coroutine needs a body");
+        want("fn");
         f.name = id();
         if (top && !ext) f.generics = typeParams();
         f.overrideMethod = over;
         f.external = ext;
         parameters(f);
         if (eat("->")) f.result = type();
+        if (f.coroutine) f.result = "Coroutine<" + f.result + ">";
         if (ext)
             end();
         else

@@ -161,6 +161,22 @@ fn main() {
     check(vm.run() == 0, "GC root test failed");
     check(vm.context().stack.empty(), "unbalanced call stack");
 }
+void coroutines() {
+    auto noValue = source(R"(
+coroutine fn empty() -> Int {}
+fn main() { let it = empty(); it.resume(); print(it.value()) }
+)");
+    reject([&] { VM(noValue).run(); }, "coroutine has not yielded");
+    auto reentrant = source(R"(
+coroutine fn cycle(queue: [Coroutine<Void>]) { queue[0].resume(); yield }
+fn main() {
+    let queue: [Coroutine<Void>] = []
+    queue.push(cycle(queue))
+    queue[0].resume()
+}
+)");
+    reject([&] { VM(reentrant).run(); }, "coroutine already running");
+}
 void reload() {
     const std::string body = R"(
 fn main() -> Int { return playFrames() }
@@ -202,6 +218,7 @@ int main() {
         dispatch();
         embedding();
         memory();
+        coroutines();
         reload();
         std::cout << "Core tests passed\n";
         return 0;
