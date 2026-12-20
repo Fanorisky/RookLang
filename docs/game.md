@@ -80,12 +80,23 @@ Titik (0, 0) berada di kiri atas. X bertambah ke kanan dan Y ke bawah. Warna pri
 ## Sprite dan collision
 
 ```rook
-let hero = Sprite(texture("sprites.png"), 24, 24, 32, 120)
-hero.animate(0, 4, 10)
-hero.flipped = false
-hero.update(delta())
-hero.draw()
+import game
+
+fn main() {
+    window(128, 128, "Sprite", 3)
+    let hero = Sprite(texture("sprites.png"), 24, 24, 52, 52)
+    hero.animate(0, 4, 10)
+    while running() {
+        clear(0x171633)
+        hero.flipped = down("left")
+        hero.update(delta())
+        hero.draw()
+        present()
+    }
+}
 ```
+
+Contoh ini menggunakan atlas Moonkeep. Jalankan dari root repo dengan `rook run sprite.rook --assets examples/moonkeep/assets`.
 
 Frame animasi berjajar horizontal pada baris atlas berbasis nol. `animate(row, count, fps)` mereset waktu animasi. Cukup panggil sekali saat berubah animasi. `bounds()` menghasilkan `Box(x, y, w, h)` termasuk skala sprite. `box.contains(x, y)` dan `box.overlaps(other)` menggunakan sisi kanan serta bawah eksklusif. Dua kotak yang hanya bersentuhan tidak dianggap bertabrakan.
 
