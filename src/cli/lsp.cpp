@@ -71,7 +71,7 @@ std::string wordAt(const std::string& text, const J& pos) {
         left -= units(v[i++]);
     size_t end = i;
     auto id = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
-    while (i && id(v[i - 1]))
+    while (i && (id(v[i - 1]) || v[i - 1] == '.'))
         --i;
     while (end < v.size() && id(v[end]))
         ++end;
@@ -84,7 +84,58 @@ struct Symbol {
 };
 struct Server {
     std::map<fs::path, std::string> files;
-    std::map<fs::path, Program> programs;
+    struct Index {
+        std::map<std::string, Symbol> symbols;
+        J document = J::array();
+    };
+    std::map<fs::path, Index> indices;
+    Index index(const Program& p, const std::vector<SourceSymbol>& symbols) const {
+        using K = SourceSymbol::Kind;
+        Index result;
+        for (auto& s : symbols) {
+            // CompletionItemKind and SymbolKind have distinct numberings.
+            auto kinds = [](K kind) -> std::pair<int, int> {
+                switch (kind) {
+                case K::Class:
+                    return {7, 5};
+                case K::Struct:
+                    return {22, 23};
+                case K::Interface:
+                    return {8, 11};
+                case K::Enum:
+                    return {13, 10};
+                case K::Variant:
+                    return {20, 22};
+                case K::Field:
+                    return {5, 8};
+                case K::Constant:
+                    return {21, 14};
+                case K::Method:
+                    return {2, 6};
+                case K::Function:
+                    return {3, 12};
+                }
+                return {1, 13};
+            };
+            auto [itemKind, symbolKind] = kinds(s.kind);
+            auto& path = p.files[s.loc.file];
+            int col = files.contains(path) ? column(files.at(path), s.loc) : s.loc.column - 1;
+            J location = {{"uri", uriOf(path)},
+                          {"range", range(s.loc.line - 1, col, int(s.name.size()))}};
+            bool member = s.kind == K::Field || s.kind == K::Method;
+            auto label = member ? s.name : s.prefix + s.name;
+            Symbol sym{s.signature, location, itemKind};
+            result.symbols.try_emplace(label, sym);
+            if (s.loc.file == 0)
+                result.document.push_back(
+                    {{"name", s.name},
+                     {"kind", symbolKind},
+                     {"location", location},
+                     {"containerName", s.prefix.substr(0, s.prefix.size() - 1)}});
+        }
+        return result;
+    }
+
     bool stopping = false;
     void report(const fs::path& file, const std::string& uri) {
         J diagnostics = J::array();
@@ -95,7 +146,10 @@ struct Server {
                 if (files.contains(path)) return files.at(path);
                 return std::nullopt;
             };
-            programs[file] = compile(file, proj.opts);
+            std::vector<SourceSymbol> symbols;
+            proj.opts.symbol = [&](const auto& s) { symbols.push_back(s); };
+            auto program = compile(file, proj.opts);
+            indices[file] = index(program, symbols);
         } catch (const Diagnostic& e) {
             bool local = fs::path(e.path) == file;
             auto r = local ? range(e.loc.line - 1, column(files.at(file), e.loc)) : range(0, 0);
@@ -121,22 +175,9 @@ struct Server {
                 sig += (j ? ", " : "") + b.params[j];
             names[b.name] = {sig + ") -> " + b.result, nullptr, 3};
         }
-        if (!programs.contains(file)) return names;
-        auto& p = programs.at(file);
-        for (auto& c : p.classes)
-            names[c.name] = {"class " + c.name, nullptr, 7};
-        for (auto& fn : p.functions) {
-            if (fn.name.find('$') != fn.name.npos) continue;
-            std::string sig = "fn " + fn.name + "(";
-            int start = fn.name.find('.') == fn.name.npos ? 0 : 1;
-            for (int j = start; j < fn.params; ++j)
-                sig += (j != start ? ", " : "") + fn.regs[j].name + ": " + fn.regs[j].type;
-            auto& path = p.files[fn.loc.file];
-            int col = files.contains(path) ? column(files.at(path), fn.loc) : fn.loc.column - 1;
-            std::string name = fn.name.substr(fn.name.rfind('.') + 1);
-            J location = {{"uri", uriOf(path)},
-                          {"range", range(fn.loc.line - 1, col, int(name.size()))}};
-            names.try_emplace(name, Symbol{sig + ") -> " + fn.result, location, start ? 2 : 3});
+        if (indices.contains(file)) {
+            auto& declared = indices.at(file).symbols;
+            names.insert(declared.begin(), declared.end());
         }
         return names;
     }
@@ -149,6 +190,7 @@ struct Server {
         if (method == "initialize") {
             J caps = {{"textDocumentSync", 1},
                       {"hoverProvider", true},
+                      {"documentSymbolProvider", true},
                       {"definitionProvider", true},
                       {"completionProvider", J::object()}};
             return reply({{"capabilities", caps},
@@ -165,7 +207,7 @@ struct Server {
             auto file = pathOf(uri);
             if (method == "textDocument/didClose") {
                 files.erase(file);
-                programs.erase(file);
+                indices.erase(file);
                 send({{"jsonrpc", "2.0"},
                       {"method", "textDocument/publishDiagnostics"},
                       {"params", {{"uri", uri}, {"diagnostics", J::array()}}}});
@@ -181,20 +223,30 @@ struct Server {
                 report(file, uri);
                 return;
             }
+            if (method == "textDocument/documentSymbol")
+                return reply(indices.contains(file) ? indices.at(file).document : J::array());
             auto names = symbols(file);
             if (method == "textDocument/completion") {
                 J items = J::array();
                 for (auto& [name, sym] : names)
                     items.push_back(
                         {{"label", name}, {"kind", sym.kind}, {"detail", sym.signature}});
-                for (auto keyword : {"let", "var", "fn", "class", "extends", "override", "return",
-                                     "while", "if", "else", "for", "in", "import", "this", "break",
-                                     "continue", "true", "false", "extern"})
+                for (auto keyword :
+                     {"let",     "var",         "fn",     "class",     "extends", "override",
+                      "return",  "while",       "if",     "else",      "for",     "in",
+                      "import",  "this",        "break",  "continue",  "true",    "false",
+                      "extern",  "namespace",   "as",     "interface", "trait",   "implements",
+                      "enum",    "match",       "struct", "operator",  "public",  "protected",
+                      "private", "constructor", "super",  "coroutine", "yield",   "macro",
+                      "const",   "comptime"})
                     items.push_back({{"label", keyword}, {"kind", 14}});
+                for (auto type : {"Int", "Float", "Bool", "String", "Void", "Coroutine"})
+                    items.push_back({{"label", type}, {"kind", 7}});
                 return reply(items);
             }
             if (method == "textDocument/hover" || method == "textDocument/definition") {
                 auto name = wordAt(files.at(file), params.at("position"));
+                if (!names.contains(name)) name = name.substr(name.rfind('.') + 1);
                 if (!names.contains(name)) return reply(nullptr);
                 auto& sym = names.at(name);
                 if (method == "textDocument/definition") return reply(sym.location);

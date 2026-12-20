@@ -1,0 +1,2 @@
+// expected fn(Int) -> Int, got fn(Float) -> Float
+fn main() { let callback: fn(Int) -> Int = sqrt }

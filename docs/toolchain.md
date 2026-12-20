@@ -51,7 +51,7 @@ rook run
 
 `rook run --watch` memeriksa waktu modifikasi file yang sudah dimuat setiap sekitar 150 ms saat `present()`. Jika ada perubahan, compiler mencoba membangun kandidat dan melakukan verifikasi. Ganti logika atau konstanta dalam `update`, `draw`, atau helper yang sudah selesai dieksekusi pada batas frame. Objek, posisi, skor, dan window dipertahankan. Nilai awal field yang diubah hanya berlaku untuk objek baru.
 
-Perubahan daftar modul, signature, layout kelas, urutan deklarasi, atau instruksi fungsi yang masih berada di stack memerlukan restart. Error kompilasi mencetak pesan ke stderr dan kode lama terus berjalan. Mode ini khusus source di VM. File PNG dan WAV yang telah di-cache tidak dimuat ulang.
+Perubahan daftar modul, signature, layout kelas, urutan deklarasi, atau instruksi fungsi yang masih berada di stack atau coroutine yang sedang berhenti pada yield memerlukan restart. Error kompilasi mencetak pesan ke stderr dan kode lama terus berjalan. Mode ini khusus source di VM. File PNG dan WAV yang telah di-cache tidak dimuat ulang.
 
 ## Debugging dan profiling
 
@@ -82,7 +82,7 @@ Debugger bekerja berdasarkan baris source. Beberapa pernyataan pada baris yang s
 
 Pasangkan ekstensi `.rook` dengan filetype `rook`, beri editor perintah server `["rook", "lsp"]`, dan gunakan direktori `rook.json` sebagai root. Server menerima JSON-RPC dengan header Content-Length dan sinkronisasi dokumen penuh melalui stdin/stdout.
 
-Fitur yang tersedia meliputi diagnostic saat dokumen dibuka dan diubah, completion untuk keyword, builtin, kelas, fungsi, serta method, dan hover signature. Go-to-definition tersedia untuk fungsi dan method. Pencarian simbol berdasarkan nama sehingga method bernama sama pada beberapa kelas bisa mengarah ke deklarasi pertama. Saat ada kesalahan sintaks, completion menggunakan hasil kompilasi terakhir yang berhasil. Diagnostik menampilkan error pertama per kompilasi.
+Server mengirim diagnostic saat dokumen dibuka dan diubah. Completion, hover, dan go-to-definition menggunakan deklarasi source, termasuk tipe generik, enum dan variannya, field, fungsi, konstanta, macro, dan coroutine. Outline dokumen menampilkan deklarasi file aktif. Pencarian anggota berdasarkan nama sehingga method atau field bernama sama pada beberapa kelas bisa mengarah ke deklarasi pertama. Saat ada kesalahan sintaks, completion menggunakan hasil kompilasi terakhir yang berhasil. Diagnostik menampilkan error pertama per kompilasi.
 
 ## Lingkungan build
 

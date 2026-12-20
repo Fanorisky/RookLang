@@ -45,6 +45,22 @@ void unify(Compilation& c, Loc loc, std::map<std::string, std::string>& bindings
             unify(c, loc, bindings, formal[j], given[j]);
 }
 } // namespace
+std::string displayType(const std::string& type) {
+    if (arrayType(type)) return "[" + displayType(element(type)) + "]";
+    auto name = baseName(type);
+    auto args = arguments(type);
+    if (name.starts_with("$file")) name.erase(0, name.find("::") + 2);
+    for (size_t i = 0; (i = name.find("::", i)) != name.npos; ++i)
+        name.replace(i, 2, ".");
+    if (args.empty()) return name;
+    bool callback = name == "$Fn";
+    std::string result = callback ? "fn(" : name + "<";
+    for (size_t j = callback ? 1 : 0; j < args.size(); ++j) {
+        if (j != (callback ? 1u : 0u)) result += ", ";
+        result += displayType(args[j]);
+    }
+    return result + (callback ? ") -> " + displayType(args.front()) : ">");
+}
 bool Compilation::generic(const std::string& name) const {
     return genericFns.contains(name) || genericTypes.contains(name);
 }

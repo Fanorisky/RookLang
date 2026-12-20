@@ -1,0 +1,117 @@
+#include "compiler.hpp"
+
+namespace rook {
+namespace {
+using namespace ast;
+using K = SourceSymbol::Kind;
+std::string parameters(const std::vector<Slot>& slots, bool generic = false) {
+    std::string out;
+    for (auto& slot : slots) {
+        if (!out.empty()) out += ", ";
+        out += slot.name;
+        if (!slot.type.empty()) out += ": " + displayType(slot.type);
+    }
+    if (generic) return out.empty() ? "" : "<" + out + ">";
+    return "(" + out + ")";
+}
+std::string visibility(Access access) {
+    if (access == Access::Private) return "private ";
+    if (access == Access::Protected) return "protected ";
+    return "";
+}
+} // namespace
+
+// Describe declarations before the resolver replaces source names and the
+// lowerer generates specializations, helper methods and anonymous classes.
+void Compilation::describe(const std::function<void(const SourceSymbol&)>& report) const {
+    const auto& root = modules.front();
+    std::map<int, std::set<std::string>> prefixes{{0, {""}}};
+    for (auto& imp : root.imports) {
+        auto prefix = imp.alias.empty() ? modules[imp.module].space : imp.alias;
+        if (prefix == root.space && imp.alias.empty()) prefix.clear();
+        prefixes[imp.module].insert(prefix.empty() ? "" : prefix + ".");
+    }
+    for (size_t i = 0; i < modules.size(); ++i) {
+        auto& m = modules[i];
+        if (m.space.empty() && !prefixes.contains(int(i))) prefixes[int(i)].insert("");
+        for (auto& prefix : prefixes[int(i)]) {
+            auto add = [&](const Token& name, Access access, K kind, const std::string& sig,
+                           const std::string& parent = "") {
+                if ((i && access != Access::Public) || name.text.starts_with("$")) return;
+                report({kind, name.text, prefix + parent, visibility(access) + sig, name.loc});
+            };
+            auto function = [&](const Fn& fn, const std::string& parent = "") {
+                auto ret = displayType(fn.result);
+                std::string head = "fn ";
+                if (fn.coroutine) {
+                    head = "coroutine fn ";
+                    ret = ret.substr(10, ret.size() - 11);
+                } else if (fn.compileOnly)
+                    head = "comptime fn ";
+                else if (fn.external)
+                    head = "extern fn ";
+                else if (fn.overrideMethod)
+                    head = "override fn ";
+                auto sig = head + parent + fn.name.text + parameters(fn.generics, true) +
+                           parameters(fn.params) + " -> " + ret;
+                add(fn.name, fn.access, parent.empty() ? K::Function : K::Method, sig, parent);
+            };
+            for (auto& fn : m.functions)
+                function(fn);
+            for (auto& macro : m.macros) {
+                std::string args;
+                for (auto& name : macro.params) {
+                    if (!args.empty()) args += ", ";
+                    args += name;
+                }
+                add(macro.name, macro.access, K::Function,
+                    "macro fn " + macro.name.text + "(" + args + ")");
+            }
+            for (auto& k : m.constants) {
+                auto annotation = k.type.empty() ? "" : ": " + displayType(k.type);
+                add(k.name, k.access, K::Constant, "const " + k.name.text + annotation);
+            }
+            for (auto& obj : m.objects) {
+                if (i && obj.access != Access::Public) continue;
+                std::string head = "class ";
+                auto kind = K::Class;
+                switch (obj.flavor) {
+                case Flavor::Struct:
+                    head = "struct ";
+                    kind = K::Struct;
+                    break;
+                case Flavor::Enum:
+                    head = "enum ";
+                    kind = K::Enum;
+                    break;
+                case Flavor::Interface:
+                    head = "interface ";
+                    kind = K::Interface;
+                    break;
+                case Flavor::Trait:
+                    head = "trait ";
+                    kind = K::Interface;
+                    break;
+                case Flavor::Class:
+                    break;
+                }
+                auto sig = head + obj.name.text + parameters(obj.generics, true);
+                if (!obj.base.empty()) sig += " extends " + displayType(obj.base);
+                for (size_t j = 0; j < obj.implements.size(); ++j)
+                    sig += (j ? ", " : " implements ") + displayType(obj.implements[j]);
+                add(obj.name, obj.access, kind, sig);
+                auto parent = obj.name.text + ".";
+                for (auto& fn : obj.methods)
+                    function(fn, parent);
+                for (auto& f : obj.fields)
+                    add(f.name, f.access, K::Field,
+                        "var " + parent + f.name.text + ": " + displayType(f.type), parent);
+                for (auto& v : obj.variants)
+                    add(v.name, Access::Public, K::Variant,
+                        parent + v.name.text + (v.params.empty() ? "" : parameters(v.params)),
+                        parent);
+            }
+        }
+    }
+}
+} // namespace rook

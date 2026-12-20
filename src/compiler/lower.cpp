@@ -118,7 +118,7 @@ class Lower {
             emit(Op::Widen, dst, r);
             return dst;
         }
-        error("expected " + expected + ", got " + t);
+        error("expected " + displayType(expected) + ", got " + displayType(t));
     }
     int value(const Expr& e, const std::string& expected = {}) {
         Site site(*this, e.token.loc);
@@ -1018,7 +1018,8 @@ class Lower {
                 return true;
             }
             if (inConstructor) error("constructor cannot return explicitly");
-            if (x.empty() && f.result != "Void") error("expected return value of type " + f.result);
+            if (x.empty() && f.result != "Void")
+                error("expected return value of type " + displayType(f.result));
             if (!x.empty() && f.result == "Void") error("Void function cannot return a value");
             int r = x.empty() ? -1 : value(x[0], f.result);
             emit(Op::Return, copy(r));
@@ -1206,7 +1207,7 @@ class Lower {
             if (f.result.empty()) f.result = type(r);
             emit(Op::Return, copy(r));
         } else if (!block(body.fn->body, false)) {
-            if (f.result != "Void") error("not all paths return " + f.result);
+            if (f.result != "Void") error("not all paths return " + displayType(f.result));
             if (!f.code.empty()) loc = f.code.back().loc;
             emit(Op::Return);
         }

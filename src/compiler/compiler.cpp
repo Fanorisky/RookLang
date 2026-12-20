@@ -324,6 +324,7 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
             if (!found) c.fail(t.loc, "module '" + t.text + "' not found");
         }
     }
+    if (opts.symbol) c.describe(opts.symbol);
     c.resolveModules();
     c.evaluateConstants();
     c.link(opts.requireMain);

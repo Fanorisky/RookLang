@@ -5,6 +5,7 @@
 #include <unordered_map>
 
 namespace rook {
+std::string displayType(const std::string&);
 void substitute(ast::Fn&, const std::map<std::string, std::string>&);
 void substitute(ast::Object&, const std::map<std::string, std::string>&);
 std::vector<ast::Fn> coroutineMethods(const std::string& item, Loc loc, bool required);
@@ -83,6 +84,7 @@ struct Compilation {
     int registerObject(const ast::Object& obj);
     void contracts(int id, int depth);
     void layout(int i, int depth = 0);
+    void describe(const std::function<void(const SourceSymbol&)>& report) const;
     void resolveModules();
     void link(bool requireMain);
     void lower(int index);
