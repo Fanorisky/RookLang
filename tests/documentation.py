@@ -10,7 +10,6 @@ from urllib.parse import unquote, urlsplit
 
 repo = Path(__file__).resolve().parents[1]
 rook = Path(sys.argv[1]).resolve()
-assets = repo / "examples/moonkeep/assets"
 docs = sorted(repo.glob("*.md")) + sorted((repo / "docs").rglob("*.md"))
 fence = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t]*$", re.M | re.S)
 
@@ -69,8 +68,8 @@ def execute_example(doc, line, code, folder):
         args = ["test", source]
     else:
         raise AssertionError(f"{doc}:{line} needs a runnable main or test")
-    result = subprocess.run([rook, *args, "--frames", "3", "--limit", "1000000",
-                             "--assets", assets], capture_output=True, text=True, timeout=20)
+    result = subprocess.run([rook, *args, "--limit", "1000000"], capture_output=True,
+                            text=True, timeout=20)
     if result.returncode:
         raise AssertionError(f"{doc}:{line}\n{result.stdout}\n{result.stderr}")
 

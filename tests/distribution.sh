@@ -31,26 +31,11 @@ test "$(castlevm --version)" = "$("$build/castlevm" --version)"
 "$python" "$prefix/tests/documentation.py" "$prefix/bin/rook"
 rook build "$temp/source tree/examples/hello.rook" -o hello.rbc
 test "$(castlevm hello.rbc)" = "$(rook run "$prefix/examples/hello.rook")"
-rook new sample --game
+rook new sample
 rook test sample
 rook build sample --native
-sample/out/sample --headless --frames 2 --screenshot sample.png
-test -s sample.png
-
-rook test "$prefix/examples/relay"
-for game in moonkeep relay; do
-    if [[ "$game" == moonkeep ]]; then
-        frames=550
-        expected='Moonkeep cleared: 9/9, falls: 0'
-    else
-        frames=820
-        expected='Neon Relay clear: 12/12 CELLS    BEST COMBO 12'
-    fi
-    flags=(--headless --frames "$frames" --input "$prefix/examples/$game/perfect.input")
-    actual=$("$prefix/games/$game/$game" "${flags[@]}" --screenshot "$game.png")
-    echo "$actual"
-    test "$actual" = "$expected"
-    test -s "$game.png"
-done
-"$prefix/games/citadel/citadel" --headless --frames 8 --screenshot citadel.png
-test -s citadel.png
+test "$(sample/out/sample)" = 'Hello, Rook!'
+if ldd "$prefix/bin/rook" "$prefix/bin/castlevm" sample/out/sample | grep -Ei 'lib(SDL|png)'; then
+    echo "The standalone SDK must not depend on Castrel's graphics stack" >&2
+    exit 1
+fi

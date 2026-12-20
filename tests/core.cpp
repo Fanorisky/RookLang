@@ -1,3 +1,4 @@
+#include "rook/compiler.hpp"
 #include "rook/embed.h"
 #include "rook/vm.hpp"
 #include <iostream>
@@ -225,6 +226,23 @@ fn main() {
 )");
     reject([&] { VM(reentrant).run(); }, "coroutine already running");
 }
+// Exercise frame-boundary reloads without a window system or an engine build.
+struct FrameClock final : Platform {
+    uint64_t left;
+    explicit FrameClock(uint64_t frames) : left(frames) {}
+    CvValue call(CvBuiltin op, const CvValue*) override {
+        if (op == CV_Running) return cv_bool(left > 0);
+        if (op == CV_Present && left)
+            --left;
+        else if (op != CV_Window)
+            throw std::runtime_error("unexpected clock operation");
+        return cv_void();
+    }
+    void finish() override { check(!left, "reload missed a frame"); }
+};
+std::unique_ptr<Platform> clockFactory(const Options& options) {
+    return std::make_unique<FrameClock>(options.frames);
+}
 void suspendedReload() {
     const std::string code = R"(
 fn main() -> Int {
@@ -239,6 +257,7 @@ fn main() -> Int {
     auto before = source("coroutine fn script() -> Int { yield 1; yield 2 }" + code);
     auto after = source("coroutine fn script() -> Int { yield 1; yield 3 }" + code);
     Options opts;
+    opts.platformFactory = clockFactory;
     opts.headless = true;
     opts.frames = 1;
     VM vm(before, opts);
@@ -265,6 +284,7 @@ fn playFrames() -> Int {
     auto revised = source("fn points() -> Int { let x = 3; return x * 2 }" + body);
     auto changed = source("class NewType {} fn points() -> Int { return 100 }" + body);
     Options opts;
+    opts.platformFactory = clockFactory;
     opts.headless = true;
     opts.frames = 4;
     VM vm(original, opts);

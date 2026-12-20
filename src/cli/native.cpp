@@ -3,6 +3,7 @@
 #include <cstring>
 #include <fstream>
 #include <spawn.h>
+#include <sstream>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -65,8 +66,12 @@ void buildNative(const Program& p, const fs::path& output, const std::vector<fs:
     std::vector<std::string> link = {env("CXX", ROOK_CXX), object.string()};
     for (auto& obj : objects)
         link.push_back(fs::absolute(obj).string());
-    link.insert(link.end(),
-                {sdk.runtime.string(), "-lSDL2", "-lpng", "-pthread", "-o", exe.string()});
+    link.push_back(sdk.runtime.string());
+    if (!sdk.platform.empty()) link.push_back(sdk.platform.string());
+    std::istringstream options(ROOK_NATIVE_FLAGS);
+    for (std::string flag; options >> flag;)
+        link.push_back(flag);
+    link.insert(link.end(), {"-pthread", "-o", exe.string()});
 #if ROOK_SANITIZE
     cc.push_back("-fsanitize=address,undefined");
     link.push_back("-fsanitize=address,undefined");

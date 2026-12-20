@@ -2,14 +2,12 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
 
-suite, rook, vm, cc = sys.argv[1:]
+suite, rook, vm, cc, vm_include = sys.argv[1:]
 repo = Path(__file__).resolve().parents[1]
-game_dir = repo / "examples/moonkeep"
 
 
 def run(*args, code=0, stdin=None):
@@ -108,11 +106,11 @@ def cli():
     assert run(rook, "run", "demo").stdout == "Hello, Rook!\n"
     run(rook, "build", "demo")
     assert run(vm, "demo/out/demo.rbc").stdout == "Hello, Rook!\n"
-    run(rook, "new", "sample", "--game")
-    assert "1 passed, 0 failed" in run(rook, "test", "sample").stdout
-    run(rook, "run", "sample", "--frames", "4", "--screenshot", "window.png")
-    run(rook, "run", "sample", "--headless", "--screenshot", "offline.png")
-    assert Path("window.png").read_bytes() == Path("offline.png").read_bytes()
+    failed = run(rook, "new", "needs_engine", "--game", code=1)
+    assert "Castrel Engine SDK" in failed.stderr and not Path("needs_engine").exists()
+    run(rook, "new", "sample")
+    missing = source('fn main() { window(8,8,"test",1) }')
+    assert "no game platform linked" in run(rook, "run", missing, code=1).stderr
     path = source("fn main() {\n let answer = 42\n print(answer)\n}\n")
     p = run(rook, "debug", path, stdin="b 3\nc\nlocals\nbt\nc\n")
     assert "answer = 42" in p.stderr and "at main" in p.stderr
@@ -121,7 +119,8 @@ def cli():
     run(rook, "run", path, "--bogus", code=1)
     run(rook, "build", path, "-o", path, code=1)
     assert "answer" in path.read_text()
-    run(rook, "new", "assets", "--game")
+    run(rook, "new", "assets")
+    Path("assets/assets").mkdir()
     conflict = run(rook, "bundle", "assets", "-o", "conflict", code=1)
     assert "name conflicts" in conflict.stderr and not Path("conflict").exists()
     run(rook, "build", "sample")
@@ -132,14 +131,13 @@ def cli():
 
 
 def runner():
-    assert "3 passed, 0 failed" in run(rook, "test", repo / "examples/relay").stdout
     run(rook, "new", "app")
     path = Path("app/src/main.rook")
     path.write_text("""import rules
 fn main() { assert(false, "entry must not run") }
-test "green" { window(8, 8, "first", 1); present(); assert(frame() == 1, "tick") }
+test "green" { assert(1 + 1 == 2, "sum") }
 test "red" { assert(false, "intentional") }
-test "green after failure" { window(8, 8, "second", 1); assert(frame() == 0, "fresh VM") }
+test "green after failure" { assert(heapSize() == 0, "fresh VM") }
 """)
     Path("app/src/rules.rook").write_text("""namespace rules
 private fn price() -> Int { return 21 }
@@ -161,86 +159,6 @@ test "imported" { assert(price() * 2 == 42, "private") }
     assert "division by zero" in run(rook, "check", "app", code=1).stderr
     path.write_text('test "budget" { while true {} }')
     assert "instruction limit" in run(rook, "test", "app", "--limit", 50, code=1).stderr
-
-
-def game():
-    replay = game_dir / "perfect.input"
-    flags = ["--headless", "--frames", "550", "--input", replay, "--screenshot"]
-    expected = "Moonkeep cleared: 9/9, falls: 0\n"
-    assert run(rook, "run", game_dir, *flags, "vm.png").stdout == expected
-    run(rook, "build", game_dir, "-o", "demo.rbc")
-    assert run(vm, "demo.rbc", "--assets", game_dir / "assets", *flags, "rbc.png").stdout == expected
-    run(rook, "bundle", game_dir, "-o", "release")
-    assert run("release/moonkeep", *flags, "aot.png").stdout == expected
-    image = Path("vm.png").read_bytes()
-    assert image.startswith(b"\x89PNG") and len(image) > 5000
-    assert image == Path("aot.png").read_bytes() == Path("rbc.png").read_bytes()
-    run("release/moonkeep", "--frames", "4", "--input", replay, "--screenshot", "start.png")
-    assert image != Path("start.png").read_bytes()
-    Path("pause.input").write_text("0 enter\n1\n3 p\n4\n8 p\n9\n10 r\n")
-    for n in (4, 10, 14):
-        options = ["--headless", "--frames", n, "--input", "pause.input", "--screenshot"]
-        run(rook, "run", game_dir, *options, f"state{n}.png")
-        run("release/moonkeep", *options, "aot.png")
-        assert Path("aot.png").read_bytes() == Path(f"state{n}.png").read_bytes()
-    assert Path("state4.png").read_bytes() != Path("state10.png").read_bytes()
-    # A real SDL audio callback and video surface via the dummy drivers.
-    path = source('fn main() { window(16,16,"test",1); tone(220,0.05); play(sound("chime.wav"),0.2); present() }')
-    run(rook, "run", path, "--assets", game_dir / "assets", "--frames", 1)
-    path = source('fn main() { window(16,16,"test",1); texture("../rook.json") }')
-    assert "asset unavailable" in run(rook, "run", path, "--assets", game_dir / "assets", "--headless", code=1).stderr
-
-
-def relay():
-    project = repo / "examples/relay"
-    perfect = project / "perfect.input"
-    shutil.copytree(project / "assets", "assets")
-    run(rook, "build", project, "-o", "out/relay.rbc")
-    bad = run(rook, "bundle", "out/relay.rbc", "-o", "assets/nested", code=1)
-    assert "outside assets" in bad.stderr
-    run(rook, "bundle", "out/relay.rbc", "-o", "game")
-    assert Path("game/assets/horizon.png").read_bytes() == Path("assets/horizon.png").read_bytes()
-    commands = ((rook, "run", project), (vm, "out/relay.rbc"), ("game/relay",))
-    Path("idle.input").write_text("0 space\n1\n")
-    Path("pause.input").write_text("0 space\n1\n3 p\n4\n42 p\n43\n")
-
-    def replay(command, frames, controls, expected=""):
-        output = run(*command, "--headless", "--frames", frames, "--input", controls,
-                     "--screenshot", "result.png")
-        assert output.stdout == expected, output.stdout
-        return Path("result.png").read_bytes()
-
-    for n, keys, msg in (
-        (315, perfect, ""),
-        (820, perfect, "Neon Relay clear: 12/12 CELLS    BEST COMBO 12\n"),
-        (660, "idle.input", "Neon Relay down: 4/12 CELLS    BEST COMBO 1\n"),
-    ):
-        images = [replay(command, n, keys, msg) for command in commands]
-        assert len(images[0]) > 5000 and images[0] == images[1] == images[2]
-    assert replay(commands[0], 10, "pause.input") == replay(commands[2], 40, "pause.input")
-    assert replay(commands[2], 80, "pause.input") == replay(commands[0], 41, "idle.input")
-
-
-def graphics():
-    scene = repo / "examples/citadel.rook"
-    run(rook, "build", scene, "--native", "-o", "citadel")
-    for frames in (1, 8):
-        flags = ["--headless", "--frames", frames, "--screenshot"]
-        run(rook, "run", scene, *flags, f"view{frames}.png")
-        run("./citadel", *flags, "native.png")
-        assert Path(f"view{frames}.png").read_bytes() == Path("native.png").read_bytes()
-    assert Path("view1.png").read_bytes() != Path("view8.png").read_bytes()
-    near = "triangle3D(-1,-1,2, 0,1,2, 1,-1,2, 20, 0xff0000)"
-    far = "triangle3D(-2,-2,4, 0,2,4, 2,-2,4, 20, 0x00ff00)"
-    crossing = "triangle3D(-1,-1,2, 0,1,-1, 1,-1,2, 20, 0x0000ff)"
-    def render(index, *calls):
-        path = source('fn main() { window(32,32,"z",1); clear(0); ' + '; '.join(calls) + '; present() }')
-        run(rook, "run", path, "--headless", "--screenshot", f"z{index}.png")
-        return Path(f"z{index}.png").read_bytes()
-    assert render(0, near, far) == render(1, far, near) == render(2, near)
-    assert render(3, far) != render(4, near)
-    assert render(5, crossing) != render(6, "clear(0)")
-    assert render(7, near, "clear(0)", far) == render(8, far)
 
 
 def packages():
@@ -332,7 +250,7 @@ CvValue rook_twice(CvContext* ctx, const CvValue* args, int count, void* data) {
     return count == 1 ? cv_add(args[0], args[0]) : cv_void();
 }
 """)
-    run(cc, "-std=c11", "-I", repo / "include", "-c", "host.c", "-o", "host.o")
+    run(cc, "-std=c11", "-I", vm_include, "-c", "host.c", "-o", "host.o")
     path = source("extern fn twice(n: Int) -> Int\nfn main() { print(twice(21)) }")
     run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")
     assert run("./app").stdout == "42\n"

@@ -1,3 +1,4 @@
+#include "rook/compiler.hpp"
 #include "rook/runtime.hpp"
 #include <algorithm>
 #include <cctype>
