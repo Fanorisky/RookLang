@@ -125,3 +125,17 @@ class Relay extends App {
 }
 
 fn main() { run(Relay(), 384, 216, "Neon Relay  /  Rook", 3) }
+
+test "unattended flight ends after the third collision" {
+    window(32, 32, "flight test", 1)
+    let course = track.Course()
+    let ship = Courier()
+    course.contacts.connect(ship.respond)
+    var frames = 0
+    while ship.alive() && !course.done() {
+        course.update(ship)
+        frames += 1
+    }
+    assert(frames == track.Travel + 13 * track.Beat, "impact timing")
+    assert(ship.hull() == 0 && ship.cells == 4, "unattended score")
+}

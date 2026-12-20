@@ -112,6 +112,38 @@ def cli():
     assert "answer" in path.read_text()
 
 
+def runner():
+    assert "3 passed, 0 failed" in run(rook, "test", repo / "examples/relay").stdout
+    run(rook, "new", "app")
+    path = Path("app/src/main.rook")
+    path.write_text("""import rules
+fn main() { assert(false, "entry must not run") }
+test "green" { window(8, 8, "first", 1); present(); assert(frame() == 1, "tick") }
+test "red" { assert(false, "intentional") }
+test "green after failure" { window(8, 8, "second", 1); assert(frame() == 0, "fresh VM") }
+""")
+    Path("app/src/rules.rook").write_text("""namespace rules
+private fn price() -> Int { return 21 }
+test "imported" { assert(price() * 2 == 42, "private") }
+""")
+    result = run(rook, "test", "app", code=1)
+    assert "3 passed, 1 failed" in result.stdout and "green after failure" in result.stdout
+    assert "FAIL src/main.rook:4 red" in result.stderr and "intentional" in result.stderr
+    assert "2 passed, 0 failed" in run(rook, "test", "app", "--filter", "green").stdout
+    assert "no matching tests" in run(rook, "test", "app", "--filter", "absent", code=1).stderr
+    assert "1 passed" in run(rook, "test", "app/src/rules.rook").stdout
+    run(rook, "build", "app")
+    assert "$test" not in run(rook, "disasm", "app/out/app.rbc").stdout
+    assert "requires Rook source" in run(rook, "test", "app/out/app.rbc", code=1).stderr
+    path.write_text('test "same" {} test "same" {}')
+    assert "duplicate test" in run(rook, "test", "app", code=1).stderr
+    path.write_text('fn main() {} test "ignored on build" { let n = comptime(1 / 0) }')
+    run(rook, "build", "app")
+    assert "division by zero" in run(rook, "check", "app", code=1).stderr
+    path.write_text('test "budget" { while true {} }')
+    assert "instruction limit" in run(rook, "test", "app", "--limit", 50, code=1).stderr
+
+
 def game():
     replay = game_dir / "perfect.input"
     flags = ["--headless", "--frames", "550", "--input", replay, "--screenshot"]

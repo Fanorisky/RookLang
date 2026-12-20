@@ -2,7 +2,7 @@ find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 add_executable(rook_tests core.cpp)
 target_link_libraries(rook_tests PRIVATE rook_compiler)
 add_test(NAME core COMMAND rook_tests)
-foreach(suite language errors cli game relay packages lsp native graphics)
+foreach(suite language errors cli game relay runner packages lsp native graphics)
     add_test(NAME ${suite} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration.py
         ${suite} $<TARGET_FILE:rook> $<TARGET_FILE:castlevm> ${CMAKE_C_COMPILER})
     set_tests_properties(${suite} PROPERTIES TIMEOUT 180 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")

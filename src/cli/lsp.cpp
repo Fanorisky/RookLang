@@ -238,7 +238,7 @@ struct Server {
                       "extern",  "namespace",   "as",     "interface", "trait",   "implements",
                       "enum",    "match",       "struct", "operator",  "public",  "protected",
                       "private", "constructor", "super",  "coroutine", "yield",   "macro",
-                      "const",   "comptime"})
+                      "const",   "comptime",    "test"})
                     items.push_back({{"label", keyword}, {"kind", 14}});
                 for (auto type : {"Int", "Float", "Bool", "String", "Void", "Coroutine"})
                     items.push_back({{"label", type}, {"kind", 7}});

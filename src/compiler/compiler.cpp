@@ -312,7 +312,7 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
             if (fs::file_size(file) > 16 * 1024 * 1024) c.fail({int(i)}, "source exceeds 16 MiB");
             source = std::string(std::istreambuf_iterator<char>(s), {});
         }
-        c.modules.push_back(ast::parse(file, int(i), *source));
+        c.modules.push_back(ast::parse(file, int(i), *source, !opts.requireMain || opts.test));
         std::vector<fs::path> roots{fs::path(file).parent_path()};
         roots.insert(roots.end(), opts.roots.begin(), opts.roots.end());
         for (auto& imported : c.modules.back().imports) {
@@ -339,6 +339,12 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
     c.evaluateConstants();
     c.link(opts.requireMain);
     if (c.p.entry >= 0) verify(c.p);
+    if (opts.test) {
+        for (auto& m : c.modules)
+            for (auto& f : m.functions)
+                if (!f.testName.empty())
+                    opts.test({f.testName, f.name.loc, c.globals.at(f.name.text)});
+    }
     return std::move(c.p);
 }
 } // namespace rook

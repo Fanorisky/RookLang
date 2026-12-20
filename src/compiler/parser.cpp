@@ -1,5 +1,6 @@
 #include "ast.hpp"
 #include <algorithm>
+#include <set>
 #include <string_view>
 
 namespace rook::ast {
@@ -481,8 +482,9 @@ class Parser {
   public:
     Parser(const std::string& path, int file, const std::string& s)
         : path(path), ts(lex(path, file, s)) {}
-    Module module() {
+    Module module(bool includeTests) {
         Module m;
+        std::set<std::string> tests;
         if (eat("namespace")) {
             m.space = pathName();
             end();
@@ -496,6 +498,24 @@ class Parser {
                 if (eat("as")) alias = id().text;
                 end();
                 m.imports.push_back({t, alias});
+                continue;
+            }
+            if (eat("test")) {
+                Fn f{};
+                f.name = ts[at - 1];
+                f.name.text = "$test" + std::to_string(tests.size());
+                f.access = Access::Private;
+                if (cur().kind != Kind::String || cur().text.empty())
+                    error("test requires a non-empty literal name");
+                if (!tests.insert(cur().text).second)
+                    error("duplicate test name '" + cur().text + "'");
+                f.testName = ts[at++].text;
+                size_t before = constants.size();
+                f.body = block();
+                if (includeTests)
+                    m.functions.push_back(std::move(f));
+                else
+                    constants.erase(constants.begin() + before, constants.end());
                 continue;
             }
             auto access = visibility();
@@ -540,7 +560,7 @@ class Parser {
     }
 };
 } // namespace
-Module parse(const std::string& path, int file, const std::string& source) {
-    return Parser(path, file, source).module();
+Module parse(const std::string& path, int file, const std::string& source, bool includeTests) {
+    return Parser(path, file, source).module(includeTests);
 }
 } // namespace rook::ast

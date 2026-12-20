@@ -88,3 +88,13 @@ class Course {
 
     fn done() -> Bool { return this.sent && this.markers.length == 0 }
 }
+
+test "marker reaches its lane after three beats" {
+    let m = Marker(-1, Kind.Cell, Travel)
+    let p = m.position()
+    assert(p.x == 108 && p.y == 165, "lane projection")
+}
+
+test "beat timing" {
+    assert(Beat == 40 && Travel == Beat * 3, "90 BPM at 60 Hz")
+}

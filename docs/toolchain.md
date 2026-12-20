@@ -47,6 +47,29 @@ rook run
 
 `rook remove util` menghapus dependensi dari manifest tanpa menghapus direktori library. Hapus pula pemakaian `util` dari source bila ingin menjalankan proyek itu lagi. Dependency transitif dilacak dari manifest lokal. Konflik nama dan siklus dependensi ditolak. Tidak ada proses download atau resolusi versi. Modul hanya dikompilasi jika diimpor.
 
+## Menguji proyek
+
+Tulis blok `test` di tingkat file. Nama berupa string literal unik di file tersebut. Blok bisa memakai fungsi privat file yang sama.
+
+```rook
+private fn damage(raw: Int) -> Int { return raw / 2 }
+
+test "armor absorbs half" {
+    assert(damage(8) == 4, "damage")
+}
+```
+
+```sh
+rook test
+rook test examples/relay
+rook test examples/relay --filter "beat"
+rook test examples/relay --limit 2000000 --frames 10
+```
+
+Runner memuat file utama beserta impor yang dijangkau di dalam direktori proyek. Untuk menjalankan tes sebuah modul secara langsung, berikan path file, misalnya `rook test src/rules.rook`. Tidak perlu mendefinisikan `main`. Setiap tes menerima CastleVM baru dalam mode headless dengan batas awal 10 juta instruksi. Opsi `--input` dan `--assets` juga diterima. `--filter` mencari bagian nama tes dan membedakan huruf besar dan kecil.
+
+Error runtime atau assertion yang gagal tidak menghentikan tes berikutnya. Exit code 1 menandakan kegagalan, kesalahan kompilasi, atau tidak ada tes yang cocok. `rook check` dan LSP memeriksa tipe dalam tes. Build biasa dan `rook run` memeriksa sintaks lalu membuang blok tes sebelum menghasilkan bytecode. Gunakan source untuk menjalankan tes.
+
 ## Iterasi game
 
 `rook run --watch` memeriksa waktu modifikasi file yang sudah dimuat setiap sekitar 150 ms saat `present()`. Jika ada perubahan, compiler mencoba membangun kandidat dan melakukan verifikasi. Ganti logika atau konstanta dalam `update`, `draw`, atau helper yang sudah selesai dieksekusi pada batas frame. Objek, posisi, skor, dan window dipertahankan. Nilai awal field yang diubah hanya berlaku untuk objek baru.
