@@ -1,0 +1,31 @@
+import game.tasks as tasks
+import game.events as events
+
+coroutine fn sequence(events: events.Signal<String>) {
+    events.emit("a")
+    yield
+    yield
+    events.emit("b")
+}
+
+fn main() {
+    let scheduler = tasks.Scheduler()
+    let messages = events.Signal<String>()
+    var out = ""
+    messages.connect(fn(s: String) { out += s })
+    let scene = scheduler.start(sequence(messages))
+    let beat = scheduler.every(2, fn() { messages.emit(".") })
+    let later = scheduler.after(2, fn() {
+        out += "x"
+        scheduler.after(1, fn() { out += "y" })
+    })
+    for i in 0..4 { scheduler.update(); collect() }
+    assert(out == "a.xby.", out)
+    assert(!later.active() && !scene.active() && beat.active(), "finished")
+    beat.cancel()
+    scheduler.after(1, fn() { scheduler.clear() })
+    let cancelled = scheduler.every(1, fn() { out += "!" })
+    for i in 0..6 { scheduler.update() }
+    assert(!cancelled.active() && out == "a.xby.", "cancellation")
+    print("ok")
+}

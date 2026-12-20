@@ -129,3 +129,18 @@ fn main() {
 ```
 
 `connect` dan `once` mengembalikan ID milik signal tersebut. Listener dipanggil sesuai urutan pendaftaran. `once` dilepas sebelum callback dipanggil, termasuk bila callback memicu event lain. `disconnect(id)` langsung menonaktifkan listener dan mengembalikan true bila ID masih aktif. `clear()` melepas semuanya. Listener yang ditambahkan saat pemrosesan baru aktif pada `emit` berikutnya. Lihat [implementasi](../lib/game/events.rook).
+
+## Timer dan coroutine per frame
+
+```rook
+import game.tasks as tasks
+
+fn main() {
+    let jobs = tasks.Scheduler()
+    let beat = jobs.every(30, fn() { print("tick") })
+    jobs.after(100, beat.cancel)
+    for i in 0..120 { jobs.update() }
+}
+```
+
+Panggil `jobs.update()` di dalam `update(dt)` untuk memajukan jadwal satu tick. Gunakan `start(job)` untuk `Coroutine<Void>` buatan sendiri. `after(n, callback)` menjalankan callback sekali pada tick ke-n, sedangkan `every(n, callback)` mengulang setiap n tick. Keduanya menerima n minimal 1. Simpan hasilnya untuk memeriksa `active()` atau memanggil `cancel()`. `clear()` membatalkan seluruh tugas. Tugas yang ditambahkan saat update mulai berjalan pada update berikutnya. Untuk jeda game, lewatkan pemanggilan update. Lihat [implementasi](../lib/game/tasks.rook).
