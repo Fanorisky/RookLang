@@ -157,6 +157,8 @@ def cli():
     p = run(rook, "debug", path, stdin="b 3\nc\nlocals\nbt\nc\n")
     assert "answer = 42" in p.stderr and "at main" in p.stderr
     assert "Castle profile" in run(rook, "run", path, "--profile").stderr
+    assert run(rook, "run", path, "--renderer", "auto", "--render-stats").stdout == "42\n"
+    assert "missing value" in run(rook, "run", path, "--renderer", code=1).stderr
     run(rook, "run", path, "--frames", "-1", code=1)
     run(rook, "run", path, "--bogus", code=1)
     run(rook, "build", path, "-o", path, code=1)
