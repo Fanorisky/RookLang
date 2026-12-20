@@ -11,6 +11,13 @@ struct Token {
 };
 std::vector<Token> lex(const std::string& path, int file, const std::string& source);
 
+inline std::string functionType(const std::string& result, const std::vector<Slot>& params) {
+    std::string t = "$Fn<" + result;
+    for (auto& param : params)
+        t += "," + param.type;
+    return t + ">";
+}
+
 enum class E {
     Int,
     Float,

@@ -52,3 +52,7 @@ Awali file dengan `namespace world.north`. File pemanggil bisa menggunakan `impo
 ## Generics
 
 Tulis `class Box<T> { var item: T }` dan `fn first<T>(items: [T]) -> T { return items[0] }`. Compiler membuat spesialisasi saat tipe dipakai. Argumen tipe bisa ditulis eksplisit seperti `Box<Float>(1)` atau disimpulkan dari argumen seperti `Box(42)`. Gunakan bentuk eksplisit bila tidak ada data untuk inferensi, misalnya `Stack<String>()`. Batasan `T: Rated` meminta tipe yang memenuhi `Rated`. Mendukung fungsi tingkat modul, kelas, struct, enum, interface, dan trait. Tipe generik anggota mengikuti parameter pemiliknya. Lihat [contoh](../tests/cases/generics.rook).
+
+## Fungsi sebagai nilai
+
+Tipe `fn(Int) -> String` menerima satu Int dan mengembalikan String. Hasil default adalah Void. Fungsi bisa dikirim sebagai argumen, dikembalikan, dan disimpan dalam array atau field. Contohnya `let hit = enemy.damage` menyimpan penerima saat evaluasi dan tetap mengikuti override. Gunakan `id<Int>` untuk reference fungsi generik dan `let root = sqrt` untuk builtin dengan tipe tetap. Lihat [contoh callback](../tests/cases/functions.rook).

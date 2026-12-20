@@ -1,0 +1,2 @@
+// expects 1 argument
+fn main() { let root = sqrt; root() }

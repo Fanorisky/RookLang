@@ -1,0 +1,3 @@
+// expected Int, got String
+fn inc(x: Int) -> Int { return x + 1 }
+fn main() { let f = inc; f("oops") }

@@ -22,7 +22,7 @@ class Lower {
     std::vector<std::map<std::string, Local>> scopes{1};
     std::vector<Loop> loops;
     int depth = 0;
-    int owner = -1;
+    int owner = -1, lexicalOwner = -1;
     bool inConstructor = false;
     std::vector<int> initial;
     bool initializing() const { return inConstructor && !scopes.front().contains("this"); }
@@ -31,9 +31,9 @@ class Lower {
                e.children[0].token.text == "this";
     }
     void access(Compilation::Member member, const std::string& name) {
-        if (member.access == Access::Public || member.owner == owner) return;
-        if (member.access == Access::Protected && owner >= 0 &&
-            p.assignable(p.classes[owner].name, p.classes[member.owner].name))
+        if (member.access == Access::Public || member.owner == lexicalOwner) return;
+        if (member.access == Access::Protected && lexicalOwner >= 0 &&
+            p.assignable(p.classes[lexicalOwner].name, p.classes[member.owner].name))
             return;
         auto label = member.access == Access::Private ? "private" : "protected";
         error(std::string("cannot access ") + label + " member '" + name + "'");
@@ -271,6 +271,62 @@ class Lower {
             patch(j);
         emit(Op::Return, same);
     }
+    int closure(Fn body, const std::map<std::string, Local>& captures) {
+        const auto signature = functionType(body.result, body.params);
+        c.checkType(signature, loc);
+        auto& obj = c.generatedTypes.emplace_back();
+        obj.name = {Kind::Id, "$lambda" + std::to_string(c.generatedTypes.size()), loc};
+        obj.implements.push_back(signature);
+        body.name = {Kind::Id, "$invoke", loc};
+        obj.methods.push_back(std::move(body));
+        Compilation::Environment env{lexicalOwner, {}};
+        std::vector<int> fields;
+        for (auto& [name, local] : captures) {
+            Token key{Kind::Id, "$capture" + std::to_string(fields.size()), loc};
+            obj.fields.push_back({key, type(local.reg), {}, Access::Private});
+            fields.push_back(copy(local.reg));
+            env.names.push_back(name);
+        }
+        int cls = c.registerObject(obj);
+        c.environments.emplace(cls, std::move(env));
+        c.layout(cls);
+        int instance = reg(obj.name.text);
+        emit(Op::New, instance, -1, -1, cls, std::move(fields));
+        int result = reg(signature);
+        emit(Op::Move, result, instance);
+        return result;
+    }
+    // Bind a receiver once and delegate via the normal call path, preserving
+    // virtual dispatch, visibility and the calling convention of externs.
+    int reference(Expr target, const std::vector<std::string>& params, const std::string& result,
+                  int receiver = -1) {
+        Fn thunk{};
+        thunk.result = result;
+        std::map<std::string, Local> captures;
+        if (receiver >= 0) {
+            captures["$receiver"] = {receiver, false};
+            target.children[0] = {E::Name, {Kind::Id, "$receiver", loc}, {}};
+        }
+        Expr invocation{E::Call, target.token, {std::move(target)}};
+        for (auto& t : params) {
+            if (t == "*") error("wrap a polymorphic builtin in a typed function");
+            auto name = "$arg" + std::to_string(thunk.params.size());
+            thunk.params.push_back({t, name});
+            invocation.children.push_back({E::Name, {Kind::Id, name, loc}, {}});
+        }
+        auto& stmt = thunk.body.emplace_back();
+        stmt.kind = result == "Void" ? S::Eval : S::Return;
+        stmt.token = invocation.token;
+        stmt.exprs.push_back(std::move(invocation));
+        return closure(std::move(thunk), captures);
+    }
+    int readField(int obj, int cls, int field) {
+        auto& slot = p.classes[cls].fields[field];
+        access(c.fieldAccess[cls][field], slot.name);
+        int dst = reg(slot.type);
+        emit(Op::Get, dst, obj, -1, field);
+        return dst;
+    }
     int call(const Expr& e) {
         auto& target = e.children[0];
         auto name = target.token.text;
@@ -284,6 +340,14 @@ class Lower {
             int dst = reg(result);
             emit(op, dst, -1, -1, index, std::move(args));
             return dst;
+        };
+        auto callback = [&](int obj) {
+            auto t = type(obj);
+            if (!t.starts_with("$Fn<")) error("value of type " + t + " is not callable");
+            int id = p.classes[p.classId(t)].methods[0];
+            auto& fn = p.functions[id];
+            args.push_back(obj);
+            return invoke(Op::Dispatch, id, fn.result, paramTypes(fn, 1));
         };
         if (target.kind == E::Member) {
             if (enumClass(target) >= 0) return variant(target, &e);
@@ -315,6 +379,8 @@ class Lower {
                 }
             }
             int cls = p.classId(t), slot = c.method(cls, name);
+            if (int field = c.field(cls, name); field >= 0)
+                return callback(readField(obj, cls, field));
             if (slot < 0) error(t + " has no method '" + name + "'");
             methodAccess(p.classes[cls].methods[slot]);
             args.push_back(obj);
@@ -324,7 +390,7 @@ class Lower {
                               paramTypes(fn, 1));
             return invoke(Op::Virtual, slot, fn.result, paramTypes(fn, 1));
         }
-        if (target.kind != E::Name) error("expected a function, class or method");
+        if (target.kind != E::Name || local(name)) return callback(value(target));
         if (c.generic(name)) {
             // Evaluate arguments exactly once before deriving the specialization.
             std::vector<std::string> types;
@@ -549,8 +615,17 @@ class Lower {
         case E::Bool:
             return literal("Bool", Op::Bool, s == "true");
         case E::Name:
-            if (!local(s))
+            if (!local(s)) {
+                c.specialize(s, loc);
+                if (c.globals.contains(s) || c.externals.contains(s)) {
+                    auto& fn = c.globals.contains(s) ? p.functions[c.globals.at(s)]
+                                                     : p.externals[c.externals.at(s)];
+                    return reference(e, paramTypes(fn), fn.result);
+                }
+                for (auto& builtin : builtins())
+                    if (builtin.name == s) return reference(e, builtin.params, builtin.result);
                 if (int dst = variant(e); dst >= 0) return dst;
+            }
             return lookup(s).reg;
         case E::Call:
             return call(e);
@@ -618,11 +693,14 @@ class Lower {
             }
             int cls = p.classId(t), field = c.field(cls, s);
             if (cls >= 0 && c.objects[cls]->flavor == Flavor::Enum && s == "tag") return tagOf(obj);
-            if (field < 0) error(t + " has no field '" + s + "'");
-            access(c.fieldAccess[cls][field], s);
-            int dst = reg(p.classes[cls].fields[field].type);
-            emit(Op::Get, dst, obj, -1, field);
-            return dst;
+            if (field >= 0) return readField(obj, cls, field);
+            if (int slot = c.method(cls, s); slot >= 0) {
+                int id = p.classes[cls].methods[slot];
+                methodAccess(id);
+                auto& fn = p.functions[id];
+                return reference(e, paramTypes(fn, 1), fn.result, obj);
+            }
+            error(t + " has no field '" + s + "'");
         }
         case E::Index: {
             int obj = value(x[0]);
@@ -866,10 +944,22 @@ class Lower {
 
   public:
     Lower(Compilation& c, int i) : c(c), p(c.p), f(p.functions[i]), loc(f.loc) {
-        for (int r = 0; r < f.params; ++r)
-            scopes[0][f.regs[r].name] = {r, false};
         auto body = c.bodies[i];
-        owner = body.owner;
+        owner = lexicalOwner = body.owner;
+        int first = 0;
+        if (auto it = c.environments.find(owner); it != c.environments.end()) {
+            auto& env = it->second;
+            lexicalOwner = env.lexicalOwner;
+            for (size_t j = 0; j < env.names.size(); ++j) {
+                int r = reg(p.classes[owner].fields[j].type, env.names[j]);
+                emit(Op::Get, r, 0, -1, j);
+                scopes.front()[env.names[j]] = {r, false};
+            }
+            first = 1;
+            scopes.emplace_back();
+        }
+        for (int r = first; r < f.params; ++r)
+            scopes.back()[f.regs[r].name] = {r, false};
         if (owner >= 0 && c.objects[owner]->flavor == Flavor::Enum && c.equals[owner] == i)
             enumEquality();
         else if (owner >= 0 && (c.copies[owner] == i || c.equals[owner] == i))
