@@ -1,4 +1,4 @@
-#include "native.hpp"
+#include "native_flow.hpp"
 #include "rook/castle.h"
 #include <algorithm>
 #include <numeric>
@@ -34,54 +34,6 @@ struct Dispatch {
             if (it != contracts.end()) return it->second;
         }
         return -1;
-    }
-};
-
-bool writes(Op op) {
-    switch (op) {
-    case Op::Set:
-    case Op::Store:
-    case Op::Push:
-    case Op::Remove:
-    case Op::Clear:
-    case Op::Jump:
-    case Op::Unless:
-    case Op::Return:
-        return false;
-    default:
-        return true;
-    }
-}
-
-// The verifier guarantees type and definite assignment, but bytecode can be
-// supplied by a host. Prove constant divisors, fresh moves and trivial copies
-// from instructions, never from compiler-generated names.
-struct Uses {
-    std::vector<int> def, count;
-    std::vector<bool> target;
-    explicit Uses(const Function& f)
-        : def(f.regs.size(), -1), count(f.regs.size()), target(f.code.size()) {
-        for (int j = 0; j < f.params; ++j)
-            def[j] = -2;
-        auto read = [&](int r) {
-            if (size_t(r) < count.size()) ++count[r];
-        };
-        for (size_t pc = 0; pc < f.code.size(); ++pc) {
-            const auto& i = f.code[pc];
-            if (i.op == Op::Jump || i.op == Op::Unless) target[i.imm] = true;
-            if (writes(i.op) && i.a >= 0)
-                def[i.a] = def[i.a] == -1 ? int(pc) : -2;
-            else
-                read(i.a);
-            read(i.b);
-            read(i.c);
-            for (int r : i.args)
-                read(r);
-        }
-    }
-
-    bool transfer(int src, size_t pc) const {
-        return def[src] >= 0 && size_t(def[src]) + 1 == pc && count[src] == 1 && !target[pc];
     }
 };
 
@@ -154,14 +106,15 @@ struct Analysis {
     // A kernel is a small, non-recursive function with no runtime calls,
     // possible traps or escaping references. Its callers can use the native
     // calling convention and leave inlining to the C compiler.
-    bool analyze(const Function& f, FunctionPlan& info, bool kernel) const {
+    bool analyze(const Function& f, FunctionPlan& info, bool kernel, size_t budget = 0) const {
         const Uses uses(f);
         Groups groups(f.regs.size());
         info.layout.assign(f.regs.size(), -1);
+        if (!kernel) planArrays(f, uses, info, p, records, budget);
         size_t slots = 0;
         for (size_t j = 0; j < f.regs.size(); ++j) {
             auto& t = f.regs[j].type;
-            if (scalarType(t)) continue;
+            if (scalarType(t) || info.array(j)) continue;
             auto it = records.find(t);
             if (it == records.end() || (!kernel && int(j) < f.params)) {
                 if (kernel) return false;
@@ -173,6 +126,7 @@ struct Analysis {
         }
         if (slots > 512) {
             info.layout.clear();
+            info.arrays.clear();
             return false;
         }
         for (size_t pc = 0; pc < f.code.size(); ++pc) {
@@ -181,6 +135,25 @@ struct Analysis {
                 return false;
             bool safe = true;
             switch (i.op) {
+            case Op::Array:
+                safe = info.array(i.a);
+                if (safe && info.arrays[i.a].recordId >= 0)
+                    for (int r : i.args)
+                        groups.join(i.a, r);
+                break;
+            case Op::Length:
+                safe = info.array(i.b);
+                break;
+            case Op::Load:
+                safe = info.array(i.b);
+                if (safe && info.arrays[i.b].recordId >= 0) groups.join(i.b, i.a);
+                break;
+            case Op::Push:
+            case Op::Store:
+                safe = info.array(i.a);
+                if (safe && info.arrays[i.a].recordId >= 0)
+                    groups.join(i.a, i.op == Op::Push ? i.b : i.c);
+                break;
             case Op::New:
                 safe = info.layout[i.a] >= 0;
                 break;
@@ -195,6 +168,11 @@ struct Analysis {
                 break;
             case Op::Move:
                 if (scalarType(f.regs[i.a].type)) break;
+                if (arrayType(f.regs[i.a].type)) {
+                    safe = info.array(i.a) && info.array(i.b);
+                    if (safe) groups.join(i.a, i.b);
+                    break;
+                }
                 // A single immediately consumed fresh result can change
                 // ownership. A general reference alias must retain identity.
                 safe = f.regs[i.a].type == f.regs[i.b].type && uses.transfer(i.b, pc) &&
@@ -275,7 +253,10 @@ struct Analysis {
                 reject(j);
         }
         for (size_t j = 0; j < f.regs.size(); ++j)
-            if (groups.find(j) < 0) info.layout[j] = -1;
+            if (groups.find(j) < 0) {
+                info.layout[j] = -1;
+                if (info.array(j)) info.arrays[j].root = -1;
+            }
         return true;
     }
 };
@@ -293,11 +274,14 @@ Plan::Plan(const Program& p) : functions(p.functions.size()) {
             layouts.push_back(i);
     }
     Analysis analysis(p, *this);
+    bool callsEntry = false;
     for (size_t id = 0; id < functions.size(); ++id) {
         auto& info = functions[id];
         auto& f = p.functions[id];
-        for (auto& i : f.code)
+        for (auto& i : f.code) {
+            if (i.op == Op::Call && i.imm == p.entry) callsEntry = true;
             info.targets.push_back(dispatch.resolve(p, f, i));
+        }
     }
     // Bounded bottom-up discovery. Cycles and deep chains stay on the normal
     // calling convention, with stack and trace bookkeeping intact.
@@ -327,7 +311,7 @@ Plan::Plan(const Program& p) : functions(p.functions.size()) {
         auto& f = p.functions[id];
         auto& info = functions[id];
         if (f.regs.size() <= 512 && !f.code.empty() && !info.kernel)
-            analysis.analyze(f, info, false);
+            analysis.analyze(f, info, false, int(id) == p.entry && !callsEntry ? 128 * 1024 : 4096);
     }
 }
 } // namespace rook::native

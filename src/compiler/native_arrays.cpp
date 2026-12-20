@@ -1,0 +1,208 @@
+#include "native_flow.hpp"
+#include <algorithm>
+#include <ostream>
+
+namespace rook::native {
+namespace {
+bool branch(const Ins& i) {
+    return i.op == Op::Jump || i.op == Op::Unless;
+}
+
+struct ArrayAnalysis {
+    const Function& f;
+    const Uses& uses;
+    const std::vector<int>& origins;
+
+    // Follow only constant, singly defined locals. The caller checks that
+    // initialization dominates the loop and there are no edges into it.
+    int64_t constant(int r) const {
+        for (int n = 0; n < 16; ++n) {
+            int pc = uses.def[r];
+            if (pc < 0) break;
+            const auto& i = f.code[pc];
+            if (i.op == Op::Int) return i.imm;
+            if (i.op != Op::Move) break;
+            r = i.b;
+        }
+        return -1;
+    }
+
+    // A zero-based, unit-step loop with an unconditional append can fill a
+    // buffer in place. Reject alternate exits, backedges and modified bounds.
+    int fill(Buffer& buf, int push) const {
+        const auto& code = f.code;
+        int head = push;
+        while (head >= 0 && !branch(code[head]))
+            --head;
+        if (head < 2 || code[head].op != Op::Unless) return -1;
+        int end = int(code[head].imm);
+        if (end < push + 4 || code[end - 1].op != Op::Jump || code[end - 1].imm != head - 1)
+            return -1;
+        auto& test = code[head - 1];
+        auto& init = code[head - 2];
+        auto& step = code[end - 2];
+        if (test.op != Op::LessI || code[head].a != test.a || init.op != Op::Move ||
+            init.a != test.b || constant(init.b) != 0 || step.op != Op::AddI || step.a != test.b ||
+            step.b != test.b || constant(step.c) != 1 || test.b < f.params ||
+            uses.definitions[test.b] != 2)
+            return -1;
+        int64_t n = constant(test.c);
+        if (n <= 0 || n > 131072) return -1;
+        for (size_t pc = 0; pc < code.size(); ++pc) {
+            if (int(pc) == head || int(pc) == end - 1) continue;
+            if (branch(code[pc]) && (int(pc) < end || code[pc].imm < end)) return -1;
+            if (int(pc) < end && code[pc].op == Op::Return) return -1;
+        }
+        buf.counter = test.b;
+        buf.length = size_t(n);
+        return end;
+    }
+
+    // Ownership can be transferred into a record array only from a fresh,
+    // single-use value. Calls that could return aliases are rejected by the
+    // shared escape analysis before any buffer is emitted.
+    bool fresh(int r, int pc, bool literal = false) const {
+        int d = uses.def[r];
+        if (d < 0 || d >= pc || uses.count[r] != 1 || (!literal && !uses.transfer(r, pc)))
+            return false;
+        auto op = f.code[d].op;
+        return op == Op::New || op == Op::Call || op == Op::Virtual || op == Op::Dispatch;
+    }
+
+    // If any slot is replaced, a borrowed element may not survive a store.
+    // Restrict such borrows to a single straight-line region, including moves.
+    bool shortBorrow(int reg, int root) const {
+        int start = uses.def[reg];
+        if (start < 0 || uses.first[reg] <= start) return false;
+        for (int pc = start + 1; pc <= uses.last[reg]; ++pc) {
+            const auto& i = f.code[pc];
+            if (uses.target[pc] || branch(i) || (i.op == Op::Store && origins[i.a] == root))
+                return false;
+        }
+        return true;
+    }
+
+    bool prove(Buffer& buf, std::vector<bool>& borrowed) const {
+        int root = buf.root, decl = uses.def[root];
+        const auto& init = f.code[decl];
+        bool records = buf.recordId >= 0;
+        int push = -1;
+        bool stores = false;
+        for (size_t pc = 0; pc < f.code.size(); ++pc) {
+            const auto& i = f.code[pc];
+            if (branch(i) && (int(pc) <= decl || i.imm <= decl)) return false;
+            if (i.op == Op::Push && origins[i.a] == root) {
+                if (push >= 0 || (records && !fresh(i.b, pc))) return false;
+                push = int(pc);
+            }
+            if (i.op == Op::Store && origins[i.a] == root) {
+                stores = true;
+                if (records && !fresh(i.c, pc)) return false;
+            }
+        }
+        int full = decl + 1;
+        if (push >= 0) {
+            if (!init.args.empty() || (full = fill(buf, push)) < 0) return false;
+        } else {
+            if (init.args.empty()) return false;
+            if (records)
+                for (int r : init.args)
+                    if (!fresh(r, decl, true)) return false;
+            buf.length = init.args.size();
+        }
+        for (size_t pc = 0; pc < f.code.size(); ++pc) {
+            const auto& i = f.code[pc];
+            bool load = i.op == Op::Load && origins[i.b] == root;
+            if (int(pc) < full && (load || (i.op == Op::Length && origins[i.b] == root) ||
+                                   (i.op == Op::Store && origins[i.a] == root)))
+                return false;
+            if (!records) continue;
+            if (load || (i.op == Op::Move && borrowed[i.b])) {
+                if (uses.def[i.a] != int(pc) || (stores && !shortBorrow(i.a, root))) return false;
+                borrowed[i.a] = true;
+            }
+        }
+        return true;
+    }
+};
+
+std::string storage(int r) {
+    return "data" + std::to_string(r);
+}
+} // namespace
+
+void planArrays(const Function& f, const Uses& uses, FunctionPlan& info, const Program& p,
+                const std::unordered_map<std::string, int>& records, size_t budget) {
+    if (f.code.size() > 4096 ||
+        std::ranges::none_of(f.code, [](auto& i) { return i.op == Op::Array; }))
+        return;
+    std::vector<int> origins(f.regs.size(), -1);
+    std::vector<int> roots;
+    for (size_t pc = 0; pc < f.code.size(); ++pc) {
+        const auto& i = f.code[pc];
+        if (i.op == Op::Array && uses.def[i.a] == int(pc)) {
+            origins[i.a] = i.a;
+            roots.push_back(i.a);
+        } else if (i.op == Op::Move && uses.def[i.a] == int(pc))
+            origins[i.a] = origins[i.b];
+    }
+    info.arrays.resize(f.regs.size());
+    info.borrowed.resize(f.regs.size());
+    ArrayAnalysis analysis{f, uses, origins};
+    for (int root : roots) {
+        auto type = element(f.regs[root].type);
+        Buffer buf;
+        buf.root = root;
+        size_t width = 8;
+        if (!scalarType(type)) {
+            auto it = records.find(type);
+            if (it == records.end()) continue;
+            buf.recordId = it->second;
+            width *= p.classes[it->second].fields.size();
+        }
+        std::vector<bool> borrowed(f.regs.size());
+        if (!analysis.prove(buf, borrowed) || buf.length > budget / width) continue;
+        budget -= width * buf.length;
+        for (size_t j = 0; j < origins.size(); ++j) {
+            if (origins[j] == root) info.arrays[j] = buf;
+            if (borrowed[j]) info.borrowed[j] = true;
+        }
+    }
+}
+
+bool Body::borrowed(int r) const {
+    return aggregate(r) && size_t(r) < info.borrowed.size() && info.borrowed[r];
+}
+
+bool Body::arrayOp(const Ins& i) const {
+    if (i.op == Op::Move && info.array(i.a)) return true;
+    if (i.op != Op::Array && i.op != Op::Length && i.op != Op::Load && i.op != Op::Store &&
+        i.op != Op::Push)
+        return false;
+    int reg = i.op == Op::Load || i.op == Op::Length ? i.b : i.a;
+    if (!info.array(reg)) return false;
+    const auto& buf = info.arrays[reg];
+    std::string data = storage(buf.root);
+    if (i.op == Op::Array) {
+        // An empty declaration can itself be the destination of a branch.
+        if (i.args.empty()) out << "    ;\n";
+        for (size_t j = 0; j < i.args.size(); ++j)
+            out << "    " << data << "[" << j << "] = " << value(i.args[j]) << ";\n";
+    } else if (i.op == Op::Length) {
+        out << "    " << local(i.a) << " = " << buf.length << ";\n";
+    } else if (i.op == Op::Push) {
+        out << "    " << data << "[" << local(buf.counter) << "] = " << value(i.b) << ";\n";
+    } else {
+        auto index = local(i.op == Op::Load ? i.c : i.b);
+        out << "    if ((uint64_t)" << index << " >= " << buf.length << ") {\n";
+        location(i);
+        out << "        cv_bounds_error(" << index << ", " << buf.length << ");\n    }\n";
+        if (i.op == Op::Load)
+            out << "    " << local(i.a) << " = " << (borrowed(i.a) ? "&" : "") << data << "["
+                << index << "];\n";
+        else
+            out << "    " << data << "[" << index << "] = " << value(i.c) << ";\n";
+    }
+    return true;
+}
+} // namespace rook::native

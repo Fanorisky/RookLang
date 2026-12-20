@@ -75,6 +75,9 @@ def errors():
         assert msg in p.stderr and "test.rook:" in p.stderr, p.stderr
     for text, msg in [
         ("let a = [1]; print(a[-1])", "out of bounds"),
+        ("let a = [0, 1]; a[2] = 3", "index 2 out of bounds for length 2"),
+        ("let a: [Int] = []; for i in 0..4 { a.push(i) } print(a[4])",
+         "index 4 out of bounds for length 4"),
         ("let a: [Int] = []; a.pop()", "empty array"),
         ('assert(false, "bad")', "assertion failed"),
         ("print(3 / 0)", "division by zero"),

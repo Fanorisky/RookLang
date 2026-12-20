@@ -1,0 +1,74 @@
+struct Position {
+    var x: Float
+    var active: Bool
+    fn advance() { if this.active { this.x += 1 } }
+}
+
+class Handle { var id: Int }
+
+fn grid() {
+    let values: [Position] = []
+    for i in 0..32 { values.push(Position(i, i % 2 == 0)) }
+    let alias = values
+    for i in 0..values.length { alias[i].advance() }
+    let snapshot = values[0]
+    values[0].advance()
+    var total = 0.0
+    for p in values { total += p.x; p.advance() }
+    assert(total == 513 && snapshot.x == 1 && values[0].x == 2, "record buffer")
+}
+
+fn exchange() {
+    let handles = [Handle(0), Handle(1)]
+    let before = handles[0]
+    handles[0] = Handle(2)
+    collect()
+    before.id += 10
+    assert(before.id == 10 && handles[0].id == 2, "borrow survives replacement")
+}
+
+fn shared() {
+    let object = Handle(1)
+    let handles = [object, object]
+    handles[1].id = 42
+    assert(handles[0].id == 42 && object.id == 42, "shared array members")
+}
+
+fn mutate(v: [Int]) { v.clear(); v.push(7) }
+
+fn escape() {
+    let a = [0, 2, 4]
+    let b = a
+    mutate(b)
+    assert(a.length == 1 && a[0] == 7, "escaped alias")
+}
+
+fn filtered() {
+    let odd: [Int] = []
+    for i in 0..64 {
+        if i % 2 == 0 { continue }
+        odd.push(i)
+    }
+    assert(odd.length == 32 && odd[31] == 63, "conditional append")
+}
+
+fn growing() {
+    let previous: [Int] = []
+    for i in 0..4 { previous.push(previous.length) }
+    assert(previous[2] == 2, "read while filling")
+}
+
+fn main() {
+    let flags = [true, false]
+    let values = [2, 3]
+    let alias = values
+    for i in 0..flags.length { if flags[i] { alias[i] += 1 } }
+    assert(values[0] == 3 && alias[1] == 3, "scalar buffers")
+    grid()
+    exchange()
+    shared()
+    escape()
+    filtered()
+    growing()
+    print("ok")
+}
