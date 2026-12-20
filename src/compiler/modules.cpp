@@ -1,5 +1,6 @@
 #include "compiler.hpp"
 #include <algorithm>
+#include <cctype>
 #include <set>
 
 namespace rook {
@@ -33,24 +34,36 @@ struct Resolver {
     const Names& names;
 
     void type(std::string& t) const {
-        if (t.empty()) return;
-        if (arrayType(t)) {
-            auto inner = element(t);
-            type(inner);
-            t = "[" + inner + "]";
-        } else if (auto it = names.find(t); it != names.end())
-            t = it->second;
+        std::string resolved;
+        for (size_t i = 0; i < t.size();) {
+            if (!std::isalnum((unsigned char)t[i]) && t[i] != '_' && t[i] != '$') {
+                resolved += t[i++];
+                continue;
+            }
+            size_t start = i++;
+            while (i < t.size() && (std::isalnum((unsigned char)t[i]) || t[i] == '_' ||
+                                    t[i] == '$' || t[i] == '.' || t[i] == ':'))
+                ++i;
+            auto name = t.substr(start, i - start);
+            auto it = names.find(name);
+            resolved += it == names.end() ? name : it->second;
+        }
+        t = std::move(resolved);
     }
     void expression(Expr& e, const Scope& locals) const {
         if (e.kind == E::Name || e.kind == E::Member) {
             auto key = qualified(e, locals);
-            if (auto it = names.find(key); it != names.end()) {
+            auto bracket = key.find('<');
+            if (names.contains(key.substr(0, bracket)) &&
+                (bracket == key.npos || key.back() == '>')) {
+                type(key);
                 e.kind = E::Name;
-                e.token.text = it->second;
+                e.token.text = std::move(key);
                 e.children.clear();
                 return;
             }
         }
+        if (e.kind == E::Name && e.token.text.find('<') != std::string::npos) type(e.token.text);
         if (e.kind == E::Arm) {
             auto scope = locals;
             pattern(e.children[0], scope);
@@ -90,6 +103,8 @@ struct Resolver {
     }
     void function(Fn& fn) const {
         Scope scope;
+        for (auto& param : fn.generics)
+            type(param.type);
         for (auto& p : fn.params) {
             type(p.type);
             scope.insert(p.name);
@@ -97,27 +112,37 @@ struct Resolver {
         type(fn.result);
         statements(fn.body, std::move(scope));
     }
+    void object(Object& o) const {
+        for (auto& param : o.generics)
+            type(param.type);
+        type(o.base);
+        for (auto& contract : o.implements)
+            type(contract);
+        for (auto& f : o.fields) {
+            type(f.type);
+            if (f.init) expression(*f.init, {});
+        }
+        for (auto& fn : o.methods)
+            function(fn);
+        if (o.constructor) function(*o.constructor);
+        for (auto& v : o.variants)
+            for (auto& p : v.params)
+                type(p.type);
+    }
     void module(Module& m) const {
         for (auto& f : m.functions)
             function(f);
-        for (auto& o : m.objects) {
-            type(o.base);
-            for (auto& contract : o.implements)
-                type(contract);
-            for (auto& f : o.fields) {
-                type(f.type);
-                if (f.init) expression(*f.init, {});
-            }
-            for (auto& fn : o.methods)
-                function(fn);
-            if (o.constructor) function(*o.constructor);
-            for (auto& v : o.variants)
-                for (auto& p : v.params)
-                    type(p.type);
-        }
+        for (auto& o : m.objects)
+            object(o);
     }
 };
 } // namespace
+void substitute(ast::Fn& fn, const Names& mapping) {
+    Resolver{mapping}.function(fn);
+}
+void substitute(ast::Object& obj, const Names& mapping) {
+    Resolver{mapping}.object(obj);
+}
 void Compilation::resolveModules() {
     std::vector<Symbols> symbols(modules.size());
     for (size_t i = 0; i < modules.size(); ++i) {

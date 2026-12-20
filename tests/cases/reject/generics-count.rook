@@ -1,0 +1,3 @@
+// wrong number of type arguments
+class Box<T> { var item: T }
+fn main() { Box<Int, Float>(3) }

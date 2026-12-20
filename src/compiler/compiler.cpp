@@ -13,9 +13,10 @@ bool reserved(const std::string& s) {
            std::ranges::any_of(builtins(), [&](auto& b) { return b.name == s; });
 }
 } // namespace
-void Compilation::checkType(std::string t, Loc loc) const {
+void Compilation::checkType(std::string t, Loc loc) {
     while (arrayType(t))
         t = element(t);
+    specialize(t, loc);
     if (!primitive(t) && p.classId(t) < 0) fail(loc, "unknown value type '" + t + "'");
 }
 int Compilation::method(int cls, const std::string& name) const {
@@ -71,6 +72,7 @@ void Compilation::contracts(int id, int depth) {
     std::vector<int> contracts;
     std::map<std::string, const ast::Fn*> defaults;
     for (auto& name : obj.implements) {
+        specialize(name, obj.name.loc);
         int contract = p.classId(name);
         if (contract < 0 || !p.classes[contract].abstract)
             fail(obj.name.loc, "expected interface or trait '" + name + "'");
@@ -119,6 +121,7 @@ void Compilation::layout(int i, int depth) {
     state[i] = 1;
     auto& cls = p.classes[i];
     if (!obj.base.empty()) {
+        specialize(obj.base, obj.name.loc);
         int base = p.classId(obj.base);
         if (base < 0) fail(obj.name.loc, "unknown base class '" + obj.base + "'");
         if (objects[base]->flavor == ast::Flavor::Enum)
@@ -250,16 +253,18 @@ int Compilation::registerObject(const ast::Object& obj) {
     return id;
 }
 void Compilation::link(bool requireMain) {
+    templates();
     for (auto& m : modules)
         for (auto& obj : m.objects)
-            registerObject(obj);
+            if (obj.generics.empty()) registerObject(obj);
     for (auto& m : modules)
         for (auto& f : m.functions)
-            declare(f);
+            if (f.generics.empty()) declare(f);
     for (size_t i = 0; i < objects.size(); ++i)
         layout(int(i));
     for (size_t i = 0; i < objects.size(); ++i)
         structHelpers(int(i));
+    linked = true;
     if (globals.contains("main")) {
         p.entry = globals.at("main");
         auto& fn = p.functions[p.entry];
@@ -269,6 +274,9 @@ void Compilation::link(bool requireMain) {
         fail({}, "expected entry point 'fn main()'");
     for (size_t i = 0; i < p.functions.size(); ++i)
         if (bodies[i].owner < 0 || !p.classes[bodies[i].owner].abstract) lower(int(i));
+    for (auto& bound : bounds)
+        if (!p.assignable(bound.type, bound.required))
+            fail(bound.loc, bound.type + " does not satisfy " + bound.required);
 }
 Program compile(const fs::path& input, const CompileOptions& opts) {
     Compilation c;

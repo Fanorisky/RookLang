@@ -48,3 +48,7 @@ Subjek dievaluasi sekali. Cabang pertama yang cocok dipakai. `match` sebagai nil
 ## Namespace modul
 
 Awali file dengan `namespace world.north`. File pemanggil bisa menggunakan `import world.north as n`, lalu `let p: n.Player = n.create()`. Tanpa alias, akses melalui nama namespace lengkap. Di dalam modul sendiri gunakan nama singkat. Deklarasi tingkat file dengan `private` hanya tampak dalam file tersebut. Modul tanpa namespace mempertahankan perilaku global. Nama fungsi `extern` tetap mengikuti nama simbol host. Contoh ada di [modules.rook](../tests/cases/modules.rook).
+
+## Generics
+
+Tulis `class Box<T> { var item: T }` dan `fn first<T>(items: [T]) -> T { return items[0] }`. Compiler membuat spesialisasi saat tipe dipakai. Argumen tipe bisa ditulis eksplisit seperti `Box<Float>(1)` atau disimpulkan dari argumen seperti `Box(42)`. Gunakan bentuk eksplisit bila tidak ada data untuk inferensi, misalnya `Stack<String>()`. Batasan `T: Rated` meminta tipe yang memenuhi `Rated`. Mendukung fungsi tingkat modul, kelas, struct, enum, interface, dan trait. Tipe generik anggota mengikuti parameter pemiliknya. Lihat [contoh](../tests/cases/generics.rook).

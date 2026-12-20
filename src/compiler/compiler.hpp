@@ -4,6 +4,8 @@
 #include <unordered_map>
 
 namespace rook {
+void substitute(ast::Fn&, const std::map<std::string, std::string>&);
+void substitute(ast::Object&, const std::map<std::string, std::string>&);
 struct Compilation {
     Program p;
     std::vector<ast::Module> modules;
@@ -29,7 +31,22 @@ struct Compilation {
     [[noreturn]] void fail(Loc loc, const std::string& message) const {
         throw Diagnostic(p.files.at(loc.file), loc, message);
     }
-    void checkType(std::string t, Loc loc) const;
+    std::map<std::string, const ast::Fn*> genericFns;
+    std::map<std::string, const ast::Object*> genericTypes;
+    std::deque<ast::Fn> generatedFns;
+    std::deque<ast::Object> generatedTypes;
+    struct Bound {
+        std::string type, required;
+        Loc loc;
+    };
+    std::vector<Bound> bounds;
+    int factoryDepth = 0;
+    bool linked = false;
+    void templates();
+    bool generic(const std::string& name) const;
+    std::string infer(const std::string& name, const std::vector<std::string>& args, Loc loc);
+    void specialize(const std::string& name, Loc loc);
+    void checkType(std::string t, Loc loc);
     int method(int cls, const std::string& name) const;
     int field(int cls, const std::string& name) const;
     int declare(const ast::Fn& f, int owner = -1);

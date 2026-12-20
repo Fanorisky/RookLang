@@ -1,0 +1,3 @@
+// conflicting inferred types
+fn pick<T>(x: T, y: T) -> T { return x }
+fn main() { pick(1, false) }
