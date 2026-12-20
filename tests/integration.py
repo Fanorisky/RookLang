@@ -126,6 +126,13 @@ def game():
     assert image == Path("aot.png").read_bytes() == Path("rbc.png").read_bytes()
     run("release/moonkeep", "--frames", "4", "--input", replay, "--screenshot", "start.png")
     assert image != Path("start.png").read_bytes()
+    Path("pause.input").write_text("0 enter\n1\n3 p\n4\n8 p\n9\n10 r\n")
+    for n in (4, 10, 14):
+        options = ["--headless", "--frames", n, "--input", "pause.input", "--screenshot"]
+        run(rook, "run", game_dir, *options, f"state{n}.png")
+        run("release/moonkeep", *options, "aot.png")
+        assert Path("aot.png").read_bytes() == Path(f"state{n}.png").read_bytes()
+    assert Path("state4.png").read_bytes() != Path("state10.png").read_bytes()
     # A real SDL audio callback and video surface via the dummy drivers.
     path = source('fn main() { window(16,16,"test",1); tone(220,0.05); play(sound("chime.wav"),0.2); present() }')
     run(rook, "run", path, "--assets", game_dir / "assets", "--frames", 1)
