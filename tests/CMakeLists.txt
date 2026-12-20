@@ -1,0 +1,17 @@
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+add_executable(rook_tests core.cpp)
+target_link_libraries(rook_tests PRIVATE rook_compiler)
+add_test(NAME core COMMAND rook_tests)
+foreach(suite language errors cli game packages lsp native graphics)
+    add_test(NAME ${suite} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration.py
+        ${suite} $<TARGET_FILE:rook> $<TARGET_FILE:castlevm> ${CMAKE_C_COMPILER})
+    set_tests_properties(${suite} PROPERTIES TIMEOUT 180 ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+endforeach()
+if(ROOK_SANITIZE)
+    set(host_link_flags "-fsanitize=address,undefined")
+endif()
+add_test(NAME install_and_embed COMMAND ${CMAKE_COMMAND}
+    "-Dsource=${PROJECT_SOURCE_DIR}" "-Dbuild=${PROJECT_BINARY_DIR}"
+    "-Dcc=${CMAKE_C_COMPILER}" "-Dcxx=${CMAKE_CXX_COMPILER}" "-Dlink_flags=${host_link_flags}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/host.cmake")
+set_tests_properties(install_and_embed PROPERTIES TIMEOUT 180)

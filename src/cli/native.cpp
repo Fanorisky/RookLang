@@ -1,0 +1,78 @@
+#include "project.hpp"
+#include <cerrno>
+#include <cstring>
+#include <fstream>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+namespace rook::cli {
+namespace {
+void execute(const std::vector<std::string>& args) {
+    std::vector<char*> argv;
+    for (auto& s : args)
+        argv.push_back(const_cast<char*>(s.c_str()));
+    argv.push_back(nullptr);
+    pid_t pid;
+    int error = posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), environ);
+    if (error) throw std::runtime_error(args[0] + ": " + std::strerror(error));
+    int status;
+    while (waitpid(pid, &status, 0) == -1)
+        if (errno != EINTR) throw std::runtime_error("cannot wait for compiler");
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        throw std::runtime_error("native tool failed: " + args[0]);
+}
+struct Temp {
+    fs::path dir;
+    explicit Temp(const fs::path& parent) {
+        auto pattern = (parent / ".rook-XXXXXX").string();
+        if (!mkdtemp(pattern.data()))
+            throw std::runtime_error("cannot create temporary directory in " + parent.string());
+        dir = pattern;
+    }
+    ~Temp() {
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+};
+} // namespace
+void buildNative(const Program& p, const fs::path& output, const std::vector<fs::path>& objects) {
+    Temp temp(fs::absolute(output).parent_path());
+    auto source = temp.dir / "program.c", object = temp.dir / "program.o",
+         exe = temp.dir / "program";
+    {
+        std::ofstream out(source);
+        emitC(p, out);
+        out.close();
+        if (!out) throw std::runtime_error("cannot write temporary source");
+    }
+    auto sdk = paths();
+    auto env = [](const char* key, const char* fallback) {
+        auto* s = std::getenv(key);
+        return s ? s : fallback;
+    };
+    std::vector<std::string> cc = {env("CC", ROOK_CC),
+                                   "-std=c11",
+                                   "-O2",
+                                   "-fexceptions",
+                                   "-ffp-contract=off",
+                                   "-I",
+                                   sdk.include.string(),
+                                   "-c",
+                                   source.string(),
+                                   "-o",
+                                   object.string()};
+    std::vector<std::string> link = {env("CXX", ROOK_CXX), object.string()};
+    for (auto& obj : objects)
+        link.push_back(fs::absolute(obj).string());
+    link.insert(link.end(),
+                {sdk.runtime.string(), "-lSDL2", "-lpng", "-pthread", "-o", exe.string()});
+#if ROOK_SANITIZE
+    cc.push_back("-fsanitize=address,undefined");
+    link.push_back("-fsanitize=address,undefined");
+#endif
+    execute(cc);
+    execute(link);
+    fs::rename(exe, output);
+}
+} // namespace rook::cli

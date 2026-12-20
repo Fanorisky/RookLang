@@ -1,0 +1,258 @@
+#include "ast.hpp"
+#include <algorithm>
+#include <string_view>
+
+namespace rook::ast {
+namespace {
+using namespace std::string_literals;
+class Parser {
+    const std::string& path;
+    std::vector<Token> ts;
+    size_t at = 0;
+    int depth = 0;
+    struct Nest {
+        Parser& p;
+        explicit Nest(Parser& p) : p(p) {
+            if (++p.depth > 128) p.error("nesting too deep");
+        }
+        ~Nest() { --p.depth; }
+    };
+    const Token& cur() const { return ts[at]; }
+    bool is(std::string_view s) const { return cur().kind != Kind::String && cur().text == s; }
+    bool eat(std::string_view s) {
+        if (!is(s)) return false;
+        ++at;
+        return true;
+    }
+    [[noreturn]] void error(const std::string& msg) const {
+        throw Diagnostic(path, cur().loc, msg);
+    }
+    void want(std::string_view s) {
+        if (!eat(s)) error("expected '"s + std::string(s) + "', got '" + cur().text + "'");
+    }
+    Token id() {
+        constexpr std::string_view keywords[] = {
+            "fn",   "class", "extends", "override", "let",      "var", "while",
+            "if",   "else",  "return",  "break",    "continue", "for", "in",
+            "true", "false", "import",  "extern",   "this"};
+        if (cur().kind != Kind::Id || std::ranges::find(keywords, cur().text) != std::end(keywords))
+            error("expected identifier, got '" + cur().text + "'");
+        return ts[at++];
+    }
+    std::string type() {
+        Nest n(*this);
+        if (eat("[")) {
+            auto t = type();
+            want("]");
+            return "[" + t + "]";
+        }
+        return id().text;
+    }
+    void end() {
+        if (!eat(";") && !is("}") && cur().kind != Kind::End &&
+            cur().loc.line == ts[at - 1].loc.line)
+            error("expected ';' or newline");
+    }
+    int prec() const {
+        if (is("||")) return 1;
+        if (is("&&")) return 2;
+        if (is("==") || is("!=")) return 3;
+        if (is("<") || is(">") || is("<=") || is(">=")) return 4;
+        if (is("+") || is("-")) return 5;
+        if (is("*") || is("/") || is("%")) return 6;
+        return 0;
+    }
+    void list(Expr& e, const char* close) {
+        if (!is(close)) do {
+                e.children.push_back(expression());
+            } while (eat(",") && !is(close));
+        want(close);
+    }
+    Expr primary() {
+        Token t = cur();
+        if (eat("(")) {
+            auto e = expression();
+            want(")");
+            return e;
+        }
+        if (eat("[")) {
+            Expr e{E::Array, t, {}};
+            list(e, "]");
+            return e;
+        }
+        if (eat("-") || eat("!")) return {E::Unary, t, {expression(7)}};
+        if (eat("true") || eat("false")) return {E::Bool, t, {}};
+        if (t.kind == Kind::Number) {
+            ++at;
+            bool fp = !t.text.starts_with("0x") && !t.text.starts_with("0X") &&
+                      t.text.find_first_of(".eE") != std::string::npos;
+            return {fp ? E::Float : E::Int, t, {}};
+        }
+        if (t.kind == Kind::String) {
+            ++at;
+            return {E::String, std::move(t), {}};
+        }
+        if (eat("this")) return {E::Name, t, {}};
+        if (t.kind == Kind::Id) return {E::Name, id(), {}};
+        error("expected expression, got '" + t.text + "'");
+    }
+    Expr expression(int min = 1) {
+        Nest n(*this);
+        Expr e = primary();
+        int chain = 0;
+        for (;;) {
+            if (++chain > 256) error("expression too long");
+            Token t = cur();
+            E kind;
+            if (eat(".")) {
+                kind = E::Member;
+                t = id();
+            } else if (eat("("))
+                kind = E::Call;
+            else if (eat("["))
+                kind = E::Index;
+            else if (prec() >= min)
+                kind = E::Binary;
+            else
+                break;
+            Expr parent{kind, t, {}};
+            parent.children.push_back(std::move(e));
+            if (kind == E::Call)
+                list(parent, ")");
+            else if (kind == E::Index) {
+                parent.children.push_back(expression());
+                want("]");
+            } else if (kind == E::Binary) {
+                int level = prec();
+                ++at;
+                parent.children.push_back(expression(level + 1));
+            }
+            e = std::move(parent);
+        }
+        return e;
+    }
+    std::vector<Stmt> block() {
+        want("{");
+        std::vector<Stmt> v;
+        while (!eat("}")) {
+            if (cur().kind == Kind::End) error("expected '}'");
+            v.push_back(statement());
+        }
+        return v;
+    }
+    Stmt statement() {
+        Nest n(*this);
+        Stmt s{};
+        s.token = cur();
+        if (eat("let") || eat("var")) {
+            s.kind = S::Decl;
+            s.mut = s.token.text == "var";
+            s.name = id().text;
+            if (eat(":")) s.type = type();
+            want("=");
+            s.exprs.push_back(expression());
+        } else if (eat("return")) {
+            s.kind = S::Return;
+            if (!is(";") && !is("}") && cur().loc.line == s.token.loc.line)
+                s.exprs.push_back(expression());
+        } else if (eat("if") || eat("while")) {
+            s.kind = s.token.text == "if" ? S::If : S::While;
+            s.exprs.push_back(expression());
+            s.body = block();
+            if (s.kind == S::If && eat("else")) {
+                if (is("if"))
+                    s.other.push_back(statement());
+                else
+                    s.other = block();
+            }
+            return s;
+        } else if (eat("for")) {
+            s.kind = S::For;
+            s.name = id().text;
+            want("in");
+            s.exprs.push_back(expression());
+            want("..");
+            s.exprs.push_back(expression());
+            s.body = block();
+            return s;
+        } else if (eat("break"))
+            s.kind = S::Break;
+        else if (eat("continue"))
+            s.kind = S::Continue;
+        else {
+            s.kind = S::Eval;
+            s.exprs.push_back(expression());
+            if (is("=") || is("+=") || is("-=") || is("*=") || is("/=") || is("%=")) {
+                s.kind = S::Assign;
+                s.token = ts[at++];
+                s.exprs.push_back(expression());
+            }
+        }
+        end();
+        return s;
+    }
+    Fn function(bool over = false, bool ext = false) {
+        want("fn");
+        Fn f{};
+        f.name = id();
+        f.overrideMethod = over;
+        f.external = ext;
+        want("(");
+        if (!is(")")) do {
+                auto name = id();
+                want(":");
+                f.params.push_back({type(), name.text});
+            } while (eat(",") && !is(")"));
+        want(")");
+        if (eat("->")) f.result = type();
+        if (ext)
+            end();
+        else
+            f.body = block();
+        return f;
+    }
+    Object object() {
+        Object obj{};
+        obj.name = id();
+        if (eat("extends")) obj.base = id().text;
+        want("{");
+        while (!eat("}")) {
+            if (eat("var")) {
+                Field field{};
+                field.name = id();
+                want(":");
+                field.type = type();
+                if (eat("=")) field.init = expression();
+                end();
+                obj.fields.push_back(std::move(field));
+            } else
+                obj.methods.push_back(function(eat("override")));
+        }
+        return obj;
+    }
+
+  public:
+    Parser(const std::string& path, int file, const std::string& s)
+        : path(path), ts(lex(path, file, s)) {}
+    Module module() {
+        Module m;
+        while (cur().kind != Kind::End) {
+            if (eat("import")) {
+                Token t = id();
+                while (eat("."))
+                    t.text += "/" + id().text;
+                end();
+                m.imports.push_back(t);
+            } else if (eat("class"))
+                m.objects.push_back(object());
+            else
+                m.functions.push_back(function(false, eat("extern")));
+        }
+        return m;
+    }
+};
+} // namespace
+Module parse(const std::string& path, int file, const std::string& source) {
+    return Parser(path, file, source).module();
+}
+} // namespace rook::ast

@@ -1,0 +1,197 @@
+#include "project.hpp"
+#include "rook/vm.hpp"
+#include <fstream>
+#include <iostream>
+#include <set>
+
+namespace rook::cli {
+namespace {
+void usage() {
+    std::cout << R"(Rook )" << ROOK_VERSION << R"( / CastleVM
+  rook new DIR [--game | --lib]        Create a project
+  rook add DIR | remove NAME | list    Manage local packages
+  rook check [FILE | DIR]              Type-check source
+  rook run [FILE | DIR] [options]      Compile and run (also accepts .rbc)
+  rook debug [FILE | DIR] [options]    Open the line debugger
+  rook build [FILE | DIR] [-o FILE] [--native] [--link OBJ]
+  rook bundle [FILE | DIR] -o DIR [--link OBJ]   Native executable with assets
+  rook emit-c [FILE | DIR] [-o FILE]   Generate standalone C11 source
+  rook disasm [FILE | DIR]             List bytecode instructions
+  rook api                             List built-in functions
+  rook lsp                             Language server on stdin/stdout
+
+Run options: --watch --profile --limit N --headless --frames N --assets DIR
+             --input REPLAY --screenshot FILE.png
+Without a file, Rook looks for rook.json or main.rook in the current directory.
+)";
+}
+void api() {
+    for (auto& b : builtins()) {
+        std::cout << "fn " << b.name << "(";
+        for (size_t i = 0; i < b.params.size(); ++i)
+            std::cout << (i ? ", " : "") << b.params[i];
+        std::cout << ") -> " << b.result << "\n";
+    }
+}
+int execute(int argc, char** argv) {
+    std::vector<std::string> args(argv + 1, argv + argc);
+    if (args.empty() || args[0] == "help" || args[0] == "--help" || args[0] == "-h") {
+        usage();
+        return 0;
+    }
+    auto cmd = args.front();
+    if (cmd == "--version" || cmd == "version") {
+        std::cout << "Rook " << ROOK_VERSION << " / CastleVM RBC 1\n";
+        return 0;
+    }
+    if (cmd == "lsp") return lsp();
+    if (cmd == "api") {
+        api();
+        return 0;
+    }
+    if (cmd == "new") {
+        if (args.size() < 2 || args.size() > 3 ||
+            (args.size() == 3 && args[2] != "--game" && args[2] != "--lib"))
+            throw std::runtime_error("usage: rook new DIR [--game | --lib]");
+        init(args[1], args.size() == 3 ? args[2] : "");
+        return 0;
+    }
+    if (cmd == "add" || cmd == "remove" || cmd == "list") {
+        if (args.size() != (cmd == "list" ? 1u : 2u))
+            throw std::runtime_error("usage: rook add DIR | remove NAME | list");
+        packages(cmd, args.size() > 1 ? args[1] : "");
+        return 0;
+    }
+    bool run = cmd == "run" || cmd == "debug", bundle = cmd == "bundle", build = cmd == "build";
+    if (!run && !build && !bundle && cmd != "check" && cmd != "disasm" && cmd != "emit-c")
+        throw std::runtime_error("unknown command '" + cmd + "', see rook --help");
+    fs::path input, output;
+    std::vector<fs::path> objects;
+    bool native = bundle, watch = false;
+    std::vector<std::string> runtime;
+    for (size_t i = 1; i < args.size(); ++i) {
+        auto& s = args[i];
+        auto next = [&]() -> const std::string& {
+            if (++i >= args.size()) throw std::runtime_error("missing value for " + s);
+            return args[i];
+        };
+        if (run && s == "--watch")
+            watch = true;
+        else if (build && s == "--native")
+            native = true;
+        else if ((build || bundle) && s == "--link")
+            objects.emplace_back(next());
+        else if ((build || bundle || cmd == "emit-c") && s == "-o")
+            output = next();
+        else if (run && (s == "--profile" || s == "--headless"))
+            runtime.push_back(s);
+        else if (run && (s == "--limit" || s == "--frames" || s == "--assets" || s == "--input" ||
+                         s == "--screenshot")) {
+            runtime.push_back(s);
+            runtime.push_back(next());
+        } else if (!s.starts_with("-") && input.empty())
+            input = s;
+        else
+            throw std::runtime_error("unexpected argument: " + s);
+    }
+    if (!objects.empty() && !native) throw std::runtime_error("--link requires --native");
+    if (input.empty()) input = ".";
+    Project proj = project(input);
+    proj.opts.requireMain = cmd != "check";
+    Program p;
+    bool bytecode = proj.entry.extension() == ".rbc";
+    if (bytecode) {
+        std::ifstream in(proj.entry, std::ios::binary);
+        if (!in) throw std::runtime_error("cannot open " + proj.entry.string());
+        p = load(in);
+    } else
+        p = compile(proj.entry, proj.opts);
+    if (cmd == "check") {
+        std::cout << "OK: " << proj.entry.string() << "\n";
+        return 0;
+    }
+    if (cmd == "disasm") {
+        disassemble(p, std::cout);
+        return 0;
+    }
+    if (run) {
+        Options opts;
+        opts.debug = cmd == "debug";
+        opts.assets = bytecode ? defaultAssets(proj.entry) : proj.assets();
+        parseOptions(opts, runtime);
+        if (watch && bytecode) throw std::runtime_error("--watch requires Rook source");
+        std::map<fs::path, fs::file_time_type> timestamps;
+        if (watch)
+            for (auto& file : p.files)
+                timestamps.emplace(file, fs::last_write_time(file));
+        VM vm(std::move(p), opts);
+        if (watch)
+            vm.watch(
+                [&, next = std::chrono::steady_clock::now()]() mutable -> std::optional<Program> {
+                    auto now = std::chrono::steady_clock::now();
+                    if (now < next) return std::nullopt;
+                    next = now + std::chrono::milliseconds(150);
+                    bool changed = false;
+                    for (auto& [file, stamp] : timestamps) {
+                        std::error_code ec;
+                        auto current = fs::last_write_time(file, ec);
+                        if (stamp != current) {
+                            stamp = current;
+                            changed = true;
+                        }
+                    }
+                    if (!changed) return std::nullopt;
+                    return compile(proj.entry, proj.opts);
+                });
+        return vm.run();
+    }
+    if (bundle) {
+        if (output.empty()) throw std::runtime_error("bundle requires -o DIR");
+        if (fs::exists(output) && !fs::is_empty(output))
+            throw std::runtime_error("bundle directory must be empty");
+        if (fs::is_directory(proj.assets())) {
+            auto rel = fs::weakly_canonical(fs::absolute(output))
+                           .lexically_relative(fs::canonical(proj.assets()));
+            if (rel.empty() || *rel.begin() != "..")
+                throw std::runtime_error("bundle must be outside assets");
+        }
+        fs::create_directories(output);
+        output /= proj.name;
+    }
+    if (output.empty())
+        output = proj.root / "out" / (proj.name + (native ? "" : cmd == "emit-c" ? ".c" : ".rbc"));
+    if (fs::exists(output)) {
+        if (!fs::is_regular_file(output) || fs::equivalent(proj.entry, output))
+            throw std::runtime_error("invalid output: " + output.string());
+        for (auto& file : p.files)
+            if (fs::exists(file) && fs::equivalent(file, output))
+                throw std::runtime_error("refusing to overwrite source");
+    }
+    fs::create_directories(fs::absolute(output).parent_path());
+    if (native) {
+        buildNative(p, output, objects);
+        if (bundle && fs::is_directory(proj.assets()))
+            fs::copy(proj.assets(), output.parent_path() / "assets",
+                     fs::copy_options::recursive | fs::copy_options::skip_symlinks);
+    } else {
+        std::ofstream out(output, std::ios::binary);
+        if (cmd == "emit-c")
+            emitC(p, out);
+        else
+            save(p, out);
+        out.close();
+        if (!out) throw std::runtime_error("cannot write " + output.string());
+    }
+    std::cout << output.string() << "\n";
+    return 0;
+}
+} // namespace
+} // namespace rook::cli
+int main(int argc, char** argv) {
+    try {
+        return rook::cli::execute(argc, argv);
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << "\n";
+        return 1;
+    }
+}

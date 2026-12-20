@@ -1,0 +1,231 @@
+"""Black-box tests of the installed-style command lines and language server."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+suite, rook, vm, cc = sys.argv[1:]
+repo = Path(__file__).resolve().parents[1]
+game_dir = repo / "examples/moonkeep"
+
+
+def run(*args, code=0, stdin=None):
+    p = subprocess.run(list(map(str, args)), capture_output=True, input=stdin,
+                       text=True, timeout=120)
+    if p.returncode != code:
+        raise AssertionError(f"{args} returned {p.returncode}, expected {code}\n{p.stdout}\n{p.stderr}")
+    return p
+
+
+def source(text):
+    path = Path("test.rook")
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def language():
+    path = repo / "tests/features.rook"
+    expected = 'rook "castle" \\ λ\nok 16 2.5\n'
+    assert run(rook, "run", path).stdout == expected
+    run(rook, "build", path, "-o", "first.rbc")
+    run(rook, "build", path, "-o", "second.rbc")
+    assert Path("first.rbc").read_bytes() == Path("second.rbc").read_bytes()
+    assert run(vm, "first.rbc").stdout == expected
+    assert run(rook, "run", "second.rbc").stdout == expected
+    run(rook, "build", "second.rbc", "--native", "-o", "from bytecode")
+    assert run("./from bytecode").stdout == expected
+    run(rook, "emit-c", path, "-o", "test.c")
+    assert "goto L" in Path("test.c").read_text()
+    assert "Virtual" in run(rook, "disasm", "first.rbc").stdout
+    run(rook, "run", source("fn main() -> Int { return 37 }"), code=37)
+    run(rook, "build", "test.rook", "--native", "-o", "exit")
+    run("./exit", code=37)
+
+
+def errors():
+    for text, msg in [
+        ("fn main() { print(1 }", "expected ')'"),
+        ('fn main() { print("bad) }', "unterminated string"),
+        ("fn main() { /*", "unterminated block comment"),
+        ("fn main() { print(0x) }", "hexadecimal"),
+        ("fn main() { let v = 1; v = 2 }", "immutable"),
+        ("fn main() { let x: Int = 3.5 }", "expected Int"),
+        ("fn main() { let v: [Int] = [1, true] }", "expected Int"),
+        ("fn main() { let v = [] }", "empty array"),
+        ("fn main() { let v = print(1) }", "got Void"),
+        ("fn main() { print(missing) }", "unknown variable"),
+        ("fn main() { x() }", "unknown function"),
+        ("fn main() { break }", "outside loop"),
+        ("fn main() { if 1 {} }", "expected Bool"),
+        ("fn main() -> Int { if true { return 1 } }", "not all paths"),
+        ("fn main() { return 1 }", "Void function"),
+        ("fn main(a: Int) {}", "main must"),
+        ("fn main() {} fn main() {}", "duplicate global"),
+        ("class A extends B {} class B extends A {}", "cyclic inheritance"),
+        ("class A { fn f() {} } class B extends A { fn f() {} }", "override"),
+        ("class A { fn f() {} } class B extends A { override fn f(x: Int) {} }", "signature mismatch"),
+        ("import nope\nfn main() {}", "not found"),
+        ("fn main() { print(" + "(" * 200 + "1" + ")" * 200 + ") }", "nesting too deep"),
+    ]:
+        p = run(rook, "check", source(text), code=1)
+        assert msg in p.stderr and "test.rook:" in p.stderr, p.stderr
+    for text, msg in [
+        ("let a = [1]; print(a[-1])", "out of bounds"),
+        ("let a: [Int] = []; a.pop()", "empty array"),
+        ('assert(false, "bad")', "assertion failed"),
+        ("print(3 / 0)", "division by zero"),
+        ("print(int(sqrt(-1)))", "outside Int range"),
+        ("main()", "stack overflow"),
+        ("while true {}", "instruction limit"),
+    ]:
+        path = source("fn main() { " + text + " }")
+        p = run(rook, "run", path, "--limit", "5000", code=1)
+        assert msg in p.stderr and "at main" in p.stderr, p.stderr
+        run(rook, "build", path, "--native", "-o", "bad")
+        p = run("./bad", "--limit", "5000", code=1)
+        assert msg in p.stderr and "at main" in p.stderr, p.stderr
+    Path("bad.rbc").write_bytes(b"other")
+    assert "header" in run(vm, "bad.rbc", code=1).stderr
+
+
+def cli():
+    assert "CastleVM" in run(rook, "--version").stdout
+    assert "window" in run(rook, "api").stdout
+    run(rook, "new", "demo")
+    run(rook, "new", "demo", code=1)
+    assert run(rook, "run", "demo").stdout == "Hello, Rook!\n"
+    run(rook, "build", "demo")
+    assert run(vm, "demo/out/demo.rbc").stdout == "Hello, Rook!\n"
+    run(rook, "new", "sample", "--game")
+    run(rook, "run", "sample", "--frames", "4", "--screenshot", "window.png")
+    run(rook, "run", "sample", "--headless", "--screenshot", "offline.png")
+    assert Path("window.png").read_bytes() == Path("offline.png").read_bytes()
+    path = source("fn main() {\n let answer = 42\n print(answer)\n}\n")
+    p = run(rook, "debug", path, stdin="b 3\nc\nlocals\nbt\nc\n")
+    assert "answer = 42" in p.stderr and "at main" in p.stderr
+    assert "Castle profile" in run(rook, "run", path, "--profile").stderr
+    run(rook, "run", path, "--frames", "-1", code=1)
+    run(rook, "run", path, "--bogus", code=1)
+    run(rook, "build", path, "-o", path, code=1)
+    assert "answer" in path.read_text()
+
+
+def game():
+    replay = game_dir / "perfect.input"
+    flags = ["--headless", "--frames", "550", "--input", replay, "--screenshot"]
+    expected = "Moonkeep cleared: 9/9, falls: 0\n"
+    assert run(rook, "run", game_dir, *flags, "vm.png").stdout == expected
+    run(rook, "build", game_dir, "-o", "demo.rbc")
+    assert run(vm, "demo.rbc", "--assets", game_dir / "assets", *flags, "rbc.png").stdout == expected
+    run(rook, "bundle", game_dir, "-o", "release")
+    assert run("release/moonkeep", *flags, "aot.png").stdout == expected
+    image = Path("vm.png").read_bytes()
+    assert image.startswith(b"\x89PNG") and len(image) > 5000
+    assert image == Path("aot.png").read_bytes() == Path("rbc.png").read_bytes()
+    run("release/moonkeep", "--frames", "4", "--input", replay, "--screenshot", "start.png")
+    assert image != Path("start.png").read_bytes()
+    # A real SDL audio callback and video surface via the dummy drivers.
+    path = source('fn main() { window(16,16,"test",1); tone(220,0.05); play(sound("chime.wav"),0.2); present() }')
+    run(rook, "run", path, "--assets", game_dir / "assets", "--frames", 1)
+    path = source('fn main() { window(16,16,"test",1); texture("../rook.json") }')
+    assert "asset unavailable" in run(rook, "run", path, "--assets", game_dir / "assets", "--headless", code=1).stderr
+
+
+def graphics():
+    scene = repo / "examples/citadel.rook"
+    run(rook, "build", scene, "--native", "-o", "citadel")
+    for frames in (1, 8):
+        flags = ["--headless", "--frames", frames, "--screenshot"]
+        run(rook, "run", scene, *flags, f"view{frames}.png")
+        run("./citadel", *flags, "native.png")
+        assert Path(f"view{frames}.png").read_bytes() == Path("native.png").read_bytes()
+    assert Path("view1.png").read_bytes() != Path("view8.png").read_bytes()
+    near = "triangle3D(-1,-1,2, 0,1,2, 1,-1,2, 20, 0xff0000)"
+    far = "triangle3D(-2,-2,4, 0,2,4, 2,-2,4, 20, 0x00ff00)"
+    crossing = "triangle3D(-1,-1,2, 0,1,-1, 1,-1,2, 20, 0x0000ff)"
+    def render(index, *calls):
+        path = source('fn main() { window(32,32,"z",1); clear(0); ' + '; '.join(calls) + '; present() }')
+        run(rook, "run", path, "--headless", "--screenshot", f"z{index}.png")
+        return Path(f"z{index}.png").read_bytes()
+    assert render(0, near, far) == render(1, far, near) == render(2, near)
+    assert render(3, far) != render(4, near)
+    assert render(5, crossing) != render(6, "clear(0)")
+    assert render(7, near, "clear(0)", far) == render(8, far)
+
+
+def packages():
+    run(rook, "new", "hello", "--lib")
+    run(rook, "new", "wrapper", "--lib")
+    run(rook, "new", "app")
+    os.chdir("wrapper")
+    run(rook, "add", "../hello")
+    Path("src/lib.rook").write_text('import hello\nfn wrap() -> String { return "[" + greeting() + "]" }')
+    os.chdir("../app")
+    run(rook, "add", "../wrapper")
+    run(rook, "add", "../wrapper", code=1)
+    assert "wrapper ../wrapper" in run(rook, "list").stdout
+    Path("src/main.rook").write_text("import wrapper\nfn main() { print(wrap()) }")
+    assert run(rook, "run").stdout == "[Hello from hello!]\n"
+    os.chdir("../hello")
+    assert "cyclic" in run(rook, "add", "../app", code=1).stderr
+    os.chdir("../app")
+    run(rook, "remove", "wrapper")
+    assert "not found" in run(rook, "run", code=1).stderr
+
+
+def lsp():
+    uri = (Path.cwd() / "new file.rook").as_uri()
+    doc = {"uri": uri, "version": 1, "languageId": "rook"}
+    position = {"textDocument": doc, "position": {"line": 1, "character": 19}}
+    content = "fn answer() -> Int { return 42 }\nfn main() { print(answer()) }"
+    messages = [
+        {"id": 1, "method": "initialize", "params": {}},
+        {"method": "textDocument/didOpen", "params": {"textDocument": {**doc, "text": content}}},
+        {"id": 2, "method": "textDocument/hover", "params": position},
+        {"id": 3, "method": "textDocument/completion", "params": position},
+        {"id": 4, "method": "textDocument/definition", "params": position},
+        {"method": "textDocument/didChange", "params": {"textDocument": doc, "contentChanges": [{"text": 'fn main() { print("🌙"); print(none) }'}]}},
+        {"id": 5, "method": "shutdown"},
+        {"method": "exit"},
+    ]
+    payload = b""
+    for msg in messages:
+        body = json.dumps({"jsonrpc": "2.0", **msg}).encode()
+        payload += f"Content-Length: {len(body)}\r\n\r\n".encode() + body
+    stream = subprocess.run([rook, "lsp"], input=payload, capture_output=True, timeout=15, check=True).stdout
+    results = []
+    while stream:
+        header, stream = stream.split(b"\r\n\r\n", 1)
+        n = int(header.split(b":")[1])
+        results.append(json.loads(stream[:n]))
+        stream = stream[n:]
+    assert results[0]["result"]["capabilities"]["hoverProvider"]
+    assert results[1]["params"]["diagnostics"] == []
+    assert results[2]["result"]["contents"]["value"] == "fn answer() -> Int"
+    assert any(s["label"] == "print" for s in results[3]["result"])
+    assert results[4]["result"]["uri"] == uri
+    diag = results[5]["params"]["diagnostics"][0]
+    assert "unknown variable" in diag["message"] and diag["range"]["start"]["character"] == 31, diag
+    assert results[6]["result"] is None
+
+
+def native():
+    Path("host.c").write_text("""
+#include <rook/castle.h>
+CvValue rook_twice(CvContext* ctx, const CvValue* args, int count, void* data) {
+    (void)ctx; (void)data;
+    return count == 1 ? cv_add(args[0], args[0]) : cv_void();
+}
+""")
+    run(cc, "-std=c11", "-I", repo / "include", "-c", "host.c", "-o", "host.o")
+    path = source("extern fn twice(n: Int) -> Int\nfn main() { print(twice(21)) }")
+    run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")
+    assert run("./app").stdout == "42\n"
+    assert "unbound" in run(rook, "run", path, code=1).stderr
+
+
+with tempfile.TemporaryDirectory(prefix="rook test ") as tmp:
+    os.chdir(tmp)
+    globals()[suite]()

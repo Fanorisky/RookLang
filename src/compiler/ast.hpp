@@ -1,0 +1,53 @@
+#pragma once
+#include "rook/program.hpp"
+#include <memory>
+
+namespace rook::ast {
+enum class Kind { Id, Number, String, Symbol, End };
+struct Token {
+    Kind kind;
+    std::string text;
+    Loc loc;
+};
+std::vector<Token> lex(const std::string& path, int file, const std::string& source);
+
+enum class E { Int, Float, Bool, String, Name, Array, Unary, Binary, Call, Member, Index };
+struct Expr {
+    E kind;
+    Token token;
+    std::vector<Expr> children;
+};
+enum class S { Decl, Assign, Eval, Return, If, While, For, Break, Continue };
+struct Stmt {
+    S kind;
+    Token token;
+    std::string name, type;
+    std::vector<Expr> exprs;
+    std::vector<Stmt> body, other;
+    bool mut = false;
+};
+struct Fn {
+    Token name;
+    std::vector<Slot> params;
+    std::string result = "Void";
+    std::vector<Stmt> body;
+    bool overrideMethod = false, external = false;
+};
+struct Field {
+    Token name;
+    std::string type;
+    std::optional<Expr> init;
+};
+struct Object {
+    Token name;
+    std::string base;
+    std::vector<Field> fields;
+    std::vector<Fn> methods;
+};
+struct Module {
+    std::vector<Token> imports;
+    std::vector<Fn> functions;
+    std::vector<Object> objects;
+};
+Module parse(const std::string& path, int file, const std::string& source);
+} // namespace rook::ast

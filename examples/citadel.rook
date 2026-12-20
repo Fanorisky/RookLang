@@ -1,0 +1,98 @@
+import game
+import three
+
+fn tower(m: Mesh3D, x: Float, z: Float, h: Float) {
+    m.block(x, h * 0.5, z, 0.94, h, 0.94, 0xdcbfb5)
+    m.block(x, 0.18, z, 1.1, 0.36, 1.1, 0x95869a)
+    m.block(x, h - 0.26, z, 1.02, 0.12, 1.02, 0x7c6782)
+    m.block(x, h - 0.09, z, 1.14, 0.25, 1.14, 0xf2d4aa)
+    for i in 0..4 {
+        let sideX = i % 2 - 0.5
+        let sideZ = i / 2 - 0.5
+        m.block(x + sideX * 0.82, h + 0.13, z + sideZ * 0.82, 0.32, 0.28, 0.32, 0xffdfb9)
+    }
+    for i in 0..2 {
+        let d = i * 2 - 1
+        m.block(x, h - 0.73, z + d * 0.48, 0.13, 0.44, 0.03, 0x463757)
+        m.block(x + d * 0.48, h - 0.73, z, 0.03, 0.44, 0.13, 0x463757)
+    }
+}
+
+fn keep() -> Mesh3D {
+    let m = Mesh3D()
+    m.block(0, -0.52, 0, 5.4, 0.8, 5.4, 0x483d71)
+    m.block(0, -0.35, 0, 5.46, 0.08, 5.46, 0xe59367)
+    m.block(0, -0.13, 0, 5.6, 0.25, 5.6, 0x76b6a2)
+    for i in 0..4 {
+        let x = (i % 2 - 0.5) * 3.7
+        let z = (i / 2 - 0.5) * 3.7
+        tower(m, x, z, 2.1)
+    }
+    for i in 0..2 {
+        let d = (i * 2 - 1) * 1.85
+        m.block(d, 0.62, 0, 0.42, 1.25, 2.9, 0xc9a9aa)
+        m.block(0, 0.62, d, 2.9, 1.25, 0.42, 0xc9a9aa)
+        for j in 0..5 {
+            let step = (j - 2) * 0.58
+            m.block(d, 1.35, step, 0.42, 0.23, 0.32, 0xf1d4ac)
+            m.block(step, 1.35, d, 0.32, 0.23, 0.42, 0xf1d4ac)
+        }
+    }
+    m.block(0, 0.47, -2.08, 0.84, 0.94, 0.07, 0x42344e)
+    m.block(0, 0.4, -2.13, 0.56, 0.8, 0.06, 0x985044)
+    m.block(0, 0.04, -2.52, 0.98, 0.09, 0.9, 0xe6ac72)
+    m.block(0, 1.5, 0, 1.9, 3, 1.9, 0xbaa1ae)
+    m.block(0, 2.9, 0, 2.34, 0.2, 2.34, 0x44416b)
+    for i in 0..6 {
+        let s = 2.2 - i * 0.31
+        m.block(0, 3.1 + i * 0.2, 0, s, 0.21, s, 0x5563a1)
+    }
+    m.block(0, 4.6, 0, 0.065, 1.16, 0.065, 0x352f4b)
+    m.block(0.52, 4.86, 0, 1, 0.49, 0.06, 0xff5750)
+    m.block(0.98, 4.72, 0, 0.6, 0.36, 0.065, 0xe44246)
+    return m
+}
+
+class Citadel extends App {
+    var mesh: Mesh3D = keep()
+    var cam: OrbitCamera = OrbitCamera(Vec3(0, 1.0, 0), 15.5, 0.64, 0.43, 325)
+    var spin: Bool = true
+
+    override fn update(dt: Float) {
+        if pressed("space") { this.spin = !this.spin }
+        if this.spin { this.cam.yaw += dt * 0.32 }
+        if down("left") { this.cam.yaw -= dt * 1.6 }
+        if down("right") { this.cam.yaw += dt * 1.6 }
+        if down("up") { this.cam.pitch += dt }
+        if down("down") { this.cam.pitch -= dt }
+        this.cam.pitch = clamp(this.cam.pitch, 0, 1.54)
+    }
+
+    override fn draw() {
+        clear(0x393361)
+        for i in 0..54 {
+            let col = (52 + i * 3) * 65536 + (49 + i) * 256 + 99 + i
+            rect(0, i * 4, 384, 4, col)
+        }
+        circle(314, 50, 27, 0xffbf91)
+        circle(314, 50, 24, 0xffe29d)
+        for i in 0..55 {
+            pixel(i * 161 % 384, i * 117 % 160, 0xffe6be)
+        }
+        for i in 0..12 {
+            let x = (i * 85 + frame() / 4) % 480 - 80
+            let y = 119 + i * 41 % 77
+            rect(x, y, 46, 3, 0xe19ba7)
+            rect(x + 12, y - 4, 25, 5, 0xe19ba7)
+        }
+        this.cam.draw(this.mesh)
+        text("CITADEL", 15, 16, 0xffdd9b, 2)
+        text("ROOK 3D", 16, 36, 0xfad3df, 1)
+        rect(71, 193, 242, 17, 0x352e56)
+        text("ARROWS  ORBIT    SPACE  TOGGLE SPIN", 87, 198, 0xffefdb, 1)
+    }
+}
+
+fn main() {
+    run(Citadel(), 384, 216, "Citadel  /  Rook 3D", 3)
+}
