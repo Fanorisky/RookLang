@@ -14,7 +14,7 @@ struct Compilation {
         ast::Access access;
     };
     std::vector<std::vector<Member>> fieldAccess;
-    std::vector<int> state;
+    std::vector<int> state, constructors;
     std::map<std::string, int> globals, externals;
     std::unordered_map<std::string, int> strings;
     // Ordinary functions reference the parsed tree. Defaults run in isolation.

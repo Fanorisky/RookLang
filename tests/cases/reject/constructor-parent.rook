@@ -1,0 +1,3 @@
+// expected super
+class A { constructor() {} }
+class B extends A { constructor() {} }

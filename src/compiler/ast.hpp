@@ -46,6 +46,7 @@ struct Object {
     std::string base;
     std::vector<Field> fields;
     std::vector<Fn> methods;
+    std::optional<Fn> constructor;
 };
 struct Module {
     std::vector<Token> imports;
