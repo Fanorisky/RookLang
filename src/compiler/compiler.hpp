@@ -33,6 +33,7 @@ struct Compilation {
     int method(int cls, const std::string& name) const;
     int field(int cls, const std::string& name) const;
     int declare(const ast::Fn& f, int owner = -1);
+    int registerObject(const ast::Object& obj);
     void contracts(int id, int depth);
     void layout(int i, int depth = 0);
     void resolveModules();

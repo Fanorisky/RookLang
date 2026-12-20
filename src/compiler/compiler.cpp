@@ -230,23 +230,29 @@ void Compilation::structHelpers(int id, int depth) {
         {cls.name + ".$equal", "Bool", 2, {{cls.name, "left"}, {cls.name, "right"}}, {}, loc});
     bodies.push_back({nullptr, nullptr, id});
 }
+int Compilation::registerObject(const ast::Object& obj) {
+    auto name = obj.name.text;
+    if (reserved(name) || p.classId(name) >= 0 || globals.contains(name) ||
+        externals.contains(name))
+        fail(obj.name.loc, "duplicate class '" + name + "'");
+    if (objects.size() >= 4096) fail(obj.name.loc, "too many types");
+    int id = int(objects.size());
+    p.classes.push_back({name, -1, {}, {}});
+    p.classes.back().abstract =
+        obj.flavor == ast::Flavor::Interface || obj.flavor == ast::Flavor::Trait;
+    objects.push_back(&obj);
+    copies.push_back(-1);
+    equals.push_back(-1);
+    constructors.push_back(-1);
+    state.push_back(0);
+    defaults.emplace_back();
+    fieldAccess.emplace_back();
+    return id;
+}
 void Compilation::link(bool requireMain) {
     for (auto& m : modules)
-        for (auto& obj : m.objects) {
-            auto name = obj.name.text;
-            if (reserved(name) || p.classId(name) >= 0)
-                fail(obj.name.loc, "duplicate class '" + name + "'");
-            p.classes.push_back({name, -1, {}, {}});
-            p.classes.back().abstract =
-                obj.flavor == ast::Flavor::Interface || obj.flavor == ast::Flavor::Trait;
-            objects.push_back(&obj);
-        }
-    copies.resize(objects.size(), -1);
-    equals.resize(objects.size(), -1);
-    defaults.resize(objects.size());
-    constructors.resize(objects.size(), -1);
-    fieldAccess.resize(objects.size());
-    state.resize(objects.size());
+        for (auto& obj : m.objects)
+            registerObject(obj);
     for (auto& m : modules)
         for (auto& f : m.functions)
             declare(f);
