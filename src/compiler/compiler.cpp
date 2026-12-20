@@ -62,7 +62,7 @@ int Compilation::declare(const ast::Fn& f, int owner) {
     int index = int(p.functions.size());
     if (owner < 0) globals.emplace(fn.name, index);
     p.functions.push_back(std::move(fn));
-    bodies.push_back({&f});
+    bodies.push_back({&f, nullptr, owner});
     return index;
 }
 void Compilation::layout(int i, int depth) {
@@ -80,6 +80,7 @@ void Compilation::layout(int i, int depth) {
         cls.fields = p.classes[base].fields;
         cls.methods = p.classes[base].methods;
         defaults[i] = defaults[base];
+        fieldAccess[i] = fieldAccess[base];
     }
     for (auto& v : obj.fields) {
         auto loc = v.name.loc;
@@ -87,11 +88,12 @@ void Compilation::layout(int i, int depth) {
             fail(loc, "duplicate member '" + v.name.text + "'");
         checkType(v.type, loc);
         cls.fields.push_back({v.type, v.name.text});
+        fieldAccess[i].push_back({i, v.access});
         int init = -1;
         if (v.init) {
             init = int(p.functions.size());
             p.functions.push_back({cls.name + ".$" + v.name.text, v.type, 0, {}, {}, loc});
-            bodies.push_back({nullptr, &*v.init});
+            bodies.push_back({nullptr, &*v.init, i});
         }
         defaults[i].push_back(init);
     }
@@ -106,6 +108,11 @@ void Compilation::layout(int i, int depth) {
         if (slot >= 0) {
             if (!f.overrideMethod)
                 fail(loc, "expected 'override' for inherited method '" + name + "'");
+            auto inherited = bodies[cls.methods[slot]].fn->access;
+            if (inherited == ast::Access::Private)
+                fail(loc, "cannot override private method '" + name + "'");
+            if (f.access < inherited)
+                fail(loc, "override cannot restrict visibility of '" + name + "'");
             const auto& base = p.functions[cls.methods[slot]];
             const auto& sub = p.functions[func];
             bool match = base.params == sub.params && base.result == sub.result;
@@ -130,6 +137,7 @@ void Compilation::link(bool requireMain) {
             objects.push_back(&obj);
         }
     defaults.resize(objects.size());
+    fieldAccess.resize(objects.size());
     state.resize(objects.size());
     for (auto& m : modules)
         for (auto& f : m.functions)

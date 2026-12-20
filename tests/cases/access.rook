@@ -1,0 +1,15 @@
+class Counter {
+    private var total: Int = 0
+    private fn amount() -> Int { return 2 }
+    protected fn increment() { this.total += this.amount() }
+    public fn read() -> Int { return this.total }
+}
+class Score extends Counter {
+    public fn win() { this.increment() }
+}
+fn main() {
+    let s = Score()
+    s.win()
+    assert(s.read() == 2, "visibility")
+    print("ok")
+}

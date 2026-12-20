@@ -9,6 +9,11 @@ struct Compilation {
     std::vector<ast::Module> modules;
     std::vector<const ast::Object*> objects;
     std::vector<std::vector<int>> defaults;
+    struct Member {
+        int owner;
+        ast::Access access;
+    };
+    std::vector<std::vector<Member>> fieldAccess;
     std::vector<int> state;
     std::map<std::string, int> globals, externals;
     std::unordered_map<std::string, int> strings;
@@ -16,6 +21,7 @@ struct Compilation {
     struct Body {
         const ast::Fn* fn = nullptr;
         const ast::Expr* init = nullptr;
+        int owner = -1;
     };
     std::vector<Body> bodies;
 

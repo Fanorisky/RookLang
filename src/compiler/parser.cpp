@@ -32,9 +32,9 @@ class Parser {
     }
     Token id() {
         constexpr std::string_view keywords[] = {
-            "fn",   "class", "extends", "override", "let",      "var", "while",
-            "if",   "else",  "return",  "break",    "continue", "for", "in",
-            "true", "false", "import",  "extern",   "this"};
+            "fn",     "class",  "extends", "override", "let",       "var",    "while", "if",
+            "else",   "return", "break",   "continue", "for",       "in",     "true",  "false",
+            "import", "extern", "this",    "public",   "protected", "private"};
         if (cur().kind != Kind::Id || std::ranges::find(keywords, cur().text) != std::end(keywords))
             error("expected identifier, got '" + cur().text + "'");
         return ts[at++];
@@ -211,22 +211,33 @@ class Parser {
             f.body = block();
         return f;
     }
+    Access visibility() {
+        if (eat("private")) return Access::Private;
+        if (eat("protected")) return Access::Protected;
+        eat("public");
+        return Access::Public;
+    }
     Object object() {
         Object obj{};
         obj.name = id();
         if (eat("extends")) obj.base = id().text;
         want("{");
         while (!eat("}")) {
+            auto access = visibility();
             if (eat("var")) {
                 Field field{};
+                field.access = access;
                 field.name = id();
                 want(":");
                 field.type = type();
                 if (eat("=")) field.init = expression();
                 end();
                 obj.fields.push_back(std::move(field));
-            } else
-                obj.methods.push_back(function(eat("override")));
+            } else {
+                auto method = function(eat("override"));
+                method.access = access;
+                obj.methods.push_back(std::move(method));
+            }
         }
         return obj;
     }

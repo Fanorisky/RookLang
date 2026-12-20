@@ -26,17 +26,20 @@ struct Stmt {
     std::vector<Stmt> body, other;
     bool mut = false;
 };
+enum class Access { Private, Protected, Public };
 struct Fn {
     Token name;
     std::vector<Slot> params;
     std::string result = "Void";
     std::vector<Stmt> body;
+    Access access = Access::Public;
     bool overrideMethod = false, external = false;
 };
 struct Field {
     Token name;
     std::string type;
     std::optional<Expr> init;
+    Access access = Access::Public;
 };
 struct Object {
     Token name;
