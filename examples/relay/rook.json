@@ -1,0 +1,5 @@
+{
+  "name": "relay",
+  "entry": "src/main.rook",
+  "dependencies": {}
+}
