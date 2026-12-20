@@ -211,6 +211,16 @@ void functions(const Program& p, std::ostream& out, const native::Plan& plan, bo
         if (f.code.empty()) continue;
         out << "\nstatic CvValue " << prefix << i << "(CvContext* ctx, const CvValue* params) {\n";
         const auto& info = plan.functions[i];
+        // Avoid growing the native stack for unusually large bytecode frames.
+        if (optimize && f.regs.size() > 512) {
+            out << "    return fn" << i << "(ctx, params);\n}\n";
+            continue;
+        }
+        // At the stack boundary run the original calls so overflow occurs
+        // only if a particular path actually enters the elided frames.
+        if (optimize && (info.kernel || info.frames > 1))
+            out << "    if (!cv_stack_fits(ctx, " << info.frames << ", " << info.slots
+                << ")) return fn" << i << "(ctx, params);\n";
         if (optimize && info.kernel) {
             // Calls with managed receivers must preserve aliases and object identity.
             bool simple = f.result == "Void" || native::scalarType(f.result);
@@ -236,8 +246,7 @@ void functions(const Program& p, std::ostream& out, const native::Plan& plan, bo
             continue;
         }
         out << "    CvValue* r = cv_enter(ctx, " << i << ", params);\n";
-        // Avoid growing the native stack for unusually large bytecode frames.
-        bool fast = optimize && f.regs.size() <= 512;
+        bool fast = optimize;
         native::Body body{p, f, out, plan, info};
         if (fast) body.declareLocals();
         std::set<size_t> targets;
