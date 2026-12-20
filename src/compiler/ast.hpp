@@ -1,6 +1,7 @@
 #pragma once
 #include "rook/program.hpp"
 #include <memory>
+#include <utility>
 
 namespace rook::ast {
 enum class Kind { Id, Number, String, Symbol, End };
@@ -40,9 +41,10 @@ struct Expr {
     E kind;
     Token token;
     std::vector<Expr> children;
-    std::vector<Stmt> body{};
-    std::vector<Slot> params{};
-    std::string result{};
+    std::vector<Stmt> body;
+    std::vector<Slot> params;
+    std::string result;
+    Expr(E kind, Token token, std::vector<Expr> children);
 };
 enum class S { Decl, Assign, Eval, Return, Yield, If, StaticIf, While, For, Break, Continue };
 struct Stmt {
@@ -53,6 +55,9 @@ struct Stmt {
     std::vector<Stmt> body, other;
     bool mut = false;
 };
+// Define the constructor after Stmt is complete. The AST is mutually recursive.
+inline Expr::Expr(E kind, Token token, std::vector<Expr> children)
+    : kind(kind), token(std::move(token)), children(std::move(children)) {}
 enum class Access { Private, Protected, Public };
 struct Fn {
     Token name;
