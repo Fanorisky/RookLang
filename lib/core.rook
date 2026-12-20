@@ -1,0 +1,26 @@
+namespace core
+
+enum Option<T> { None, Some(value: T) }
+enum Result<T, E> { Ok(value: T), Err(error: E) }
+
+fn valueOr<T>(option: Option<T>, fallback: T) -> T {
+    return match option { Some(value) => value, None => fallback }
+}
+
+fn orElse<T>(option: Option<T>, fallback: fn() -> T) -> T {
+    return match option { Some(value) => value, None => fallback() }
+}
+
+fn mapOption<T, U>(option: Option<T>, transform: fn(T) -> U) -> Option<U> {
+    return match option {
+        Some(value) => Option<U>.Some(transform(value))
+        None => Option<U>.None
+    }
+}
+
+fn mapResult<T, E, U>(result: Result<T, E>, transform: fn(T) -> U) -> Result<U, E> {
+    return match result {
+        Ok(value) => Result<U, E>.Ok(transform(value))
+        Err(error) => Result<U, E>.Err(error)
+    }
+}
