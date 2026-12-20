@@ -32,7 +32,7 @@ void codec() {
     std::istringstream in(bytes);
     auto copy = load(in);
     check(VM(copy).run() == 42, "bytecode round trip");
-    // A class-free RBC 1 program has the same payload as RBC 2.
+    // A class-free program using the original opcodes has the same RBC 1 payload.
     auto legacy = bytes;
     legacy.at(4) = 1;
     std::istringstream old(legacy);
@@ -105,10 +105,52 @@ void dispatch() {
     std::stringstream stream;
     save(p, stream);
     check(VM(load(stream)).run() == 42, "interface table round trip");
+    auto legacy = stream.str();
+    legacy.at(4) = 2;
+    std::istringstream old(legacy);
+    check(VM(load(old)).run() == 42, "RBC 2 interface compatibility");
     p.classes[0].contracts.front().slots[0] = 99;
     reject([&] { verify(p); }, "index out of range");
     p.classes[0].contracts.clear();
     reject([&] { verify(p); }, "expected Scored");
+}
+void constructorIdentity() {
+    auto p = source(R"(
+class A { var x: Int = 2 }
+class B extends A {
+    var y: Int
+    constructor() { super(); this.y = this.x + 1 }
+}
+fn main() -> Int { return B().y }
+)");
+    std::ostringstream out;
+    save(p, out);
+    auto bytes = out.str();
+    check(bytes.at(4) == bytecodeVersion, "unexpected RBC version");
+    std::istringstream stream(bytes);
+    check(VM(load(stream)).run() == 3, "derived constructor round trip");
+    bytes.at(4) = 2;
+    std::istringstream legacy(bytes);
+    reject([&] { load(legacy); }, "invalid or truncated");
+    for (auto& f : p.functions) {
+        for (size_t i = 0; i < f.code.size(); ++i) {
+            auto original = f.code[i];
+            if (original.op != Op::Extend) continue;
+            f.code[i].b = original.args.at(0);
+            reject([&] { verify(p); }, "expected exact constructor base");
+            f.code[i] = original;
+            f.code[i].args.clear();
+            reject([&] { verify(p); }, "missing field");
+            f.code[i] = original;
+            f.code[i].imm = p.classId("A");
+            reject([&] { verify(p); }, "extend requires a base class");
+            f.code[i] = original;
+            f.code.insert(f.code.begin() + i, original);
+            reject([&] { VM(p).run(); }, "constructor base class mismatch");
+            return;
+        }
+    }
+    throw std::runtime_error("missing constructor extension");
 }
 CvValue greet(CvContext* ctx, const CvValue* args, int n, void* data) {
     check(n == 1 && args[0].tag == CV_STRING, "native signature mismatch");
@@ -240,6 +282,7 @@ int main() {
     try {
         codec();
         dispatch();
+        constructorIdentity();
         embedding();
         memory();
         coroutines();

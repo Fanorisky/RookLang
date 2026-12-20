@@ -122,8 +122,8 @@ void Compilation::evaluateConstants() {
             if (ins.op == Op::Builtin && !pureBuiltin(ins.imm))
                 fail(ins.loc,
                      "builtin '" + builtins().at(ins.imm).name + "' unavailable at compile time");
-            if (ins.op == Op::External || ins.op == Op::New || ins.op == Op::Array ||
-                ins.op == Op::Dispatch || ins.op == Op::Virtual)
+            if (ins.op == Op::External || ins.op == Op::New || ins.op == Op::Extend ||
+                ins.op == Op::Array || ins.op == Op::Dispatch || ins.op == Op::Virtual)
                 fail(ins.loc, "only scalar computations are available at compile time");
         }
     }
