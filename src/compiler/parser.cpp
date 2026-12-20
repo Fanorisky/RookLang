@@ -214,6 +214,29 @@ class Parser {
             f.body = block();
         return f;
     }
+    Fn operatorMethod(bool over) {
+        Fn f{};
+        f.name = cur();
+        f.overrideMethod = over;
+        int level = prec();
+        bool logical = is("!");
+        if ((level < 3 && !logical) || is("!=")) error("unsupported operator, use == for equality");
+        ++at;
+        parameters(f);
+        if (f.params.empty() && (logical || f.name.text == "-"))
+            f.name.text = "$unary" + f.name.text;
+        else if (f.params.size() == 1 && !logical)
+            f.name.text = "$binary" + f.name.text;
+        else
+            error("wrong operator arity");
+        want("->");
+        f.result = type();
+        if (f.result == "Void") error("operator must return a value");
+        if ((logical || level == 3 || level == 4) && f.result != "Bool")
+            error("comparison and logical operators must return Bool");
+        f.body = block();
+        return f;
+    }
     Access visibility() {
         if (eat("private")) return Access::Private;
         if (eat("protected")) return Access::Protected;
@@ -247,7 +270,8 @@ class Parser {
                 end();
                 obj.fields.push_back(std::move(field));
             } else {
-                auto method = function(eat("override"));
+                bool over = eat("override");
+                auto method = eat("operator") ? operatorMethod(over) : function(over);
                 method.access = access;
                 obj.methods.push_back(std::move(method));
             }

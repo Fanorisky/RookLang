@@ -1,0 +1,18 @@
+import game
+import three
+
+class Rank {
+    var value: Int
+    operator <(other: Rank) -> Bool { return this.value < other.value }
+    operator !( ) -> Bool { return this.value == 0 }
+}
+
+fn main() {
+    var pos = Vec2(10, 20)
+    pos += Vec2(4, 10) * 0.5
+    assert(pos == Vec2(12, 25), "compound add")
+    assert(pos != -pos, "negation")
+    assert((Vec3(0, 4, 2) - Vec3(0, 2, 0)) / 2 == Vec3(0, 1, 1), "3D")
+    assert(Rank(1) < Rank(3) && !Rank(0), "comparison")
+    print("ok")
+}

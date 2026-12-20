@@ -4,6 +4,13 @@ class Vec3 {
     var y: Float = 0
     var z: Float = 0
 
+    operator +(v: Vec3) -> Vec3 { return Vec3(this.x + v.x, this.y + v.y, this.z + v.z) }
+    operator -(v: Vec3) -> Vec3 { return Vec3(this.x - v.x, this.y - v.y, this.z - v.z) }
+    operator *(k: Float) -> Vec3 { return Vec3(this.x * k, this.y * k, this.z * k) }
+    operator /(k: Float) -> Vec3 { return Vec3(this.x / k, this.y / k, this.z / k) }
+    operator ==(v: Vec3) -> Bool { return this.x == v.x && this.y == v.y && this.z == v.z }
+    operator -() -> Vec3 { return this * -1 }
+
     fn add(p: Vec3) -> Vec3 { return Vec3(this.x + p.x, this.y + p.y, this.z + p.z) }
     fn sub(p: Vec3) -> Vec3 { return Vec3(this.x - p.x, this.y - p.y, this.z - p.z) }
     fn scale(k: Float) -> Vec3 { return Vec3(this.x * k, this.y * k, this.z * k) }
