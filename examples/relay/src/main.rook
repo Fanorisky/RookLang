@@ -1,0 +1,127 @@
+import game
+import course as track
+import art as art
+
+enum Phase { Ready, Flying, Paused, Failed, Complete }
+
+class Courier implements track.Pilot, track.Shield {
+    private var target: Int = 0
+    private var energy: Int = 3
+    var x: Float = 192
+    var hurt: Int = 0
+    var cells: Int = 0
+    var chain: Int = 0
+    var peak: Int = 0
+
+    fn lane() -> Int { return this.target }
+    fn hull() -> Int { return this.energy }
+
+    fn steer() {
+        if pressed("left") || pressed("a") { if this.target > -1 { this.target -= 1 } }
+        if pressed("right") || pressed("d") { if this.target < 1 { this.target += 1 } }
+        this.x += (192 + this.target * 84 - this.x) * 0.36
+        if this.hurt > 0 { this.hurt -= 1 }
+    }
+
+    fn respond(contact: track.Contact) {
+        match contact {
+            Collect(index) => {
+                this.cells += 1
+                this.chain += 1
+                if this.chain > this.peak { this.peak = this.chain }
+                tone(440 + (index % 5) * 110, 0.08)
+            }
+            Miss => { this.chain = 0 }
+            Impact => {
+                this.energy -= 1
+                this.hurt = 26
+                this.chain = 0
+                tone(110, 0.18)
+            }
+            Dodge => {}
+        }
+    }
+}
+
+macro fn tally(ship) => "${ship.cells}/${track.Goal} CELLS    BEST COMBO ${ship.peak}"
+
+class Flight extends Scene {
+    private var view: art.View = art.View()
+    private var phase: Phase = Phase.Ready
+    private var course: track.Course = track.Course()
+    private var ship: Courier = Courier()
+    private var tick: Int = 0
+    private var flash: Int = 0
+
+    private fn start() {
+        this.phase = Phase.Flying
+        this.tick = 0
+        this.flash = 0
+        this.course = track.Course()
+        this.ship = Courier()
+        this.course.contacts.connect(this.ship.respond)
+        this.course.contacts.connect(fn(event: track.Contact) {
+            match event {
+                Collect(_) => { this.flash = 14 }
+                _ => {}
+            }
+        })
+    }
+
+    override fn update(dt: Float) {
+        if pressed("r") { this.start() }
+        match this.phase {
+            Ready => {
+                this.tick += 1
+                if pressed("space") || pressed("enter") { this.start() }
+                else { return }
+            }
+            Flying => { if pressed("p") { this.phase = Phase.Paused; return } }
+            Paused => {
+                if !pressed("p") { return }
+                this.phase = Phase.Flying
+            }
+            Failed => { return }
+            Complete => { return }
+        }
+        this.tick += 1
+        if this.flash > 0 { this.flash -= 1 }
+        this.ship.steer()
+        this.course.update(this.ship)
+        if !this.ship.alive() {
+            this.phase = Phase.Failed
+            print("Neon Relay down: ${tally(this.ship)}")
+        } else if this.course.done() {
+            this.phase = Phase.Complete
+            tone(990, 0.36)
+            print("Neon Relay clear: ${tally(this.ship)}")
+        }
+    }
+
+    override fn draw() {
+        this.view.road(this.tick)
+        let n = this.course.markers.length
+        for i in 0..n { art.marker(this.course.markers[n - 1 - i], this.tick) }
+        this.view.rider(this.ship.x, this.tick, this.ship.hurt)
+        if this.flash > 0 {
+            for i in 0..10 {
+                let angle = i * 0.6283
+                let r = 18 + (14 - this.flash) * 1.5
+                circle(this.ship.x + cos(angle) * r, 154 + sin(angle) * r * 0.6, 1, art.Gold)
+            }
+        }
+        match this.phase {
+            Ready => this.view.intro(this.tick)
+            Flying => art.hud(this.ship.cells, this.ship.hull(), this.ship.chain, this.tick)
+            Paused => art.panel("PAUSED", tally(this.ship), "P  RESUME     R  RESTART", art.Light)
+            Failed => art.panel("SIGNAL LOST", tally(this.ship), "R  RETRY     ESC  QUIT", art.Pink)
+            Complete => art.panel("RELAY CLEAR", tally(this.ship), "R  AGAIN     ESC  QUIT", art.Gold)
+        }
+    }
+}
+
+class Relay extends App {
+    override fn init() { this.setScene(Flight()) }
+}
+
+fn main() { run(Relay(), 384, 216, "Neon Relay  /  Rook", 3) }

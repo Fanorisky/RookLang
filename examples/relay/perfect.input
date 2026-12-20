@@ -1,0 +1,23 @@
+# Space launches the run. Each key press moves one lane.
+0 space
+1
+140 left
+141
+218 right
+219
+260 right
+261
+375 left
+376
+450 left
+451
+497 right
+498
+570 right
+571
+649 left
+650
+700 left
+701
+779 right
+780

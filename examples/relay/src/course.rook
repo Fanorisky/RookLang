@@ -1,0 +1,90 @@
+namespace relay.course
+
+import game.events as events
+import game.tasks as tasks
+
+comptime fn beatFrames(bpm: Int) -> Int { return 60 * 60 / bpm }
+const Beat = beatFrames(90)
+const Travel = Beat * 3
+const Goal = 12
+
+enum Kind { Cell, Barrier }
+enum Contact { Collect(index: Int), Miss, Impact, Dodge }
+
+interface Pilot { fn lane() -> Int }
+trait Shield {
+    fn hull() -> Int
+    fn alive() -> Bool { return this.hull() > 0 }
+}
+
+struct Point {
+    var x: Float
+    var y: Float
+    operator +(v: Point) -> Point { return Point(this.x + v.x, this.y + v.y) }
+}
+
+class Marker {
+    var lane: Int
+    var kind: Kind
+    var age: Int = 0
+
+    fn scale() -> Float {
+        let t = float(this.age) / Travel
+        return 0.09 + 0.91 * t * t * t
+    }
+
+    fn position() -> Point {
+        let s = this.scale()
+        return Point(192, 98) + Point(84 * this.lane * s, 67 * s)
+    }
+}
+
+class Course {
+    var markers: [Marker] = []
+    var contacts: events.Signal<Contact> = events.Signal<Contact>()
+    private var jobs: tasks.Scheduler = tasks.Scheduler()
+    private var sent: Bool = false
+    private var cell: Int = 0
+
+    constructor() { this.jobs.start(this.stream()) }
+
+    // One marker per beat. Keep the chart in musical order, independently
+    // of the input, collision and drawing code.
+    private coroutine fn stream() {
+        let notes = [
+            Marker(0, Kind.Cell), Marker(-1, Kind.Cell), Marker(0, Kind.Barrier),
+            Marker(0, Kind.Cell), Marker(1, Kind.Cell), Marker(0, Kind.Barrier),
+            Marker(1, Kind.Cell), Marker(0, Kind.Cell), Marker(1, Kind.Barrier),
+            Marker(-1, Kind.Cell), Marker(-1, Kind.Barrier), Marker(0, Kind.Cell),
+            Marker(1, Kind.Cell), Marker(0, Kind.Barrier), Marker(0, Kind.Cell),
+            Marker(-1, Kind.Cell), Marker(0, Kind.Barrier), Marker(0, Kind.Cell)
+        ]
+        for i in 0..notes.length {
+            this.markers.push(notes[i])
+            for tick in 0..Beat { yield }
+        }
+        this.sent = true
+    }
+
+    fn update(pilot: Pilot) {
+        this.jobs.update()
+        for i in 0..this.markers.length { this.markers[i].age += 1 }
+        if this.markers.length == 0 || this.markers[0].age < Travel { return }
+        let marker = this.markers[0]
+        this.markers.remove(0)
+        let touched = marker.lane == pilot.lane()
+        match marker.kind {
+            Cell => {
+                this.cell += 1
+                if touched { this.contacts.emit(Contact.Collect(this.cell)) }
+                else { this.contacts.emit(Contact.Miss) }
+            }
+            Barrier => {
+                if touched { this.contacts.emit(Contact.Impact) }
+                else { this.contacts.emit(Contact.Dodge) }
+            }
+        }
+    }
+
+    fn done() -> Bool { return this.sent && this.markers.length == 0 }
+}

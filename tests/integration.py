@@ -140,6 +140,33 @@ def game():
     assert "asset unavailable" in run(rook, "run", path, "--assets", game_dir / "assets", "--headless", code=1).stderr
 
 
+def relay():
+    project = repo / "examples/relay"
+    perfect = project / "perfect.input"
+    run(rook, "build", project, "-o", "relay.rbc")
+    run(rook, "bundle", project, "-o", "game")
+    commands = ((rook, "run", project), (vm, "relay.rbc", "--assets", project / "assets"),
+                ("game/relay",))
+    Path("idle.input").write_text("0 space\n1\n")
+    Path("pause.input").write_text("0 space\n1\n3 p\n4\n42 p\n43\n")
+
+    def replay(command, frames, controls, expected=""):
+        output = run(*command, "--headless", "--frames", frames, "--input", controls,
+                     "--screenshot", "result.png")
+        assert output.stdout == expected, output.stdout
+        return Path("result.png").read_bytes()
+
+    for n, keys, msg in (
+        (315, perfect, ""),
+        (820, perfect, "Neon Relay clear: 12/12 CELLS    BEST COMBO 12\n"),
+        (660, "idle.input", "Neon Relay down: 4/12 CELLS    BEST COMBO 1\n"),
+    ):
+        images = [replay(command, n, keys, msg) for command in commands]
+        assert len(images[0]) > 5000 and images[0] == images[1] == images[2]
+    assert replay(commands[0], 10, "pause.input") == replay(commands[2], 40, "pause.input")
+    assert replay(commands[2], 80, "pause.input") == replay(commands[0], 41, "idle.input")
+
+
 def graphics():
     scene = repo / "examples/citadel.rook"
     run(rook, "build", scene, "--native", "-o", "citadel")
