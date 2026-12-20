@@ -32,6 +32,14 @@ void codec() {
     std::istringstream in(bytes);
     auto copy = load(in);
     check(VM(copy).run() == 42, "bytecode round trip");
+    // A class-free RBC 1 program has the same payload as RBC 2.
+    auto legacy = bytes;
+    legacy.at(4) = 1;
+    std::istringstream old(legacy);
+    check(VM(load(old)).run() == 42, "RBC 1 compatibility");
+    legacy[4] = 99;
+    std::istringstream future(legacy);
+    reject([&] { load(future); }, "version");
     char error[8];
     int status = 0;
     check(!cv_run_bytes(bytes.data(), bytes.size(), nullptr, &status, error, sizeof error) &&
@@ -81,6 +89,26 @@ void codec() {
     code[1].op = Op::Jump;
     code[1].imm = 2;
     reject([&] { verify(branches); }, "uninitialized register");
+}
+void dispatch() {
+    auto p = source("class Hero { fn score() -> Int { return 42 } } fn main() -> Int { return "
+                    "Hero().score() }");
+    int signature = int(p.functions.size());
+    p.functions.push_back({"Scored.score", "Int", 1, {{"Scored", "this"}}, {}, {}});
+    p.classes.push_back({"Scored", -1, {}, {signature}, true, {}});
+    p.classes[0].contracts.push_back({1, {0}});
+    for (auto& ins : p.functions[p.entry].code)
+        if (ins.op == Op::Virtual) {
+            ins.op = Op::Dispatch;
+            ins.imm = signature;
+        }
+    std::stringstream stream;
+    save(p, stream);
+    check(VM(load(stream)).run() == 42, "interface table round trip");
+    p.classes[0].contracts.front().slots[0] = 99;
+    reject([&] { verify(p); }, "index out of range");
+    p.classes[0].contracts.clear();
+    reject([&] { verify(p); }, "expected Scored");
 }
 CvValue greet(CvContext* ctx, const CvValue* args, int n, void* data) {
     check(n == 1 && args[0].tag == CV_STRING, "native signature mismatch");
@@ -171,6 +199,7 @@ fn playFrames() -> Int {
 int main() {
     try {
         codec();
+        dispatch();
         embedding();
         memory();
         reload();

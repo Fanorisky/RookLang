@@ -147,6 +147,9 @@ void emit(const Program& p, const Ins& ins, std::ostream& out) {
     case Op::Call:
         out << dst << "fn" << k << "(ctx, " << args << ")";
         break;
+    case Op::Dispatch:
+        out << dst << "code[cv_dispatch(ctx, args[0], " << k << ")](ctx, args)";
+        break;
     case Op::Virtual:
         out << dst << "code[cv_method(ctx, args[0], " << k << ")](ctx, args)";
         break;
@@ -195,19 +198,29 @@ static inline CvValue rook_float(uint64_t bits) {
         for (int m : p.classes[i].methods)
             out << m << ", ";
         out << "-1};\n";
+        out << "static const int dispatch" << i << "[] = {";
+        for (int n : p.dispatchTable(p.classes[i]))
+            out << n << ", ";
+        out << "};\n";
     }
     out << "static const CvClass classes[] = {\n";
     for (size_t i = 0; i < p.classes.size(); ++i)
-        out << "    {" << quote(p.classes[i].name) << ", methods" << i << "},\n";
-    out << "    {NULL, NULL}\n};\n";
+        out << "    {" << quote(p.classes[i].name) << ", methods" << i << ", dispatch" << i
+            << "},\n";
+    out << "    {NULL, NULL, NULL}\n};\n";
     for (size_t i = 0; i < p.functions.size(); ++i)
-        out << "static CvValue fn" << i << "(CvContext*, const CvValue*);\n";
+        if (!p.functions[i].code.empty())
+            out << "static CvValue fn" << i << "(CvContext*, const CvValue*);\n";
     out << "static const CvCode code[] = {";
     for (size_t i = 0; i < p.functions.size(); ++i)
-        out << "fn" << i << ", ";
+        if (p.functions[i].code.empty())
+            out << "NULL, ";
+        else
+            out << "fn" << i << ", ";
     out << "};\n";
     for (size_t i = 0; i < p.functions.size(); ++i) {
         auto& f = p.functions[i];
+        if (f.code.empty()) continue;
         out << "\nstatic CvValue fn" << i << "(CvContext* ctx, const CvValue* params) {\n"
             << "    CvValue* r = cv_enter(ctx, " << i << ", params);\n";
         std::set<size_t> targets;

@@ -41,7 +41,7 @@ int execute(int argc, char** argv) {
     }
     auto cmd = args.front();
     if (cmd == "--version" || cmd == "version") {
-        std::cout << "Rook " << ROOK_VERSION << " / CastleVM RBC 1\n";
+        std::cout << "Rook " << ROOK_VERSION << " / CastleVM RBC 2\n";
         return 0;
     }
     if (cmd == "lsp") return lsp();
