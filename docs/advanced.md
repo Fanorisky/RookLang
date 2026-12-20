@@ -44,3 +44,7 @@ Subjek dievaluasi sekali. Cabang pertama yang cocok dipakai. `match` sebagai nil
 ## Interface dan trait
 
 `interface Actor { fn id() -> Int }` menetapkan kontrak. `trait Scored { fn score() -> Int; fn bonus() -> Int { return this.score() * 2 } }` dapat menyumbang implementasi default. Deklarasikan `class Hero implements Actor, Scored` untuk memenuhi keduanya. Struct juga dapat mengimplementasikan kontrak. Semua method kontrak harus publik dan cocok persis. Bila dua trait menyumbang default yang sama, tulis implementasi eksplisit. Subkelas mewarisi kontrak dan dapat mengubah perilaku lewat override. Lihat [contoh](../tests/cases/contracts.rook).
+
+## Namespace modul
+
+Awali file dengan `namespace world.north`. File pemanggil bisa menggunakan `import world.north as n`, lalu `let p: n.Player = n.create()`. Tanpa alias, akses melalui nama namespace lengkap. Di dalam modul sendiri gunakan nama singkat. Deklarasi tingkat file dengan `private` hanya tampak dalam file tersebut. Modul tanpa namespace mempertahankan perilaku global. Nama fungsi `extern` tetap mengikuti nama simbol host. Contoh ada di [modules.rook](../tests/cases/modules.rook).

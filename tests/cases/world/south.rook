@@ -1,0 +1,4 @@
+namespace world.south
+struct Player { var score: Int }
+fn create() -> Player { return Player(22) }
+enum Side { South, East }

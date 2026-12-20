@@ -266,10 +266,12 @@ void Compilation::link(bool requireMain) {
 }
 Program compile(const fs::path& input, const CompileOptions& opts) {
     Compilation c;
-    std::set<fs::path> seen;
+    std::map<fs::path, int> seen;
     auto add = [&](const fs::path& path) {
         auto file = fs::weakly_canonical(fs::absolute(path));
-        if (seen.insert(file).second) c.p.files.push_back(file.string());
+        auto [it, inserted] = seen.emplace(file, int(c.p.files.size()));
+        if (inserted) c.p.files.push_back(file.string());
+        return it->second;
     };
     add(input);
     for (size_t i = 0; i < c.p.files.size(); ++i) {
@@ -285,9 +287,10 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
         c.modules.push_back(ast::parse(file, int(i), *source));
         std::vector<fs::path> roots{fs::path(file).parent_path()};
         roots.insert(roots.end(), opts.roots.begin(), opts.roots.end());
-        for (auto& t : c.modules.back().imports) {
+        for (auto& imported : c.modules.back().imports) {
+            auto& t = imported.path;
             if (auto pkg = opts.packages.find(t.text); pkg != opts.packages.end()) {
-                add(pkg->second);
+                imported.module = add(pkg->second);
                 continue;
             }
             bool found = false;
@@ -295,7 +298,7 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
                 auto path = root / (t.text + ".rook");
                 if (fs::is_regular_file(path) ||
                     (opts.overlay && opts.overlay(fs::weakly_canonical(fs::absolute(path))))) {
-                    add(path);
+                    imported.module = add(path);
                     found = true;
                     break;
                 }
@@ -303,6 +306,7 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
             if (!found) c.fail(t.loc, "module '" + t.text + "' not found");
         }
     }
+    c.resolveModules();
     c.link(opts.requireMain);
     if (c.p.entry >= 0) verify(c.p);
     return std::move(c.p);

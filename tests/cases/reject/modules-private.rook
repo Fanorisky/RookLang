@@ -1,0 +1,3 @@
+// unknown variable
+import secret.impl as util
+fn main() { print(util.secret()) }
