@@ -75,6 +75,8 @@ void Compilation::layout(int i, int depth) {
     if (!obj.base.empty()) {
         int base = p.classId(obj.base);
         if (base < 0) fail(obj.name.loc, "unknown base class '" + obj.base + "'");
+        if (objects[base]->flavor == ast::Flavor::Enum)
+            fail(obj.name.loc, "enum cannot be extended");
         if (obj.flavor == ast::Flavor::Struct || objects[base]->flavor == ast::Flavor::Struct)
             fail(obj.name.loc, "struct cannot participate in inheritance");
         layout(base, depth + 1);
@@ -83,6 +85,32 @@ void Compilation::layout(int i, int depth) {
         cls.methods = p.classes[base].methods;
         defaults[i] = defaults[base];
         fieldAccess[i] = fieldAccess[base];
+    }
+    if (obj.flavor == ast::Flavor::Enum) {
+        cls.fields.push_back({"Int", "$tag"});
+        std::set<std::string> tags;
+        for (auto& variant : obj.variants) {
+            if (!tags.insert(variant.name.text).second)
+                fail(variant.name.loc, "duplicate enum variant '" + variant.name.text + "'");
+            std::set<std::string> names;
+            for (auto& param : variant.params) {
+                checkType(param.type, variant.name.loc);
+                if (!names.insert(param.name).second)
+                    fail(variant.name.loc, "duplicate payload field");
+                // Empty or singleton arrays keep inactive payloads well typed, even
+                // for a recursive variant like List.Cons(value, tail).
+                cls.fields.push_back(
+                    {"[" + param.type + "]", "$" + variant.name.text + "." + param.name});
+            }
+        }
+        equals[i] = int(p.functions.size());
+        p.functions.push_back({cls.name + ".$equal",
+                               "Bool",
+                               2,
+                               {{cls.name, "left"}, {cls.name, "right"}},
+                               {},
+                               obj.name.loc});
+        bodies.push_back({nullptr, nullptr, i});
     }
     for (auto& v : obj.fields) {
         auto loc = v.name.loc;

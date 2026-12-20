@@ -1,0 +1,4 @@
+// ambiguous enum variant
+enum A { Active }
+enum B { Active }
+fn main() { print(Active) }

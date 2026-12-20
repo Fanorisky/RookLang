@@ -243,6 +243,23 @@ class Parser {
         eat("public");
         return Access::Public;
     }
+    Object enumeration() {
+        Object obj{};
+        obj.flavor = Flavor::Enum;
+        obj.name = id();
+        want("{");
+        if (is("}")) error("enum needs at least one variant");
+        size_t offset = 1;
+        while (!eat("}")) {
+            auto name = id();
+            Fn payload{};
+            if (is("(")) parameters(payload);
+            obj.variants.push_back({name, std::move(payload.params), offset});
+            offset += obj.variants.back().params.size();
+            if (!eat(",")) end();
+        }
+        return obj;
+    }
     Object object() {
         Object obj{};
         if (ts[at - 1].text == "struct") obj.flavor = Flavor::Struct;
@@ -292,7 +309,9 @@ class Parser {
                     t.text += "/" + id().text;
                 end();
                 m.imports.push_back(t);
-            } else if (eat("class") || eat("struct"))
+            } else if (eat("enum"))
+                m.objects.push_back(enumeration());
+            else if (eat("class") || eat("struct"))
                 m.objects.push_back(object());
             else
                 m.functions.push_back(function(false, eat("extern")));

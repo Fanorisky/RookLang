@@ -41,7 +41,12 @@ struct Field {
     std::optional<Expr> init;
     Access access = Access::Public;
 };
-enum class Flavor { Class, Struct };
+struct Variant {
+    Token name;
+    std::vector<Slot> params;
+    size_t offset = 0;
+};
+enum class Flavor { Class, Struct, Enum };
 struct Object {
     Flavor flavor = Flavor::Class;
     Token name;
@@ -49,6 +54,7 @@ struct Object {
     std::vector<Field> fields;
     std::vector<Fn> methods;
     std::optional<Fn> constructor;
+    std::vector<Variant> variants;
 };
 struct Module {
     std::vector<Token> imports;

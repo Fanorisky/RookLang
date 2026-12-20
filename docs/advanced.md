@@ -19,3 +19,7 @@ Deklarasikan `operator +(other: Point) -> Point { ... }` sebagai method. Penerim
 ## Struct dan semantik nilai
 
 `struct Point { var x: Float; var y: Float }` mendukung constructor, operator, dan method. Inisialisasi variabel, assignment, pemanggilan fungsi, pengembalian nilai, dan penyimpanan elemen menyalin struct. Field struct bersarang ikut disalin. Field kelas dan array tetap menyimpan referensi. `p.x += 1` dan `p.shift()` memodifikasi penerima aslinya. Kesetaraan default membandingkan field. Struct tidak ikut pewarisan kelas dan tidak boleh bersiklus melalui field struct langsung. Representasi internal masih memakai heap dengan helper salin dari compiler. Lihat [pengujian](../tests/cases/structs.rook).
+
+## Enum dengan payload
+
+`enum Action { Idle, Run(speed: Float), Attack(damage: Int) }` mendefinisikan tiga varian. Buat nilai dengan `Action.Idle` atau `Action.Run(2.5)`. Nama varian unik bisa dipakai tanpa nama enum. Field `.tag` hanya bisa dibaca, dimulai dari nol menurut urutan deklarasi. Kesetaraan memeriksa tag dan payload. Tipe data rekursif seperti `enum Chain { Empty, Next(n: Int, tail: Chain) }` juga didukung.
