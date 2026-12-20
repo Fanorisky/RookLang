@@ -148,4 +148,4 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Renderer software ditujukan untuk pixel art dan adegan 3D sederhana. Coroutine berjalan kooperatif dan GC berjalan sinkron. Package manager memakai direktori lokal. Gunakan source, bytecode, dan binding native dari sumber tepercaya. Rilis Linux ini belum menyediakan isolasi mod, JIT, editor visual, registry paket publik, atau target web dan mobile.
 
-Buat arsip source dan SDK dari build Release dengan `tools/package.sh build dist`. SDK menyertakan Moonkeep, Neon Relay, dan Citadel sebagai executable native untuk arsitektur Linux mesin build.
+Buat arsip source dan SDK dari build Release dengan `tools/package.sh build dist`. SDK menyertakan Moonkeep, Neon Relay, dan Citadel sebagai executable native untuk arsitektur Linux mesin build. Periksa kedua arsip dengan `(cd dist && sha256sum -c rook-1.0.0-SHA256SUMS.txt)`. Tes `sdk_distribution` memeriksa compiler dan ketiga demo setelah SDK dipindahkan ke direktori baru.

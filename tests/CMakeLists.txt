@@ -27,3 +27,11 @@ endforeach()
 add_test(NAME documentation COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/documentation.py $<TARGET_FILE:rook>)
 set_tests_properties(documentation PROPERTIES TIMEOUT 120)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ROOK_SANITIZE)
+    add_test(NAME sdk_distribution COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/distribution.sh"
+        "${PROJECT_BINARY_DIR}" "${Python3_EXECUTABLE}")
+    set_tests_properties(sdk_distribution PROPERTIES TIMEOUT 240)
+    # Both installs write install_manifest.txt in the build directory.
+    set_tests_properties(install_and_embed sdk_distribution PROPERTIES RESOURCE_LOCK rook_install)
+endif()
