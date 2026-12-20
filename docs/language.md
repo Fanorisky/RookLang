@@ -1,6 +1,6 @@
-# Bahasa Rook 0.1
+# Bahasa Rook 1.0
 
-Satu program terdiri atas fungsi dan kelas dari satu atau lebih file `.rook`. Eksekusi dimulai dari `fn main()` atau `fn main() -> Int`. Nilai `Int` yang dikembalikan menjadi kode keluar proses. `rook check` juga menerima modul library tanpa `main`.
+Satu program dapat terdiri atas beberapa file `.rook`. Setiap file bisa mendeklarasikan fungsi, tipe, konstanta, macro, dan tes. Eksekusi dimulai dari `fn main()` atau `fn main() -> Int`. Nilai `Int` yang dikembalikan menjadi kode keluar proses. `rook check` juga menerima modul library tanpa `main`.
 
 ## Nilai dan binding
 
@@ -20,7 +20,7 @@ fn main() {
 - `Int` adalah bilangan bertanda 64-bit. Literal desimal dan heksadesimal seperti `0xffa028` tersedia. Penjumlahan, pengurangan, dan perkalian membungkus modulo 2⁶⁴. Pembagian dua `Int` dibulatkan menuju nol. Sisa bagi mengikuti tanda pembilang. Nilai minimum dibagi -1 kembali ke nilai minimum.
 - `Float` menggunakan double. Literal bisa berbentuk `1.25` atau `1e-3`. Konversi implisit dari `Int` ke `Float` tersedia saat diperlukan. Gunakan `int(x)` untuk memotong pecahan menuju nol. Konversi di luar rentang dan pembagian dengan nol menghasilkan error runtime.
 - `Bool` hanya menerima `true` dan `false`. Tidak ada konversi implisit angka menjadi kondisi.
-- `String` menggunakan byte UTF-8. Gunakan tanda kutip ganda dan escape `\n`, `\r`, `\t`, `\"`, atau `\\`. Operator `+` menyambung dua string. `.length` dan `substring(teks, awal, jumlah)` memakai satuan byte. Potong di batas karakter UTF-8.
+- `String` menggunakan byte UTF-8. Gunakan tanda kutip ganda dan escape `\n`, `\r`, `\t`, `\"`, atau `\\`. Operator `+` menyambung dua string. Interpolasi seperti `"Skor ${score}"` menyisipkan hasil ekspresi. `.length` dan `substring(teks, awal, jumlah)` memakai satuan byte. Potong di batas karakter UTF-8.
 - Tidak ada literal null. `Void` tidak bisa disimpan di variabel.
 
 Nama bersifat case-sensitive, menggunakan huruf ASCII, digit, dan garis bawah, serta tidak diawali digit. Akhiri pernyataan dengan baris baru atau `;`. Pemisah boleh dihilangkan tepat sebelum `}`. Komentar menggunakan `//` atau `/* ... */` yang bisa bersarang.
@@ -95,13 +95,15 @@ fn main() {
 }
 ```
 
-Pemanggilan `Knight("Rani")` mengisi field sesuai urutannya, dimulai dari field induk. Field tersisa harus memiliki nilai default. Default dievaluasi ulang untuk setiap objek dalam lingkup terpisah tanpa `this`. Gunakan `this.field` atau `this.method()` di dalam method. Semua anggota publik. Pewarisan tunggal memakai `extends`. Method yang mengubah perilaku induk wajib mencantumkan `override` dengan tipe parameter dan hasil yang sama. Contoh di atas mencetak 8.
+Pemanggilan `Knight("Rani")` mengisi field sesuai urutannya, dimulai dari field induk. Field tersisa harus memiliki nilai default. Default dievaluasi ulang untuk setiap objek dalam lingkup terpisah tanpa `this`. Gunakan `this.field` atau `this.method()` di dalam method. Anggota tanpa modifier bersifat publik. Gunakan `private` untuk akses dalam kelas pemilik atau `protected` untuk menyertakan kelas turunan. Pewarisan tunggal memakai `extends`. Method yang mengubah perilaku induk wajib mencantumkan `override` dengan tipe parameter dan hasil yang sama. Contoh di atas mencetak 8.
 
-Objek dan array disimpan sebagai referensi. Menyalin binding mempertahankan identitas objek. `==` membandingkan identitas objek dan array, serta isi untuk string. Nilai turunan bisa diteruskan ke parameter induk. Array bersifat invarian agar array khusus turunan tidak bisa diisi objek induk lewat alias.
+Untuk inisialisasi khusus, definisikan `constructor`. Constructor turunan dapat menjalankan `super(...)` di baris pertamanya. Di dalam override, gunakan `super.damage(n)` untuk memanggil implementasi induk. Lihat [constructor, super, dan operator](advanced.md).
+
+Instance kelas dan array disimpan sebagai referensi. Menyalin binding mempertahankan identitas objek. Secara default `==` membandingkan identitas objek dan array, serta isi untuk string. Tipe `struct` disalin sebagai nilai. Perbandingan struct dan enum memeriksa isinya. Nilai turunan bisa diteruskan ke parameter induk. Array bersifat invarian agar array khusus turunan tidak bisa diisi objek induk lewat alias.
 
 ## Modul dan fungsi bawaan
 
-`import world.player` mencari `world/player.rook` di direktori modul pemanggil, direktori `src` proyek, root proyek, lalu library standar. Nama paket lokal yang tercantum langsung di manifest diutamakan. Modul dimuat sekali per path kanonis. Semua deklarasi berbagi ruang nama. Gunakan nama unik lintas modul. Urutan deklarasi bebas, termasuk fungsi rekursif.
+`import world.player` mencari `world/player.rook` di direktori modul pemanggil, direktori `src` proyek, root proyek, lalu library standar. Nama paket lokal yang tercantum langsung di manifest diutamakan. Modul dimuat sekali per path kanonis. Modul tanpa `namespace` menggunakan ruang nama global. Modul dengan `namespace world.player` dapat diimpor dengan `import world.player as p`, lalu dipakai sebagai `p.Player()`. Deklarasi tingkat file bertanda `private` hanya terlihat di file itu. Urutan deklarasi bebas, termasuk fungsi rekursif.
 
 Lihat semua signature lewat `rook api`. Tanda `*` di daftar itu berarti nilai tipe apa pun.
 
@@ -113,4 +115,4 @@ Lihat semua signature lewat `rook api`. Tanda `*` di daftar itu berarti nilai ti
 | Simulasi | `seed(n)` dan `random()` dengan hasil di [0, 1) |
 | Memori | `collect()` dan `heapSize()` untuk jumlah objek heap |
 
-Contoh yang diuji pada kedua backend tersedia di [features.rook](../tests/features.rook).
+Lanjutkan ke [fitur bahasa lanjutan](advanced.md) atau [koleksi standar](collections.md). Contoh yang diuji pada kedua backend tersedia di [features.rook](../tests/features.rook).

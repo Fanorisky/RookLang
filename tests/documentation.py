@@ -8,7 +8,7 @@ import tempfile
 repo = Path(__file__).resolve().parents[1]
 rook = Path(sys.argv[1]).resolve()
 assets = repo / "examples/moonkeep/assets"
-docs = [repo / "README.md", *sorted((repo / "docs").glob("*.md"))]
+docs = [repo / "README.md", repo / "CHANGELOG.md", *sorted((repo / "docs").glob("*.md"))]
 with tempfile.TemporaryDirectory(prefix="rook docs ") as tmp:
     count = 0
     for doc in docs:

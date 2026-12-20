@@ -4,6 +4,8 @@
 
 Jalankan `rook new demo --game`, lalu `rook run demo --watch`. Template menggunakan [game.rook](../lib/game.rook). Framework ini ditulis dalam Rook sehingga bisa dipelajari langsung atau diganti oleh library sendiri.
 
+Untuk melihat contoh yang memadukan input, event, timer, dan coroutine, ikuti [alur satu ketukan di Neon Relay](relay.md).
+
 ## Siklus game
 
 ```rook
