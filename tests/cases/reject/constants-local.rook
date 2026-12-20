@@ -1,0 +1,2 @@
+// unknown variable 'x'
+fn main() { let x = 1; let y = comptime(x + 1) }

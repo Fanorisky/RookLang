@@ -91,3 +91,25 @@ fn main() {
 ```
 
 Memanggil fungsi ini membuat handle. Setiap `resume()` melanjutkan eksekusi sampai `yield` berikutnya dan mengembalikan true. Saat badan selesai atau menemukan `return`, `resume()` mengembalikan false dan `done()` menjadi true. Nilai terakhir dapat dibaca lewat `value()` setelah yield pertama, termasuk setelah selesai. Gunakan `coroutine fn wait() { yield }` untuk jeda tanpa nilai, dengan tipe `Coroutine<Void>`. Dalam game, panggil `resume()` sekali per frame atau sesuai jadwal sendiri. Coroutine berjalan kooperatif pada thread pemanggil. Pemanggilan ulang saat masih berjalan menghasilkan error. Hanya badan coroutine sendiri yang bisa melakukan yield. Lihat [contoh loop, method dan closure](../tests/cases/coroutines.rook).
+
+## Komputasi saat build
+
+```rook
+comptime fn triangular(n: Int) -> Int {
+    var total = 0
+    for i in 0..n { total += i + 1 }
+    return total
+}
+
+const SCORE: Int = triangular(5)
+const DEBUG = true
+
+fn main() {
+    let bonus = comptime(triangular(3))
+    comptime if DEBUG { print(SCORE + bonus) }
+}
+```
+
+`const` mendefinisikan nilai tingkat modul. Anotasi tipe opsional. `comptime(expr)` menghitung ekspresi yang hanya bergantung pada konstanta dan fungsi saat build. `comptime if` menyertakan satu cabang terpilih. Kedua cabang harus valid secara sintaks. Fungsi `comptime fn` dapat memakai loop dan memanggil fungsi compile-time lain. Hasil terbatas pada Int, Float hingga nilai berhingga, Bool, dan String. Compiler menghapus fungsi dan perhitungan ini dari program akhir.
+
+Evaluasi berlangsung di CastleVM terpisah. Operasi skalar, konversi, matematika, `substring`, dan `assert` tersedia. Input, output, angka acak, akses platform, serta binding host tidak tersedia. Batas per kompilasi adalah satu juta instruksi dan 16 MiB alokasi teks kumulatif. Lihat [contoh dan penggunaan modul](../tests/cases/constants.rook).

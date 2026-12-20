@@ -404,6 +404,8 @@ class Lower {
             return invoke(Op::Virtual, slot, fn.result, paramTypes(fn, 1));
         }
         if (target.kind != E::Name || local(name)) return callback(value(target));
+        if (c.compileOnly.contains(name.substr(0, name.find('<'))))
+            error("call compile-time function '" + name + "' inside const or comptime(...)");
         if (c.generic(name)) {
             // Evaluate arguments exactly once before deriving the specialization.
             std::vector<std::string> types;
@@ -640,6 +642,13 @@ class Lower {
             return literal("Bool", Op::Bool, s == "true");
         case E::Name:
             if (!local(s)) {
+                if (auto it = c.constants.find(s); it != c.constants.end()) return expr(it->second);
+                if (c.constDecls.contains(s)) {
+                    int getter = c.constantGetter(s, loc);
+                    int r = reg(p.functions[getter].result);
+                    emit(Op::Call, r, -1, -1, getter);
+                    return r;
+                }
                 c.specialize(s, loc);
                 if (c.globals.contains(s) || c.externals.contains(s)) {
                     auto& fn = c.globals.contains(s) ? p.functions[c.globals.at(s)]
@@ -969,6 +978,13 @@ class Lower {
             emit(Op::Return, copy(r));
             return true;
         }
+        case S::StaticIf: {
+            auto& name = x[0].token.text;
+            if (auto it = c.constants.find(name); it != c.constants.end())
+                return block(it->second.token.text == "true" ? s.body : s.other);
+            // Inside a compile-time function this branch runs in the evaluator.
+            [[fallthrough]];
+        }
         case S::If: {
             int cond = value(x[0], "Bool");
             int alt = emit(Op::Unless, cond);
@@ -1141,6 +1157,7 @@ class Lower {
             constructor(*body.fn);
         else if (body.init) {
             int r = value(*body.init, f.result);
+            if (f.result.empty()) f.result = type(r);
             emit(Op::Return, copy(r));
         } else if (!block(body.fn->body, false)) {
             if (f.result != "Void") error("not all paths return " + f.result);

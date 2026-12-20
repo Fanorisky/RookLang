@@ -1,0 +1,29 @@
+import fixtures.balance as b
+
+const TITLE = "Wave ${waves}: ${label()}"
+const waves: Int = sumTo(6)
+const DEBUG = waves == 21 && b.DAMAGE >= 6
+const bonus: Float = 1
+const fromFloat = int(sqrt(9.0))
+const negative = -9223372036854775808
+
+comptime fn sumTo(n: Int) -> Int {
+    var v = 0
+    for i in 0..n { v += i + 1 }
+    return v
+}
+comptime fn label() -> String { return "rook" }
+
+class Settings { var title: String = TITLE }
+
+fn main() {
+    let third = comptime(sumTo(3) / 2)
+    assert(third == 3 && fromFloat == 3 && bonus == 1.0, "computed")
+    assert(Settings().title == "Wave 21: rook", "interpolation")
+    assert(negative < 0 && b.DAMAGE == 6, "constants")
+    comptime if DEBUG {
+        print("ok")
+    } else {
+        releaseOnly()
+    }
+}

@@ -265,6 +265,8 @@ void Compilation::link(bool requireMain) {
     for (size_t i = 0; i < objects.size(); ++i)
         structHelpers(int(i));
     linked = true;
+    for (auto& [name, decl] : constDecls)
+        constantGetter(name, decl->name.loc);
     if (globals.contains("main")) {
         p.entry = globals.at("main");
         auto& fn = p.functions[p.entry];
@@ -323,6 +325,7 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
         }
     }
     c.resolveModules();
+    c.evaluateConstants();
     c.link(opts.requireMain);
     if (c.p.entry >= 0) verify(c.p);
     return std::move(c.p);

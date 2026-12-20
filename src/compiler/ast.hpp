@@ -44,7 +44,7 @@ struct Expr {
     std::vector<Slot> params{};
     std::string result{};
 };
-enum class S { Decl, Assign, Eval, Return, Yield, If, While, For, Break, Continue };
+enum class S { Decl, Assign, Eval, Return, Yield, If, StaticIf, While, For, Break, Continue };
 struct Stmt {
     S kind;
     Token token;
@@ -61,7 +61,7 @@ struct Fn {
     std::string result = "Void";
     std::vector<Stmt> body;
     Access access = Access::Public;
-    bool coroutine = false;
+    bool coroutine = false, compileOnly = false;
     bool overrideMethod = false, external = false, required = false;
 };
 struct Field {
@@ -93,9 +93,16 @@ struct Import {
     std::string alias;
     int module = -1;
 };
+struct Constant {
+    Token name;
+    Access access;
+    std::string type;
+    Expr init;
+};
 struct Module {
     std::string space;
     std::vector<Import> imports;
+    std::vector<Constant> constants;
     std::vector<Fn> functions;
     std::vector<Object> objects;
 };

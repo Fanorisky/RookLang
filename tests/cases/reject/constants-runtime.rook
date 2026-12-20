@@ -1,0 +1,3 @@
+// inside const or comptime
+comptime fn inc(x: Int) -> Int { return x + 1 }
+fn main() { print(inc(1)) }

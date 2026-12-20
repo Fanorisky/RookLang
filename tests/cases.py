@@ -20,6 +20,11 @@ with tempfile.TemporaryDirectory(prefix="rook-case-") as tmp:
     rbc = Path(tmp) / "sample.rbc"
     executable = Path(tmp) / "sample"
     run(rook, "build", path, "-o", rbc)
+    if name == "constants":
+        code = run(rook, "disasm", rbc).stdout
+        for symbol in ("sumTo", "label", "releaseOnly", "$record", "$evaluate", "$const"):
+            if symbol in code:
+                raise AssertionError(f"{symbol} leaked into bytecode")
     run(rook, "build", rbc, "--native", "-o", executable)
     for command in ((rook, "run", path), (vm, rbc), (executable,)):
         result = run(*command, "--limit", "5000000", "--headless")
