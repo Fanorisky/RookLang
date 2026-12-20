@@ -257,6 +257,7 @@ struct Analysis {
                 info.layout[j] = -1;
                 if (info.array(j)) info.arrays[j].root = -1;
             }
+        proveRanges(f, uses, info);
         return true;
     }
 };

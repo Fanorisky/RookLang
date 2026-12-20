@@ -20,6 +20,8 @@ struct FunctionPlan {
     std::vector<int> layout;
     std::vector<Buffer> arrays;
     std::vector<bool> borrowed;
+    std::vector<bool> proven;
+    bool safe(size_t pc) const { return pc < proven.size() && proven[pc]; }
     bool array(int r) const { return size_t(r) < arrays.size() && arrays[r].root >= 0; }
     bool kernel = false;
     bool copy = false;
@@ -46,7 +48,7 @@ struct Body {
     bool scalar(int r) const;
     bool aggregate(int r) const;
     bool borrowed(int r) const;
-    bool arrayOp(const Ins&) const;
+    bool arrayOp(size_t pc) const;
     std::string value(int r) const;
     std::string boxed(int r) const;
     void declareLocals() const;

@@ -110,7 +110,7 @@ void Body::location(const Ins& ins) const {
 // assignment and unsigned arithmetic to preserve Rook's modulo-2^64 semantics.
 bool Body::lower(size_t pc) const {
     const auto& i = f.code[pc];
-    if (!info.arrays.empty() && arrayOp(i)) return true;
+    if (!info.arrays.empty() && arrayOp(pc)) return true;
     auto a = value(i.a), b = value(i.b), c = value(i.c);
     auto assign = [&](const std::string& rhs) { out << "    " << a << " = " << rhs << ";\n"; };
     auto imm = std::to_string(uint64_t(i.imm));
@@ -191,7 +191,10 @@ bool Body::lower(size_t pc) const {
     case Op::SubI:
     case Op::MulI: {
         auto op = i.op == Op::AddI ? " + " : i.op == Op::SubI ? " - " : " * ";
-        assign("(int64_t)((uint64_t)" + b + op + "(uint64_t)" + c + ")");
+        if (info.safe(pc))
+            assign(b + op + c);
+        else
+            assign("(int64_t)((uint64_t)" + b + op + "(uint64_t)" + c + ")");
         break;
     }
     case Op::AddF:
