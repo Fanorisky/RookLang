@@ -1,61 +1,77 @@
-# Bahasa Rook 1.0
+# Language guide
 
-Satu program dapat terdiri atas beberapa file `.rook`. Setiap file bisa mendeklarasikan fungsi, tipe, konstanta, macro, dan tes. Eksekusi dimulai dari `fn main()` atau `fn main() -> Int`. Nilai `Int` yang dikembalikan menjadi kode keluar proses. `rook check` juga menerima modul library tanpa `main`.
+[Overview](../README.md) · [Advanced features](advanced.md)
 
-## Nilai dan binding
+A Rook program starts at `fn main()`. Declare `fn main() -> Int` to return an exit status to the operating system. A library can omit `main`. Save any complete example on this page as `sample.rook` and run `rook run sample.rook`.
+
+## Bindings and functions
 
 ```rook
+fn price(count: Int, cost: Float) -> Float {
+    return count * cost
+}
+
 fn main() {
-    let title = "Moonkeep"
-    var score: Int = 0
-    let speed: Float = 120
-    score += 1
-    print(title + " / " + str(score))
+    let unitPrice = 2.5
+    var count: Int = 2
+    count += 1
+    print("Total ${price(count, unitPrice)}")
 }
 ```
 
-- `let` menetapkan binding sekali. `var` dapat diisi ulang. Keduanya harus mendapat nilai awal.
-- Parameter dan variabel iterasi bersifat tetap. Anggota objek serta elemen array masih bisa diubah lewat binding tetap.
-- Tipe lokal disimpulkan dari ekspresi bila anotasi tidak ditulis. Parameter dan field wajib mencantumkan tipe. Fungsi tanpa `-> T` menghasilkan `Void`.
-- `Int` adalah bilangan bertanda 64-bit. Literal desimal dan heksadesimal seperti `0xffa028` tersedia. Penjumlahan, pengurangan, dan perkalian membungkus modulo 2⁶⁴. Pembagian dua `Int` dibulatkan menuju nol. Sisa bagi mengikuti tanda pembilang. Nilai minimum dibagi -1 kembali ke nilai minimum.
-- `Float` menggunakan double. Literal bisa berbentuk `1.25` atau `1e-3`. Konversi implisit dari `Int` ke `Float` tersedia saat diperlukan. Gunakan `int(x)` untuk memotong pecahan menuju nol. Konversi di luar rentang dan pembagian dengan nol menghasilkan error runtime.
-- `Bool` hanya menerima `true` dan `false`. Tidak ada konversi implisit angka menjadi kondisi.
-- `String` menggunakan byte UTF-8. Gunakan tanda kutip ganda dan escape `\n`, `\r`, `\t`, `\"`, atau `\\`. Operator `+` menyambung dua string. Interpolasi seperti `"Skor ${score}"` menyisipkan hasil ekspresi. `.length` dan `substring(teks, awal, jumlah)` memakai satuan byte. Potong di batas karakter UTF-8.
-- Tidak ada literal null. `Void` tidak bisa disimpan di variabel.
+The compiler infers a local binding's type from its initializer. Parameters and fields need explicit types. A function without a result annotation returns `Void`. A function with a result must return a value on every path. Keep the expression on the same line as `return`.
 
-Nama bersifat case-sensitive, menggunakan huruf ASCII, digit, dan garis bawah, serta tidak diawali digit. Akhiri pernyataan dengan baris baru atau `;`. Pemisah boleh dihilangkan tepat sebelum `}`. Komentar menggunakan `//` atau `/* ... */` yang bisa bersarang.
+- `let` fixes a binding. Use `var` to reassign it. Both need an initializer.
+- Parameters and loop variables have fixed bindings. A fixed binding to an object or array still permits changes to its contents.
+- Identifiers are case-sensitive. They contain ASCII letters, digits, or underscores and cannot start with a digit.
+- A newline or `;` ends a statement. The separator is optional before `}`. Use `//` for a line comment or `/* ... */` for nested block comments.
 
-## Fungsi, percabangan, dan loop
+## Built-in types
+
+| Type | Behavior |
+| --- | --- |
+| `Int` | Signed 64-bit integer. Decimal and hexadecimal literals include `42` and `0x2a`. Addition, subtraction, and multiplication wrap modulo 2⁶⁴. |
+| `Float` | Double-precision number. Examples include `1.25` and `1e-3`. An `Int` converts to `Float` when required. |
+| `Bool` | Conditions require `true` or `false`. Numbers have no implicit truth value. |
+| `String` | UTF-8 text in double quotes. Concatenation uses `+`. Interpolation evaluates expressions from left to right and converts each result with `str`. |
+| `Void` | A function result with no value. A variable cannot store `Void`. |
+
+Integer division truncates toward zero. The remainder has the sign of the dividend. Dividing the minimum integer by `-1` returns the minimum integer. Division by zero and out-of-range conversions to `Int` raise runtime errors. Use `int(x)` to truncate a float.
+
+Use `\n`, `\r`, `\t`, `\"`, and `\\` for escapes. Write `\${x}` for literal interpolation syntax. Both `.length` and `substring(text, start, count)` count bytes. Choose UTF-8 character boundaries when slicing. Rook has no null literal. Use [`Option<T>`](collections.md) to represent a missing value.
+
+## Control flow
 
 ```rook
-fn sumEven(n: Int) -> Int {
+fn main() {
     var total = 0
-    for i in 0..n {
+    for i in 0..8 {
         if i % 2 != 0 { continue }
         total += i
     }
-    return total
-}
-
-fn main() {
-    var n = 5
-    while n > 0 {
-        if n == 3 { break }
-        print(sumEven(n))
-        n -= 1
+    while total > 0 {
+        print(total)
+        total -= 4
     }
 }
 ```
 
-Rentang `a..b` mencakup a dan mengecualikan b. Batas dievaluasi sekali ketika masuk loop. Rentang kosong bila a ≥ b. Gunakan `while` untuk iterasi menurun. Blok `if`, `else if`, `else`, `for`, dan `while` memakai kurung kurawal. Tulis nilai kembalian di baris yang sama dengan `return`. Fungsi bernilai harus mengembalikan nilai di semua jalur, termasuk jalur ketika loop tidak dijalankan.
+This prints `12`, `8`, and `4`. The range `a..b` evaluates both bounds once. It includes `a`, excludes `b`, and is empty when `a >= b`. Use `while` for decreasing sequences. The bodies of `if`, `else if`, `else`, `for`, and `while` require braces. Use `break` to leave a loop or `continue` to skip to the next iteration.
 
-`for actor in actors { actor.update(dt) }` mengunjungi elemen array sesuai urutan. Array dievaluasi sekali. Batas awal disimpan, penambahan di belakang tidak memperpanjang loop, dan loop berhenti bila indeks berikutnya sudah melewati panjang terkini. Penghapusan dapat menggeser elemen yang belum dikunjungi. Elemen struct disalin. Pakai loop indeks untuk mengubah struct yang tersimpan dalam array.
+Operators bind in this order, from highest precedence to lowest.
 
-`for event in stream { print(event) }` menerima `Coroutine<T>` yang menghasilkan nilai. Setiap iterasi melanjutkan coroutine hingga `yield` berikutnya. `break` meninggalkan coroutine dalam keadaan tertunda. Lihat [contoh iterasi](../tests/cases/iteration.rook).
+1. Member access, indexing, and calls
+2. Unary `!` and `-`
+3. `*`, `/`, `%`
+4. `+`, `-`
+5. `<`, `<=`, `>`, `>=`
+6. `==`, `!=`
+7. `&&`
+8. `||`
 
-Urutan operator dari prioritas tinggi ke rendah adalah akses anggota, indeks dan pemanggilan, lalu unary `!` dan `-`, lalu `* / %`, `+ -`, perbandingan `< <= > >=`, kesetaraan `== !=`, `&&`, dan `||`. Operator logika berhenti segera setelah hasil diketahui. `%` hanya untuk integer. Assignment `=`, `+=`, `-=`, `*=`, `/=`, dan `%=` adalah pernyataan. Ekspresi penerima dan indeks dievaluasi sekali sebelum sisi kanan.
+The logical operators short-circuit. The built-in `%` takes integers. Assignments are statements. The compound forms `+=`, `-=`, `*=`, `/=`, and `%=` evaluate the receiver and index once before the right-hand side.
 
-## Array
+## Arrays and iteration
 
 ```rook
 fn main() {
@@ -63,19 +79,20 @@ fn main() {
     scores.push(4)
     scores.push(8)
     scores[0] += 2
-    let last = scores.pop()
-    print(last)
+    for score in scores { print(score) }
+    print(scores.pop())
     scores.remove(0)
-    scores.clear()
-
-    let grid: [[Float]] = [[1, 2.5], [3, 4]]
-    print(grid[0][1])
+    assert(scores.length == 0, "expected an empty array")
 }
 ```
 
-Array dimulai di indeks 0. `remove(i)` menggeser elemen berikutnya. `pop()` menghapus dan mengembalikan elemen terakhir. `length` hanya bisa dibaca. Array kosong memerlukan konteks tipe. Tanpa konteks, tipe elemen pertama berlaku untuk elemen berikutnya. Akses di luar batas dan `pop()` pada array kosong menghasilkan error runtime.
+Arrays are zero-indexed. An empty literal needs a type from its context. Otherwise the first element determines the element type when no context exists. `pop()` removes and returns the last element. `remove(i)` shifts later elements left. `clear()` removes every element. An out-of-range access or `pop()` on an empty array raises an error.
 
-## Kelas dan dispatch virtual
+A loop over an array saves its original length and stops early if the array shrinks past the next index. Appending elements cannot extend the loop. Removing elements can shift an item past the current index. Struct elements are copied on iteration. Use an index to modify the stored struct.
+
+A loop can also consume a [coroutine](advanced.md#coroutines) that yields values. Breaking out leaves the coroutine suspended. See the [iteration tests](../tests/cases/iteration.rook).
+
+## Classes and methods
 
 ```rook
 class Actor {
@@ -95,24 +112,14 @@ fn main() {
 }
 ```
 
-Pemanggilan `Knight("Rani")` mengisi field sesuai urutannya, dimulai dari field induk. Field tersisa harus memiliki nilai default. Default dievaluasi ulang untuk setiap objek dalam lingkup terpisah tanpa `this`. Gunakan `this.field` atau `this.method()` di dalam method. Anggota tanpa modifier bersifat publik. Gunakan `private` untuk akses dalam kelas pemilik atau `protected` untuk menyertakan kelas turunan. Pewarisan tunggal memakai `extends`. Method yang mengubah perilaku induk wajib mencantumkan `override` dengan tipe parameter dan hasil yang sama. Contoh di atas mencetak 8.
+The call dispatches to `Knight.damage` and prints `8`. A class extends one base class. An override must match the inherited signature. Use `this` for instance fields and methods. Without a custom constructor, arguments fill fields in declaration order, starting with inherited fields. All omitted fields need defaults. Each instance evaluates its defaults separately without access to `this`.
 
-Untuk inisialisasi khusus, definisikan `constructor`. Constructor turunan dapat menjalankan `super(...)` di baris pertamanya. Di dalam override, gunakan `super.damage(n)` untuk memanggil implementasi induk. Lihat [constructor, super, dan operator](advanced.md).
+Classes and arrays have reference semantics. Their default equality compares identity. Strings, structs, and enums compare contents. A subclass instance can stand in for its base class, but arrays are invariant. This keeps a reference to an array of knights from accepting other kinds of actors.
 
-Instance kelas dan array disimpan sebagai referensi. Menyalin binding mempertahankan identitas objek. Secara default `==` membandingkan identitas objek dan array, serta isi untuk string. Tipe `struct` disalin sebagai nilai. Perbandingan struct dan enum memeriksa isinya. Nilai turunan bisa diteruskan ke parameter induk. Array bersifat invarian agar array khusus turunan tidak bisa diisi objek induk lewat alias.
+## Imports and built-ins
 
-## Modul dan fungsi bawaan
+An import such as `import world.player` resolves `world/player.rook` in the importing file's directory, then the project's `src` directory, the project root, and the standard library. A declared package name takes priority. The compiler loads each canonical path once. A module that declares `namespace world.player` supports `import world.player as p` and qualified access such as `p.Player()`.
 
-`import world.player` mencari `world/player.rook` di direktori modul pemanggil, direktori `src` proyek, root proyek, lalu library standar. Nama paket lokal yang tercantum langsung di manifest diutamakan. Modul dimuat sekali per path kanonis. Modul tanpa `namespace` menggunakan ruang nama global. Modul dengan `namespace world.player` dapat diimpor dengan `import world.player as p`, lalu dipakai sebagai `p.Player()`. Deklarasi tingkat file bertanda `private` hanya terlihat di file itu. Urutan deklarasi bebas, termasuk fungsi rekursif.
+Use `rook api` to list signatures. An asterisk denotes a value of any type. Common functions include `print`, `str`, `assert`, `min`, `max`, `clamp`, `sqrt`, `seed`, and `random`. The trigonometric functions use radians. Use `heapSize()` to count managed heap objects and `collect()` to request a collection.
 
-Lihat semua signature lewat `rook api`. Tanda `*` di daftar itu berarti nilai tipe apa pun.
-
-| Kegunaan | Fungsi |
-|---|---|
-| Output dan pemeriksaan | `print(value)`, `str(value)`, `assert(kondisi, pesan)` |
-| Angka | `int(x)`, `float(n)`, `abs`, `min`, `max`, `clamp`, `ceil`, `floor`, `sqrt`, `pow` |
-| Sudut dalam radian | `sin(x)`, `cos(x)`, `atan2(y, x)` |
-| Simulasi | `seed(n)` dan `random()` dengan hasil di [0, 1) |
-| Memori | `collect()` dan `heapSize()` untuk jumlah objek heap |
-
-Lanjutkan ke [fitur bahasa lanjutan](advanced.md) atau [koleksi standar](collections.md). Contoh yang diuji pada kedua backend tersedia di [features.rook](../tests/features.rook).
+Continue with [the standard library](collections.md) or explore the [executable language examples](../tests/cases).

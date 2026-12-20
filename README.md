@@ -1,151 +1,73 @@
-# RookLang dan CastleVM
+# Rook
 
-Rook adalah bahasa bertipe statis untuk membuat game. Compiler C++20 menghasilkan bytecode register yang bisa dijalankan di CastleVM atau diterjemahkan ke C11 dan dikompilasi menjadi executable native. Kedua jalur memakai runtime yang sama untuk objek, garbage collection, input, audio, dan rendering.
+Rook is a statically typed language for applications and games. Run a program on [CastleVM](https://github.com/Fanorisky/CastleVM) during development, then compile the same source to a native executable through C11. Both paths share the same type checker, bytecode verifier, and runtime.
 
-| [Moonkeep](examples/moonkeep/src/level.rook) · platformer 2D | [Neon Relay](docs/relay.md) · balapan tiga jalur | [Citadel](examples/citadel.rook) · kamera orbit 3D |
-|---|---|---|
-| ![Pemain melompati jurang di depan kastel](docs/media/gameplay.png) | ![Kapal menuju sel energi emas](docs/media/relay-play.png) | ![Kastel low-poly dengan bendera merah](docs/media/citadel.png) |
-
-## Sekilas bahasa Rook
-
-Coroutine berikut memberikan hadiah satu per satu. Compiler memeriksa bahwa `match` menangani semua varian `Loot`.
+[Language guide](docs/language.md) · [CLI and projects](docs/toolchain.md) · [Embedding](docs/embedding.md)
 
 ```rook
-enum Loot { Gold(amount: Int), Potion }
+enum Pickup { Coin(value: Int), Key, Heart }
 
-coroutine fn rewards() -> Loot {
-    yield Gold(10)
-    yield Potion
-    yield Gold(5)
+fn points(item: Pickup) -> Int {
+    return match item {
+        Coin(n) => n
+        Key => 50
+        Heart => 0
+    }
 }
 
 fn main() {
-    var coins = 0
-    for item in rewards() {
-        match item {
-            Gold(amount) => { coins += amount }
-            Potion => print("Ramuan ditemukan")
-        }
-    }
-    print("Emas: ${coins}")
+    let items = [Coin(10), Key, Heart, Coin(5)]
+    var score = 0
+    for item in items { score += points(item) }
+    print("Score ${score}")
 }
 ```
 
-Simpan sebagai `loot.rook` dan jalankan `rook run loot.rook`. Baris terakhir mencetak `Emas: 15`.
+The program prints `Score 65`. Add a variant to `Pickup` and the compiler will identify the missing case in `points`.
 
-## Mulai di Linux
+## Build on Linux
 
-Rook 1.0.0 menargetkan Linux dengan GCC atau Clang. Jika memakai arsip SDK, ekstrak lalu jalankan `export PATH="$PWD/bin:$PATH"` dari folder SDK. Lihat [catatan rilis](CHANGELOG.md) untuk kompatibilitas.
-
-Untuk membangun dari source di Debian atau Ubuntu, jalankan perintah ini dari root repo.
+Use a C++20 compiler, a C11 compiler for native builds, CMake 3.20 or newer, and nlohmann/json 3.9 or newer. The test suite uses Python 3.9 or newer. On Debian or Ubuntu, install the prerequisites with `sudo apt install build-essential cmake ninja-build nlohmann-json3-dev python3`.
 
 ```sh
-sudo apt-get install build-essential cmake ninja-build libsdl2-dev libpng-dev nlohmann-json3-dev python3
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j 2
 ctest --test-dir build --output-on-failure -j 2
+build/rook run examples/hello.rook
+```
+
+The example prints `Hello, Rook!` followed by `fib(10) = 55`. The build includes a pinned copy of the CastleVM sources and requires no additional repository checkout.
+
+## Create a project
+
+```sh
 export PATH="$PWD/build:$PATH"
+rook new hello
+rook test hello
+rook run hello
+rook build hello
+castlevm hello/out/hello.rbc
+rook build hello --native
+hello/out/hello
 ```
 
-Python 3.9+ hanya dipakai oleh tes integrasi. Gunakan `-DBUILD_TESTING=OFF` saat konfigurasi bila hanya memerlukan toolchain. CMake minimal 3.20. Build tidak mengunduh library secara otomatis.
+A new project contains a manifest, an entry file, and a test. Use `rook check hello` for diagnostics or `rook debug hello` to step through the program. See the [toolchain guide](docs/toolchain.md) for local packages, profiling, and editor integration.
 
-```sh
-rook --version
-rook run examples/hello.rook
-rook test examples/relay
-rook run examples/relay
-rook run examples/moonkeep
-rook run examples/citadel.rook
-```
+## Choose an SDK
 
-**Moonkeep** memakai Enter untuk mulai. Tekan ←/→ atau A/D, lompat dengan Space, ↑ atau W. Kumpulkan sembilan kristal dan capai gerbang. P untuk jeda, R untuk mengulang, Esc untuk keluar. Setelah melewati pos tengah, pemain yang jatuh muncul kembali di sana.
+| Project | Use it for |
+| --- | --- |
+| **Rook** | Compile source, run tests, use the language server, or embed the compiler in a C++ host |
+| [CastleVM](https://github.com/Fanorisky/CastleVM) | Execute `.rbc` files and host bytecode in C or C++ applications |
+| [Castrel Engine](https://github.com/Fanorisky/CastrelEngine) | Create a game with `rook new demo --game` and use graphics, audio, input, and replay tools |
 
-**Neon Relay** memakai Space atau Enter untuk mulai. Pindah jalur dengan ←/→ atau A/D. Ambil 12 sel emas dan hindari palang merah. Tekan P untuk jeda, R untuk mengulang, Esc untuk keluar.
+Each SDK ships the tools it needs. For games, use the `rook` and `castlevm` executables from Castrel Engine together. The standalone compiler and VM have no SDL or PNG dependency.
 
-**Citadel** memakai tombol panah untuk mengorbit, Space untuk mengaktifkan atau menghentikan putaran otomatis, Esc untuk keluar.
+## Learn more
 
-Moonkeep dan Neon Relay punya replay yang bisa dijalankan tanpa layar.
+- [Language basics](docs/language.md) covers types, control flow, arrays, classes, and imports.
+- [Advanced language features](docs/advanced.md) explains pattern matching, generics, traits, closures, coroutines, and compile-time evaluation.
+- [Standard library](docs/collections.md) introduces `Option`, `Result`, array operations, queues, and maps.
+- [Embedding guide](docs/embedding.md) includes working C and C++ hosts and an example of native linking.
 
-```sh
-rook run examples/moonkeep --headless --frames 550 \
-  --input examples/moonkeep/perfect.input --screenshot /tmp/moonkeep.png
-rook run examples/relay --headless --frames 820 \
-  --input examples/relay/perfect.input --screenshot /tmp/relay.png
-```
-
-Hasil yang diharapkan adalah `Moonkeep cleared: 9/9, falls: 0` dan `Neon Relay clear: 12/12 CELLS    BEST COMBO 12`.
-
-## Buat game
-
-```sh
-rook new petualangan --game
-cd petualangan
-rook test
-rook run --watch
-```
-
-Ubah `src/main.rook` sambil game berjalan. Contoh satu file berikut bisa menggantikan isi template.
-
-```rook
-import game
-
-class Game extends App {
-    var x: Float = 160
-
-    override fn update(dt: Float) {
-        if down("left") { this.x -= 100 * dt }
-        if down("right") { this.x += 100 * dt }
-        this.x = clamp(this.x, 8, 312)
-    }
-
-    override fn draw() {
-        clear(0x141933)
-        circle(this.x, 90, 8, 0xffbd64)
-    }
-}
-
-fn main() {
-    run(Game(), 320, 180, "Petualangan", 3)
-}
-```
-
-## Build dan distribusi
-
-Perintah berikut dijalankan dari direktori proyek `petualangan`.
-
-```sh
-rook check
-rook build
-castlevm out/petualangan.rbc
-rook disasm out/petualangan.rbc
-rook emit-c -o out/game.c
-rook build --native
-./out/petualangan
-rook bundle -o dist/linux
-./dist/linux/petualangan
-```
-
-`rook bundle` membutuhkan direktori tujuan baru atau kosong. Salin seluruh direktori hasil ke mesin Linux yang kompatibel. Executable membawa runtime Castle secara statis dan membutuhkan library sistem SDL2, libpng, libstdc++ serta dependensinya. Pemain tidak perlu memasang compiler Rook. `rook build --native` menggunakan compiler C dan linker C++ pada mesin pembuat game.
-
-Untuk memasang toolchain beserta header, library, dan konfigurasi CMake, jalankan dari root RookLang.
-
-```sh
-cmake --install build --prefix "$HOME/.local"
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-## Panduan
-
-- [Bahasa Rook](docs/language.md) membahas tipe, fungsi, loop, kelas, array, dan modul.
-- [Fitur lanjutan](docs/advanced.md) mencakup struct, enum, pattern matching, interface, trait, generics, closure, coroutine, macro, dan evaluasi saat kompilasi.
-- [Koleksi](docs/collections.md) menjelaskan `Option`, `Result`, `Map`, `Queue`, serta operasi array.
-- [Game 2D dan 3D](docs/game.md) menjelaskan frame loop, sprite, tilemap, kamera, audio, event, timer, dan replay.
-- [Cara kerja Neon Relay](docs/relay.md) menelusuri satu ketukan dari coroutine sampai tampilan skor di layar.
-- [Toolchain](docs/toolchain.md) membahas proyek, tes, dependensi lokal, hot reload, debugger, profiler, dan LSP.
-- [CastleVM dan API host](docs/runtime.md) menjelaskan bytecode, GC, backend C, dan cara menjalankan Rook dari C atau C++.
-
-## Cakupan rilis 1.0
-
-Renderer software ditujukan untuk pixel art dan adegan 3D sederhana. Coroutine berjalan kooperatif dan GC berjalan sinkron. Package manager memakai direktori lokal. Gunakan source, bytecode, dan binding native dari sumber tepercaya. Rilis Linux ini belum menyediakan isolasi mod, JIT, editor visual, registry paket publik, atau target web dan mobile.
-
-Buat arsip source dan SDK dari build Release dengan `tools/package.sh build dist`. SDK menyertakan Moonkeep, Neon Relay, dan Citadel sebagai executable native untuk arsitektur Linux mesin build. Periksa kedua arsip dengan `(cd dist && sha256sum -c rook-1.0.0-SHA256SUMS.txt)`. Tes `sdk_distribution` memeriksa compiler dan ketiga demo setelah SDK dipindahkan ke direktori baru.
+See the [development guide](CONTRIBUTING.md) for the compiler layout, test commands, and dependency updates. See the [changelog](CHANGELOG.md) for release details.

@@ -1,44 +1,38 @@
-# Proyek dan toolchain
+# Projects and command-line tools
 
-Gunakan `rook --help` untuk ringkasan perintah dan `rook api` untuk signature fungsi bawaan. Seluruh contoh mengasumsikan `rook` dan `castlevm` sudah ada di PATH.
+[Overview](../README.md) · [Language guide](language.md)
 
-## Proyek
+These commands assume `rook` and `castlevm` are on `PATH`. Run `rook --help` to see the available flags and `rook api` to list built-in function signatures.
 
-| Perintah | Hasil |
-|---|---|
-| `rook new hello` | Proyek CLI dengan `src/main.rook` |
-| `rook new demo --game` | Template game, folder aset, dan `import game` |
-| `rook new util --lib` | Library dengan `src/lib.rook` |
-| `rook check [path]` | Parse, resolusi simbol dan pemeriksaan tipe |
-| `rook test [path]` | Menjalankan blok tes dalam VM terpisah |
-| `rook run [path]` | Menjalankan source atau bytecode |
-| `rook debug [path]` | Mode debugger CastleVM |
-| `rook disasm [path]` | Menampilkan instruksi beserta nomor baris |
-| `rook build [path]` | Membuat file `.rbc` |
-| `rook emit-c [path]` | Menghasilkan kode C11 yang memakai API runtime Castle |
-| `rook build [path] --native` | Membuat executable native |
-| `rook bundle [path] -o DIR` | Menyiapkan executable dan salinan aset dalam direktori kosong |
-| `rook lsp` | Menjalankan language server lewat stdio |
+## Project layout
 
-`path` dapat berupa file, direktori proyek, atau `rook.json`. Jika dilewatkan, perintah menggunakan direktori aktif. Tanpa manifest, Rook mencari `main.rook` di direktori tersebut. Hasil build masuk ke `out/`. Gunakan `-o FILE` untuk lokasi khusus. Perintah `castlevm file.rbc` bisa dipakai langsung tanpa source.
-
-`rook bundle` menerima source atau bytecode. Contohnya, `rook bundle out/demo.rbc -o dist/game` menyertakan executable dan direktori `assets` seperti yang dipakai `castlevm`. Untuk file di `out/`, folder `out/assets` diutamakan jika ada, lalu `assets` di root proyek. Untuk file bytecode di lokasi lain, letakkan `assets` di samping file tersebut. Pilih nama executable selain `assets` bila game punya aset.
-
-Semua template dari `rook new` menyertakan satu tes yang bisa langsung dijalankan dan file `.gitignore` untuk mengecualikan direktori `out/`.
-
-Contoh manifest game dengan satu dependensi lokal.
-
-```json
-{
-  "name": "demo",
-  "entry": "src/main.rook",
-  "dependencies": {
-    "util": "../util"
-  }
-}
+```sh
+rook new hello
+rook check hello
+rook test hello
+rook run hello
 ```
 
-`name` adalah identifier. Path relatif ditafsirkan dari direktori manifest. Contoh penggunaan dari direktori kosong berikut mencetak `Hello from util!`.
+The CLI creates `hello/rook.json`, `hello/src/main.rook`, and a `.gitignore` for `out/`. Use `rook new util --lib` to create a library with `src/lib.rook`. Game projects use `rook new demo --game` from the [Castrel Engine SDK](https://github.com/Fanorisky/CastrelEngine).
+
+Commands accept a source file, project directory, or manifest. Omitting the path selects the current directory. Without a manifest, the CLI looks for `main.rook` in the selected directory. Output goes to `out/` by default. Use `-o` to select another path.
+
+| Command | Result |
+| --- | --- |
+| `rook check hello` | Resolve modules and check types, including tests |
+| `rook run hello` | Compile and execute in a VM |
+| `rook build hello` | Write `hello/out/hello.rbc` |
+| `castlevm hello/out/hello.rbc` | Run the compiled file without its source |
+| `rook disasm hello` | Print instructions and source locations |
+| `rook emit-c hello -o hello.c` | Generate C11 source that calls the Castle runtime |
+| `rook build hello --native` | Produce the executable `hello/out/hello` |
+| `rook bundle hello -o dist/hello` | Place a native executable and project assets in a new or empty directory |
+
+The run, build, disassembly, and bundle commands also accept bytecode. When bundling a file under `out/`, the CLI checks `out/assets` before the project's `assets` directory. Elsewhere, place the asset directory next to the bytecode. Choose a different executable name if the project contains a directory named `assets`.
+
+## Local packages
+
+Start in an empty directory. This example creates a library and imports its public function from an application.
 
 ```sh
 rook new util --lib
@@ -50,11 +44,25 @@ printf 'import util\nfn main() { print(greeting()) }\n' > src/main.rook
 rook run
 ```
 
-`rook remove util` menghapus dependensi dari manifest tanpa menghapus direktori library. Hapus pula pemakaian `util` dari source bila ingin menjalankan proyek itu lagi. Dependency transitif dilacak dari manifest lokal. Konflik nama dan siklus dependensi ditolak. Tidak ada proses download atau resolusi versi. Modul hanya dikompilasi jika diimpor.
+The last command prints `Hello from util!`. The manifest uses the library's own name as the dependency key.
 
-## Menguji proyek
+```json
+{
+  "name": "demo",
+  "entry": "src/main.rook",
+  "dependencies": {
+    "util": "../util"
+  }
+}
+```
 
-Tulis blok `test` di tingkat file. Nama berupa string literal unik di file tersebut. Blok bisa memakai fungsi privat file yang sama.
+Names must be identifiers. Paths resolve relative to the manifest that declares them. The CLI follows transitive dependencies and rejects cycles or conflicting names. Only imported modules are compiled. Packages are local directories without a registry or version resolver.
+
+Run `rook remove util` to remove a dependency from the manifest. The library directory stays in place. Remove dependent imports from the source before rebuilding.
+
+## Tests
+
+A source file can contain named tests without a `main` function. A test can use private declarations in the same file.
 
 ```rook
 private fn damage(raw: Int) -> Int { return raw / 2 }
@@ -64,63 +72,45 @@ test "armor absorbs half" {
 }
 ```
 
-```sh
-rook test
-rook test examples/relay
-rook test examples/relay --filter "beat"
-rook test examples/relay --limit 2000000 --frames 10
-```
+Save this as `armor.rook` and run `rook test armor.rook --filter "armor"`. Names must be unique within the file. Filtering uses a case-sensitive substring.
 
-Runner memuat file utama beserta impor yang dijangkau di dalam direktori proyek. Untuk menjalankan tes sebuah modul secara langsung, berikan path file, misalnya `rook test src/rules.rook`. Tidak perlu mendefinisikan `main`. Setiap tes menerima CastleVM baru dalam mode headless dengan batas awal 10 juta instruksi. Opsi `--input` dan `--assets` juga diterima. `--filter` mencari bagian nama tes dan membedakan huruf besar dan kecil.
+The runner discovers tests in the entry file and reachable modules inside the project directory. Each test runs in a fresh headless VM with a default limit of ten million instructions. Use `--limit N` to override it. A failed assertion or runtime error allows later tests to run. A failing test, compilation error, or empty selection returns exit code 1.
 
-Error runtime atau assertion yang gagal tidak menghentikan tes berikutnya. Exit code 1 menandakan kegagalan, kesalahan kompilasi, atau tidak ada tes yang cocok. `rook check` dan LSP memeriksa tipe dalam tes. Build biasa dan `rook run` memeriksa sintaks lalu membuang blok tes sebelum menghasilkan bytecode. Gunakan source untuk menjalankan tes.
+Tests require source. Ordinary runs and builds parse the test blocks and omit them from the program. Both `rook check` and the language server type-check them.
 
-## Iterasi game
-
-`rook run --watch` memeriksa waktu modifikasi file yang sudah dimuat setiap sekitar 150 ms saat `present()`. Jika ada perubahan, compiler mencoba membangun kandidat dan melakukan verifikasi. Ganti logika atau konstanta dalam `update`, `draw`, atau helper yang sudah selesai dieksekusi pada batas frame. Objek, posisi, skor, dan window dipertahankan. Nilai awal field yang diubah hanya berlaku untuk objek baru.
-
-Perubahan daftar modul, signature, layout kelas, urutan deklarasi, atau instruksi fungsi yang masih berada di stack atau coroutine yang sedang berhenti pada yield memerlukan restart. Error kompilasi mencetak pesan ke stderr dan kode lama terus berjalan. Mode ini khusus source di VM. File PNG dan WAV yang telah di-cache tidak dimuat ulang.
-
-## Debugging dan profiling
+## Debugging and profiling
 
 ```sh
 rook debug examples/hello.rook
 rook run examples/hello.rook --profile
-rook run examples/moonkeep --headless --frames 60 --limit 5000000
+rook run examples/hello.rook --limit 5000000
 ```
 
-Debugger berhenti sebelum baris pertama. Masukkan perintah di prompt `(castle)`.
+The debugger pauses before the first source line and displays the `(castle)` prompt.
 
-| Perintah | Fungsi |
-|---|---|
-| `s` atau `step` | Lanjut ke baris berikutnya, termasuk masuk fungsi |
-| `n` atau `next` | Melangkah melewati pemanggilan fungsi |
-| `b 12` atau `break 12` | Menandai baris 12 pada file saat ini |
-| `clear` | Menghapus semua breakpoint |
-| `c` atau `continue` | Berjalan sampai breakpoint atau selesai |
-| `locals`, `p name` | Membaca register lokal bernama yang sudah berisi nilai |
-| `bt` | Menampilkan call stack |
-| `q` | Menghentikan sesi |
+| Command | Action |
+| --- | --- |
+| `s`, `step` | Step into a call or advance to the next line |
+| `n`, `next` | Step over calls |
+| `b 12`, `break 12` | Set a breakpoint at line 12 of the current file |
+| `clear` | Remove all breakpoints |
+| `c`, `continue` | Run to the next breakpoint or to completion |
+| `locals`, `p name` | Inspect initialized, named local registers |
+| `bt` | Print the call stack |
+| `q` | End the session |
 
-Debugger bekerja berdasarkan baris source. Beberapa pernyataan pada baris yang sama tidak diberi titik berhenti terpisah. Register lokal dapat tetap menampilkan nilai setelah keluar dari blok sampai frame fungsi berakhir.
+Stops are line-based. Statements on one line may share a stop. A local register can keep its value after leaving a block until the function returns.
 
-`--profile` mencetak statistik ke stderr, meliputi jumlah panggilan, instruksi, dan waktu inklusif tiap fungsi. Waktu inklusif menghitung fungsi anak dan waktu tunggu frame. Jangan menjumlahkan kolom ini untuk menghitung durasi program. `--limit N` menetapkan batas jumlah instruksi total. Pada executable native, instruksi yang dihitung adalah operasi Rook sebelum optimisasi compiler C. `--limit` tidak membatasi biaya satu fungsi native atau alokasi memori.
+`--profile` writes function counts, instruction counts, and inclusive timings to standard error. Time includes nested calls and frame waits, so adding the time column overcounts total duration. `--limit` counts Rook instructions, including native builds before C optimization. It does not limit allocations or the cost of a single host call.
 
-## Editor
+## Editor integration
 
-Pasangkan ekstensi `.rook` dengan filetype `rook`, beri editor perintah server `["rook", "lsp"]`, dan gunakan direktori `rook.json` sebagai root. Server menerima JSON-RPC dengan header Content-Length dan sinkronisasi dokumen penuh melalui stdin/stdout.
+Associate `.rook` files with the `rook` language ID. Start `["rook", "lsp"]` from the directory containing `rook.json`. The server uses JSON-RPC over standard input and output, with `Content-Length` framing and full-document synchronization.
 
-Server mengirim diagnostic saat dokumen dibuka dan diubah. Completion, hover, dan go-to-definition menggunakan deklarasi source, termasuk tipe generik, enum dan variannya, field, fungsi, konstanta, macro, dan coroutine. Outline dokumen menampilkan deklarasi file aktif. Pencarian anggota berdasarkan nama sehingga method atau field bernama sama pada beberapa kelas bisa mengarah ke deklarasi pertama. Saat ada kesalahan sintaks, completion menggunakan hasil kompilasi terakhir yang berhasil. Diagnostik menampilkan error pertama per kompilasi.
+The server publishes diagnostics on open and change. It supports completion, hover, go-to-definition, and document symbols. Member lookup by name can resolve to the first declaration when classes reuse a name. During a syntax error, completion may use the last successful compilation. A diagnostic reports the first error from each compilation.
 
-## Lingkungan build
+## Build environment
 
-Compiler C dan C++ default berasal dari konfigurasi CMake. Atur `CC` dan `CXX` ke nama executable atau path tanpa argumen untuk menggantinya. Toolchain harus menerima `-std=c11`, `-fexceptions`, dan `-ffp-contract=off`. `ROOK_HOME` dapat diarahkan ke prefix hasil instalasi lengkap bila toolchain dipindahkan. Struktur standar memakai `bin`, `include/rook`, `lib`, dan `share/rook`.
+The CLI uses the compilers selected by CMake. To override them, set `CC` and `CXX` to executable names or paths without extra arguments. The C compiler must support `-std=c11`, `-fexceptions`, and `-ffp-contract=off`.
 
-Untuk menjalankan tes dengan sanitizer pada Linux, gunakan build terpisah.
-
-```sh
-cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DROOK_SANITIZE=ON
-cmake --build build-asan -j 2
-ctest --test-dir build-asan --output-on-failure -j 2
-```
+An installed CLI normally locates the SDK relative to itself. Set `ROOK_HOME` to a complete installation prefix only when overriding that layout. Unset it before switching between standalone Rook and Castrel. See the [development guide](../CONTRIBUTING.md) for sanitizer builds and dependency updates.
