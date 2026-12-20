@@ -46,15 +46,19 @@ struct ArrayAnalysis {
             step.b != test.b || constant(step.c) != 1 || test.b < f.params ||
             uses.definitions[test.b] != 2)
             return -1;
+        // A runtime length is safe if the loop bound is invariant and the
+        // final counter is its exact nonnegative iteration count.
+        if (uses.def[test.c] < 0 && !(test.c < f.params && uses.definitions[test.c] == 0))
+            return -1;
         int64_t n = constant(test.c);
-        if (n <= 0 || n > 131072) return -1;
         for (size_t pc = 0; pc < code.size(); ++pc) {
             if (int(pc) == head || int(pc) == end - 1) continue;
             if (branch(code[pc]) && (int(pc) < end || code[pc].imm < end)) return -1;
             if (int(pc) < end && code[pc].op == Op::Return) return -1;
         }
         buf.counter = test.b;
-        buf.length = size_t(n);
+        buf.limit = test.c;
+        buf.length = n > 0 && uint64_t(n) <= SIZE_MAX ? size_t(n) : 0;
         return end;
     }
 
@@ -161,7 +165,11 @@ void planArrays(const Function& f, const Uses& uses, FunctionPlan& info, const P
             width *= p.classes[it->second].fields.size();
         }
         std::vector<bool> borrowed(f.regs.size());
-        if (!analysis.prove(buf, borrowed) || buf.length > budget / width) continue;
+        if (!analysis.prove(buf, borrowed)) continue;
+        if (buf.length > budget / width) {
+            if (buf.counter < 0) continue;
+            buf.length = 0;
+        }
         budget -= width * buf.length;
         for (size_t j = 0; j < origins.size(); ++j) {
             if (origins[j] == root) info.arrays[j] = buf;
@@ -184,21 +192,29 @@ bool Body::arrayOp(size_t pc) const {
     if (!info.array(reg)) return false;
     const auto& buf = info.arrays[reg];
     std::string data = storage(buf.root);
+    auto length = buf.dynamic() ? local(buf.counter) : std::to_string(buf.length);
     if (i.op == Op::Array) {
         // An empty declaration can itself be the destination of a branch.
         if (i.args.empty()) out << "    ;\n";
         for (size_t j = 0; j < i.args.size(); ++j)
             out << "    " << data << "[" << j << "] = " << value(i.args[j]) << ";\n";
     } else if (i.op == Op::Length) {
-        out << "    " << local(i.a) << " = " << buf.length << ";\n";
+        out << "    " << local(i.a) << " = " << length << ";\n";
     } else if (i.op == Op::Push) {
+        if (buf.dynamic()) {
+            auto cap = "cap" + std::to_string(buf.root);
+            out << "    if (" << local(buf.counter) << " == " << cap << ") {\n";
+            location(i);
+            out << "        " << data << " = cv_grow_buffer(ctx, " << data << ", &" << cap
+                << ", sizeof(*" << data << "), " << local(buf.limit) << ");\n    }\n";
+        }
         out << "    " << data << "[" << local(buf.counter) << "] = " << value(i.b) << ";\n";
     } else {
         auto index = local(i.op == Op::Load ? i.c : i.b);
         if (!info.safe(pc)) {
-            out << "    if ((uint64_t)" << index << " >= " << buf.length << ") {\n";
+            out << "    if ((uint64_t)" << index << " >= (uint64_t)" << length << ") {\n";
             location(i);
-            out << "        cv_bounds_error(" << index << ", " << buf.length << ");\n    }\n";
+            out << "        cv_bounds_error(" << index << ", " << length << ");\n    }\n";
         }
         if (i.op == Op::Load)
             out << "    " << local(i.a) << " = " << (borrowed(i.a) ? "&" : "") << data << "["

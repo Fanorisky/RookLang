@@ -104,3 +104,12 @@ The portable default remains `-O2`. The best combination depends on the workload
 | retained | 16.7775 | 11.5512 | 103,323 | 103,323 |
 
 These two additional cases use the original SDK as their starting point. The first computes its capacity from the supplied seed. The second observes an object after its slot has been replaced. Both still allocate managed elements at this stage.
+
+## Runtime-sized contiguous buffers
+
+| Workload | Before | After | Allocations before | Allocations after |
+| --- | ---: | ---: | ---: | ---: |
+| dynamic | 18.2949 | 0.2648 | 13,423 | 1 |
+| retained | 11.5512 | 11.4716 | 103,323 | 103,323 |
+
+A single reservation now holds all records in the dynamic case. An input-dependent loop uses ordinary bounds checks and caller-owned references still prevent the optimization in the retained case.

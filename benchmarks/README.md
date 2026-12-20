@@ -9,7 +9,7 @@ python3 benchmarks/run.py --sdk build/sdk --vm --out build/baseline.json
 
 Repeat after rebuilding and reinstalling, changing the output to `build/candidate.json`. Run `python3 benchmarks/compare.py build/baseline.json build/candidate.json`. A changed checksum or screenshot fails the comparison. A median slowdown above 5% is reported and fails with `--strict`. Recheck small changes on an idle machine. CI should test correctness without gating on noisy wall-clock measurements.
 
-Use `--check-allocations` to check every sample of the local native kernels, including warmups. Pass native options separately, for example `--native-flag=-O3 --native-flag=--lto`. See [measured results](RESULTS.md) for the tradeoffs on one host.
+Use `--check-allocations` to check every sample of the local native kernels, including warmups. The dynamic case permits one allocation. The other local cases permit zero. The retained-reference and game cases report counts without enforcing an allocation limit. Pass native options separately, for example `--native-flag=-O3 --native-flag=--lto`. See [measured results](RESULTS.md) for the tradeoffs on one host.
 
 ## Workloads
 

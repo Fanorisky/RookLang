@@ -84,6 +84,8 @@ def errors():
          "index -1 out of bounds for length 2"),
         ("let a = [0, 1]; var n = 9223372036854775807; n += 1; print(a[n])",
          "index -9223372036854775808 out of bounds for length 2"),
+        ("let a: [Int] = []; let n = int(3.0); for i in 0..n { a.push(i) } a[n] = 2",
+         "index 3 out of bounds for length 3"),
         ("let a: [Int] = []; a.pop()", "empty array"),
         ('assert(false, "bad")', "assertion failed"),
         ("print(3 / 0)", "division by zero"),

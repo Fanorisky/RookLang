@@ -14,7 +14,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 KERNELS = sorted(p.stem for p in (ROOT / 'cases').glob('*.rook'))
-LOCAL_KERNELS = {'allocation', 'arithmetic', 'calls', 'entity', 'matrix', 'particles', 'replay', 'vector'}
+ALLOCATION_LIMITS = dict(allocation=0, arithmetic=0, calls=0, dynamic=1, entity=0,
+                         matrix=0, particles=0, replay=0, vector=0)
 GAMES = {'moonkeep': 550, 'relay': 820, 'citadel': 60}
 HEADER = """extern fn beginSample(unused: Int) -> Int
 extern fn endSample(result: Int)
@@ -111,8 +112,9 @@ def measure(name, commands, opts):
             if len(readings) != 1:
                 raise RuntimeError(f'{name} {label}: missing or duplicate timing sample\n{p.stderr}')
             result, ns, count, size, rss, *frames = map(int, readings[0].split()[1:])
-            if opts.check_allocations and label == 'native' and name in LOCAL_KERNELS and count:
-                raise ValueError(f'{name}: expected no native allocations, observed {count}')
+            limit = ALLOCATION_LIMITS.get(name)
+            if opts.check_allocations and label == 'native' and limit is not None and count > limit:
+                raise ValueError(f'{name}: expected at most {limit} native allocations, observed {count}')
             if len(frames) != GAMES.get(name, 0) or (frames and result != len(frames)):
                 raise ValueError(f"{name}: incorrect number of frames ({len(frames)})")
             answer = [result, p.stdout]
@@ -153,7 +155,7 @@ def main():
     parser.add_argument('--cases', choices=[*KERNELS, *GAMES], nargs='+')
     parser.add_argument('--native-flag', action='append', default=[])
     parser.add_argument('--check-allocations', action='store_true',
-                        help='fail on heap allocations in any local native kernel')
+                        help='enforce the allocation budget of each local native kernel')
     opts = parser.parse_args()
     if opts.samples <= 0 or opts.warmup < 0:
         parser.error('invalid sample or warmup count')
