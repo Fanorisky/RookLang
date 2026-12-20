@@ -1,0 +1,3 @@
+// unknown variable 'Still'
+import secret.choice
+fn main() { print(Still) }

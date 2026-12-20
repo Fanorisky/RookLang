@@ -314,6 +314,10 @@ CvValue rook_twice(CvContext* ctx, const CvValue* args, int count, void* data) {
     run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")
     assert run("./app").stdout == "42\n"
     assert "unbound" in run(rook, "run", path, code=1).stderr
+    Path("bindings.rook").write_text("namespace host\nextern fn twice(n: Int) -> Int")
+    path = source("import bindings as host\nfn main() { let f = host.twice; print(f(21)) }")
+    run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")
+    assert run("./app").stdout == "42\n"
 
 
 with tempfile.TemporaryDirectory(prefix="rook test ") as tmp:
