@@ -110,3 +110,22 @@ diff -qr examples/moonkeep/assets build/art-check
 `import three` menambahkan `Vec3`, `Face3D`, `Mesh3D`, dan `OrbitCamera`. Kamera melihat ke arah +Z dalam ruang kamera, sumbu Y mengarah ke atas. `mesh.block(x, y, z, w, h, depth, rgb)` menambahkan balok dengan pusat (x, y, z). Buat mesh satu kali. Di setiap `draw`, panggil `clear`, lalu `camera3d.draw(mesh)`.
 
 Untuk geometri sendiri, isi `mesh.vertices` dengan `Vec3` dan `mesh.faces` dengan `Face3D(a, b, c, rgb)` menggunakan indeks titik dari nol. `quad` menyusun dua segitiga. Fungsi dasar `triangle3D` menerima tiga tripel XYZ di ruang kamera, panjang fokus dalam piksel, dan warna. Rasterizer software memotong pada z = 0,05 dan membandingkan kedalaman terbalik per piksel. Kedua sisi segitiga terlihat. Material memakai warna datar. Lihat [Citadel](../examples/citadel.rook).
+
+## Event bertipe
+
+```rook
+import game.events as events
+
+fn main() {
+    let score = events.Signal<Int>()
+    var total = 0
+    let id = score.connect(fn(points: Int) { total += points })
+    score.once(fn(points: Int) { print("Pertama ${points}") })
+    score.emit(3)
+    score.emit(5)
+    score.disconnect(id)
+    print(total)
+}
+```
+
+`connect` dan `once` mengembalikan ID milik signal tersebut. Listener dipanggil sesuai urutan pendaftaran. `once` dilepas sebelum callback dipanggil, termasuk bila callback memicu event lain. `disconnect(id)` langsung menonaktifkan listener dan mengembalikan true bila ID masih aktif. `clear()` melepas semuanya. Listener yang ditambahkan saat pemrosesan baru aktif pada `emit` berikutnya. Lihat [implementasi](../lib/game/events.rook).
