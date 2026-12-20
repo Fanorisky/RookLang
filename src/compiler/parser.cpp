@@ -269,6 +269,29 @@ class Parser {
         eat("public");
         return Access::Public;
     }
+    Object contract(bool trait) {
+        Object obj{};
+        obj.flavor = trait ? Flavor::Trait : Flavor::Interface;
+        obj.name = id();
+        want("{");
+        while (!eat("}")) {
+            eat("public");
+            want("fn");
+            Fn fn{};
+            fn.name = id();
+            parameters(fn);
+            if (eat("->")) fn.result = type();
+            if (is("{")) {
+                if (!trait) error("use trait for a default method");
+                fn.body = block();
+            } else {
+                fn.required = true;
+                end();
+            }
+            obj.methods.push_back(std::move(fn));
+        }
+        return obj;
+    }
     Object enumeration() {
         Object obj{};
         obj.flavor = Flavor::Enum;
@@ -291,6 +314,9 @@ class Parser {
         if (ts[at - 1].text == "struct") obj.flavor = Flavor::Struct;
         obj.name = id();
         if (eat("extends")) obj.base = id().text;
+        if (eat("implements")) do {
+                obj.implements.push_back(id().text);
+            } while (eat(","));
         want("{");
         while (!eat("}")) {
             auto access = visibility();
@@ -335,7 +361,11 @@ class Parser {
                     t.text += "/" + id().text;
                 end();
                 m.imports.push_back(t);
-            } else if (eat("enum"))
+            } else if (eat("interface"))
+                m.objects.push_back(contract(false));
+            else if (eat("trait"))
+                m.objects.push_back(contract(true));
+            else if (eat("enum"))
                 m.objects.push_back(enumeration());
             else if (eat("class") || eat("struct"))
                 m.objects.push_back(object());

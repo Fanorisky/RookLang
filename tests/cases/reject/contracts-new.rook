@@ -1,0 +1,3 @@
+// cannot instantiate
+interface A {}
+fn main() { A() }

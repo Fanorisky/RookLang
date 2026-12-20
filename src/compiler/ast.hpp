@@ -50,7 +50,7 @@ struct Fn {
     std::string result = "Void";
     std::vector<Stmt> body;
     Access access = Access::Public;
-    bool overrideMethod = false, external = false;
+    bool overrideMethod = false, external = false, required = false;
 };
 struct Field {
     Token name;
@@ -63,11 +63,12 @@ struct Variant {
     std::vector<Slot> params;
     size_t offset = 0;
 };
-enum class Flavor { Class, Struct, Enum };
+enum class Flavor { Class, Struct, Enum, Interface, Trait };
 struct Object {
     Flavor flavor = Flavor::Class;
     Token name;
     std::string base;
+    std::vector<std::string> implements;
     std::vector<Field> fields;
     std::vector<Fn> methods;
     std::optional<Fn> constructor;

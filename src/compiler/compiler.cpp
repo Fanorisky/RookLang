@@ -65,6 +65,52 @@ int Compilation::declare(const ast::Fn& f, int owner) {
     bodies.push_back({&f, nullptr, owner});
     return index;
 }
+void Compilation::contracts(int id, int depth) {
+    auto& cls = p.classes[id];
+    const auto& obj = *objects[id];
+    std::vector<int> contracts;
+    std::map<std::string, const ast::Fn*> defaults;
+    for (auto& name : obj.implements) {
+        int contract = p.classId(name);
+        if (contract < 0 || !p.classes[contract].abstract)
+            fail(obj.name.loc, "expected interface or trait '" + name + "'");
+        layout(contract, depth + 1);
+        if (std::ranges::find(contracts, contract) != contracts.end() ||
+            std::ranges::any_of(cls.contracts, [&](auto& impl) { return impl.id == contract; }))
+            fail(obj.name.loc, "duplicate contract '" + name + "'");
+        contracts.push_back(contract);
+        for (auto& fn : objects[contract]->methods) {
+            if (fn.required || method(id, fn.name.text) >= 0) continue;
+            if (!defaults.emplace(fn.name.text, &fn).second)
+                fail(obj.name.loc, "conflicting trait defaults for '" + fn.name.text +
+                                       "', implement it explicitly");
+        }
+    }
+    for (auto& [name, fn] : defaults) {
+        if (field(id, name) >= 0)
+            fail(obj.name.loc, "field conflicts with trait method '" + name + "'");
+        cls.methods.push_back(declare(*fn, id));
+    }
+    for (int contract : contracts) {
+        Contract impl{contract, {}};
+        for (auto& signature : objects[contract]->methods) {
+            auto name = signature.name.text;
+            int slot = method(id, name);
+            if (slot < 0)
+                fail(obj.name.loc,
+                     cls.name + " must implement " + objects[contract]->name.text + "." + name);
+            auto& fn = *bodies[cls.methods[slot]].fn;
+            if (fn.access != ast::Access::Public)
+                fail(fn.name.loc, "contract method must be public");
+            bool ok = fn.result == signature.result && fn.params.size() == signature.params.size();
+            for (size_t j = 0; ok && j < fn.params.size(); ++j)
+                ok = fn.params[j].type == signature.params[j].type;
+            if (!ok) fail(fn.name.loc, "contract signature mismatch for '" + name + "'");
+            impl.slots.push_back(slot);
+        }
+        cls.contracts.push_back(std::move(impl));
+    }
+}
 void Compilation::layout(int i, int depth) {
     if (state[i] == 2) return;
     const auto& obj = *objects[i];
@@ -79,10 +125,13 @@ void Compilation::layout(int i, int depth) {
             fail(obj.name.loc, "enum cannot be extended");
         if (obj.flavor == ast::Flavor::Struct || objects[base]->flavor == ast::Flavor::Struct)
             fail(obj.name.loc, "struct cannot participate in inheritance");
+        if (p.classes[base].abstract)
+            fail(obj.name.loc, "use implements for an interface or trait");
         layout(base, depth + 1);
         cls.base = base;
         cls.fields = p.classes[base].fields;
         cls.methods = p.classes[base].methods;
+        cls.contracts = p.classes[base].contracts;
         defaults[i] = defaults[base];
         fieldAccess[i] = fieldAccess[base];
     }
@@ -159,6 +208,7 @@ void Compilation::layout(int i, int depth) {
             cls.methods.push_back(func);
         }
     }
+    contracts(i, depth);
     state[i] = 2;
 }
 // Emit one pair of helper functions per value type. Nested structs call their
@@ -187,6 +237,8 @@ void Compilation::link(bool requireMain) {
             if (reserved(name) || p.classId(name) >= 0)
                 fail(obj.name.loc, "duplicate class '" + name + "'");
             p.classes.push_back({name, -1, {}, {}});
+            p.classes.back().abstract =
+                obj.flavor == ast::Flavor::Interface || obj.flavor == ast::Flavor::Trait;
             objects.push_back(&obj);
         }
     copies.resize(objects.size(), -1);
@@ -210,7 +262,7 @@ void Compilation::link(bool requireMain) {
     } else if (requireMain)
         fail({}, "expected entry point 'fn main()'");
     for (size_t i = 0; i < p.functions.size(); ++i)
-        lower(int(i));
+        if (bodies[i].owner < 0 || !p.classes[bodies[i].owner].abstract) lower(int(i));
 }
 Program compile(const fs::path& input, const CompileOptions& opts) {
     Compilation c;

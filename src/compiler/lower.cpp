@@ -318,6 +318,9 @@ class Lower {
             methodAccess(p.classes[cls].methods[slot]);
             args.push_back(obj);
             const auto& fn = p.functions[p.classes[cls].methods[slot]];
+            if (p.classes[cls].abstract)
+                return invoke(Op::Dispatch, p.classes[cls].methods[slot], fn.result,
+                              paramTypes(fn, 1));
             return invoke(Op::Virtual, slot, fn.result, paramTypes(fn, 1));
         }
         if (target.kind != E::Name) error("expected a function, class or method");
@@ -333,6 +336,8 @@ class Lower {
         }
         int cls = p.classId(name);
         if (cls >= 0) {
+            if (p.classes[cls].abstract)
+                error("cannot instantiate interface or trait '" + name + "'");
             if (c.objects[cls]->flavor == Flavor::Enum) error("construct an enum variant instead");
             int ctor = c.constructors[cls];
             if (ctor >= 0) {

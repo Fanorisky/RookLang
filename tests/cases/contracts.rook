@@ -1,0 +1,32 @@
+interface Actor {
+    fn id() -> Int
+}
+trait Scored {
+    fn score() -> Int
+    fn bonus() -> Int { return this.score() * 2 }
+}
+class Hero implements Actor, Scored {
+    var points: Int
+    fn id() -> Int { return 1 }
+    fn score() -> Int { return this.points }
+}
+class Boss extends Hero {
+    override fn score() -> Int { return this.points + 2 }
+}
+struct Coin implements Scored {
+    var amount: Int
+    fn score() -> Int { return this.amount }
+    fn bonus() -> Int { return 1 }
+}
+fn points(x: Scored) -> Int { return x.bonus() }
+fn main() {
+    let hero = Hero(5)
+    let actor: Actor = hero
+    assert(actor == hero && actor.id() == 1, "identity")
+    let actors: [Scored] = [hero, Boss(4), Coin(8)]
+    hero.points += 2
+    assert(points(actors[0]) == 14, "default method")
+    assert(points(actors[1]) == 12, "override")
+    assert(points(actors[2]) == 1, "own implementation")
+    print("ok")
+}
