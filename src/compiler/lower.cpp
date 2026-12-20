@@ -3,6 +3,7 @@
 #include <bit>
 #include <charconv>
 #include <cmath>
+#include <set>
 
 namespace rook {
 namespace {
@@ -363,10 +364,144 @@ class Lower {
         if (int dst = variant(target, &e); dst >= 0) return dst;
         error("unknown function '" + name + "'");
     }
+    // Emit a tag test before reading the variant payload. Failed tests all jump
+    // to the next arm, where bindings from this arm are no longer in scope.
+    bool pattern(const Expr& pat, int subject, std::vector<int>& failures, bool root, bool last,
+                 std::string& key) {
+        Site site(*this, pat.token.loc);
+        auto test = [&](int r) { failures.push_back(emit(Op::Unless, r)); };
+        if (pat.kind == E::Name && pat.token.text == "_") {
+            key = "_";
+            return true;
+        }
+        auto t = type(subject);
+        int cls = p.classId(t);
+        bool enumeration = cls >= 0 && c.objects[cls]->flavor == Flavor::Enum;
+        if (enumeration) {
+            const auto& head = pat.kind == E::Call ? pat.children[0] : pat;
+            if (head.kind == E::Member &&
+                (head.children[0].kind != E::Name || head.children[0].token.text != t))
+                error("pattern qualifier must be " + t);
+            auto& variants = c.objects[cls]->variants;
+            for (size_t j = 0; j < variants.size(); ++j) {
+                auto& item = variants[j];
+                if ((head.kind != E::Name && head.kind != E::Member) ||
+                    head.token.text != item.name.text)
+                    continue;
+                key = item.name.text;
+                if (pat.kind == E::Call)
+                    arity(pat, item.params.size());
+                else if (!item.params.empty())
+                    error("missing payload bindings in pattern");
+                if (!last) {
+                    int tag = tagOf(subject);
+                    test(binary("==", tag, literal("Int", Op::Int, j)));
+                }
+                bool complete = true;
+                for (size_t k = 0; k < item.params.size(); ++k) {
+                    std::string sub;
+                    int field = payload(subject, item, k);
+                    pattern(pat.children[k + 1], field, failures, false, false, sub);
+                    if (sub != "_") complete = false;
+                }
+                return complete;
+            }
+        }
+        if (!root && pat.kind == E::Name) {
+            key = "_";
+            bind(pat.token.text, t, false, subject);
+            return true;
+        }
+        if (enumeration) error("unknown variant '" + pat.token.text + "' for " + t);
+        if (pat.kind != E::Int && pat.kind != E::Bool && pat.kind != E::String &&
+            !(pat.kind == E::Unary && pat.token.text == "-" && pat.children.front().kind == E::Int))
+            error("expected literal or '_' pattern");
+        key = pat.kind == E::Unary ? "-" + pat.children[0].token.text : pat.token.text;
+        if (pat.kind == E::String) key = "str:" + key;
+        int literalReg = value(pat, t);
+        if (!last) test(binary("==", subject, literalReg));
+        return true;
+    }
+    std::pair<int, bool> match(const Expr& e, const std::string& expected, bool statementMode) {
+        int subject = value(e.children[0]);
+        auto t = type(subject);
+        int cls = p.classId(t);
+        std::set<std::string> missing, covered;
+        if (t == "Bool")
+            missing = {"true", "false"};
+        else if (cls >= 0 && c.objects[cls]->flavor == Flavor::Enum) {
+            for (auto& v : c.objects[cls]->variants)
+                missing.insert(v.name.text);
+        } else if (t == "Int" || t == "String")
+            missing.insert("_");
+        else
+            error("match requires an enum, Bool, Int or String");
+        std::vector<int> done, failures;
+        int result = -1;
+        std::string resultType = expected == "*" ? "" : expected;
+        bool allReturn = true;
+        for (size_t i = 1; i < e.children.size(); ++i) {
+            const auto& arm = e.children[i];
+            Site site(*this, arm.token.loc);
+            if (missing.empty()) error("unreachable match arm");
+            for (int j : failures)
+                patch(j);
+            failures.clear();
+            scopes.emplace_back();
+            std::string key;
+            bool guarded = arm.children.size() == 3;
+            bool complete =
+                pattern(arm.children[0], subject, failures, true, i + 1 == e.children.size(), key);
+            if (covered.contains(key)) error("duplicate pattern '" + key + "'");
+            if (guarded) {
+                int guard = value(arm.children[1], "Bool");
+                failures.push_back(emit(Op::Unless, guard));
+            } else if (complete) {
+                covered.insert(key);
+                if (key == "_")
+                    missing.clear();
+                else
+                    missing.erase(key);
+            }
+            const auto& branch = arm.children.back();
+            bool terminal = false;
+            if (statementMode) {
+                if (branch.kind == E::Block)
+                    terminal = block(branch.body, false);
+                else if (branch.kind == E::Match)
+                    terminal = match(branch, {}, true).second;
+                else if (branch.kind == E::Call)
+                    expr(branch);
+                else
+                    error("statement arm requires a call or block");
+            } else {
+                if (branch.kind == E::Block) error("match value requires expression arms");
+                int r = value(branch, resultType);
+                if (resultType.empty()) resultType = type(r);
+                if (result < 0) result = reg(resultType);
+                emit(Op::Move, result, r);
+            }
+            scopes.pop_back();
+            if (!terminal) {
+                allReturn = false;
+                if (i + 1 < e.children.size()) done.push_back(emit(Op::Jump));
+            }
+        }
+        if (!missing.empty()) error("non-exhaustive match, missing '" + *missing.begin() + "'");
+        if (!failures.empty()) error("last match arm must be exhaustive");
+        for (int j : done)
+            patch(j);
+        return {result, allReturn};
+    }
     int expr(const Expr& e, const std::string& expected = {}) {
         auto& s = e.token.text;
         auto& x = e.children;
         switch (e.kind) {
+        case E::Match:
+            return match(e, expected, false).first;
+        case E::Block:
+        case E::Arm:
+            error("unexpected match arm");
         case E::Int: {
             int64_t n = 0;
             bool hex = s.starts_with("0x") || s.starts_with("0X");
@@ -557,6 +692,7 @@ class Lower {
             assign(s);
             break;
         case S::Eval:
+            if (x[0].kind == E::Match) return match(x[0], {}, true).second;
             if (x[0].kind != E::Call) error("only calls can be used as expression statements");
             expr(x[0]);
             break;

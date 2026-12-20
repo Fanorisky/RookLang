@@ -23,3 +23,20 @@ Deklarasikan `operator +(other: Point) -> Point { ... }` sebagai method. Penerim
 ## Enum dengan payload
 
 `enum Action { Idle, Run(speed: Float), Attack(damage: Int) }` mendefinisikan tiga varian. Buat nilai dengan `Action.Idle` atau `Action.Run(2.5)`. Nama varian unik bisa dipakai tanpa nama enum. Field `.tag` hanya bisa dibaca, dimulai dari nol menurut urutan deklarasi. Kesetaraan memeriksa tag dan payload. Tipe data rekursif seperti `enum Chain { Empty, Next(n: Int, tail: Chain) }` juga didukung.
+
+## Pattern matching
+
+```rook
+enum Action { Idle, Run(speed: Float), Attack(damage: Int) }
+fn label(a: Action) -> String {
+    return match a {
+        Idle => "stay"
+        Run(speed) if speed > 5 => "sprint"
+        Run(_) => "walk"
+        Attack(n) => "hit ${n}"
+    }
+}
+fn main() { print(label(Attack(4))) }
+```
+
+Subjek dievaluasi sekali. Cabang pertama yang cocok dipakai. `match` sebagai nilai membutuhkan ekspresi dengan tipe hasil yang cocok. Sebagai pernyataan, gunakan pemanggilan fungsi atau blok. Pola mendukung enum bersarang, literal Int, Bool, String, dan wildcard `_`. Cabang dengan guard atau pola payload yang membatasi nilai memerlukan cabang cadangan. Int dan String membutuhkan wildcard. Lihat [contoh lengkap](../tests/cases/match.rook).
