@@ -1,0 +1,20 @@
+struct Motion {
+    var x: Float
+    var velocity: Float
+}
+
+fn main() {
+    let n = beginSample(0)
+    let count = 1024 + n * 32
+    let bodies: [Motion] = []
+    for i in 0..count { bodies.push(Motion(i, (i % 11) * 0.25)) }
+    for tick in 0..96 {
+        for i in 0..bodies.length {
+            bodies[i].x += bodies[i].velocity
+            bodies[i].velocity -= 0.0625
+        }
+    }
+    var sum = 0.0
+    for body in bodies { sum += body.x }
+    endSample(int(sum))
+}

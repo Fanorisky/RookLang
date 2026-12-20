@@ -76,6 +76,26 @@ int main(void) {
     for (int i = 0; i < 2048; ++i)
         total += p[i].x + p[i].y;
     endSample((int64_t)total);
+#elif defined(DYNAMIC)
+    typedef struct {
+        double x, velocity;
+    } Motion;
+    int64_t count = 1024 + n * 32;
+    Motion* bodies = (Motion*)benchAlloc(sizeof(Motion) * count);
+    for (int64_t i = 0; i < count; ++i) {
+        bodies[i].x = (double)i;
+        bodies[i].velocity = (i % 11) * 0.25;
+    }
+    for (int tick = 0; tick < 96; ++tick)
+        for (int64_t i = 0; i < count; ++i) {
+            bodies[i].x += bodies[i].velocity;
+            bodies[i].velocity -= 0.0625;
+        }
+    double sum = 0;
+    for (int64_t i = 0; i < count; ++i)
+        sum += bodies[i].x;
+    free(bodies);
+    endSample((int64_t)sum);
 #elif defined(ENTITY)
 #ifdef __cplusplus
     Entity actor(n);
@@ -109,23 +129,35 @@ int main(void) {
     for (int64_t i = 0; i < 200000; ++i)
         n = mix(n, i);
     endSample(n);
-#elif defined(ALLOCATION)
+#elif defined(ALLOCATION) || defined(RETAINED)
     Node* live[128];
     for (int i = 0; i < 128; ++i) {
         live[i] = (Node*)benchAlloc(sizeof(Node));
         live[i]->value = n + i;
     }
     int64_t sum = 0;
+#ifdef RETAINED
+    Node* held = live[0];
+#endif
     for (int i = 0; i < 50000; ++i) {
         int slot = i % 128;
         Node* old = live[slot];
         sum += old->value;
         live[slot] = (Node*)benchAlloc(sizeof(Node));
         live[slot]->value = old->value + 3;
-        free(old);
+#ifdef RETAINED
+        if (old == held)
+            ++sum;
+        else
+#endif
+            free(old);
     }
     for (int i = 0; i < 128; ++i)
         free(live[i]);
+#ifdef RETAINED
+    sum += held->value;
+    free(held);
+#endif
     endSample(sum);
 #elif defined(REPLAY)
     int64_t keys[] = {1, 1, 0, -1, 1, 0, 0, -1, -1, 1, -1, 0, 1, 1, 0, 0};
