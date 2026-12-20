@@ -15,3 +15,11 @@ add_test(NAME install_and_embed COMMAND ${CMAKE_COMMAND}
     "-Dcc=${CMAKE_C_COMPILER}" "-Dcxx=${CMAKE_CXX_COMPILER}" "-Dlink_flags=${host_link_flags}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/host.cmake")
 set_tests_properties(install_and_embed PROPERTIES TIMEOUT 180)
+
+file(GLOB language_cases CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cases/*.rook")
+foreach(path IN LISTS language_cases)
+    get_filename_component(name "${path}" NAME_WE)
+    add_test(NAME syntax_${name} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cases.py
+        $<TARGET_FILE:rook> $<TARGET_FILE:castlevm> ${name})
+    set_tests_properties(syntax_${name} PROPERTIES TIMEOUT 180)
+endforeach()

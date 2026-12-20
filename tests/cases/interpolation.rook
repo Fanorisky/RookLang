@@ -1,0 +1,12 @@
+fn take(scores: [Int]) -> Int { return scores.pop() }
+
+fn main() {
+    let scores = [3, 7]
+    let name = "Rook"
+    let s = "${name} ${take(scores)}:${take(scores)} / ${1 + 2 * 3}"
+    assert(s == "Rook 7:3 / 7", s)
+    assert("${"nested ${true}"}!" == "nested true!", "nested strings")
+    assert("a \${name} {x} $4" == "a $" + "{name} {x} $4", "escapes")
+    assert("${"a}b"}".length == 3, "literal braces")
+    print("ok")
+}
