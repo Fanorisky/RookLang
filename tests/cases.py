@@ -30,6 +30,8 @@ with tempfile.TemporaryDirectory(prefix="rook-case-") as tmp:
         result = run(*command, "--limit", "5000000", "--headless")
         if result.stdout != "ok\n":
             raise AssertionError(f"{command} emitted {result.stdout!r}")
+    if run(executable, "--headless").stdout != "ok\n":
+        raise AssertionError("optimized native result differs from the checked paths")
     for path in sorted((cases / "reject").glob(name + "-*.rook")):
         expected = path.read_text().splitlines()[0].removeprefix("// ")
         err = run(rook, "check", path, status=1).stderr
