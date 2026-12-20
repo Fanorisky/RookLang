@@ -1,4 +1,5 @@
 #include "compiler.hpp"
+#include "rook/castle.h"
 #include <algorithm>
 #include <bit>
 #include <charconv>
@@ -132,9 +133,15 @@ class Lower {
         auto t = type(r);
         if (t == "Void") error("expected a value, got Void");
         if (expected.empty() || expected == "*" || p.assignable(t, expected)) return r;
-        if (t == "Int" && expected == "Float") {
+        if ((t == "Int" || t == "Float32") && expected == "Float") {
             int dst = reg("Float");
-            emit(Op::Widen, dst, r);
+            emit(t == "Int" ? Op::Widen : Op::WidenF32, dst, r);
+            return dst;
+        }
+        if (t == "Int" && expected == "Float32") {
+            int wide = coerce(r, "Float");
+            int dst = reg("Float32");
+            emit(Op::Builtin, dst, -1, -1, CV_ToFloat32, {wide});
             return dst;
         }
         error("expected " + displayType(expected) + ", got " + displayType(t));
@@ -170,11 +177,15 @@ class Lower {
     int binary(const std::string& op, int lhs, int rhs) {
         if (int custom = overload(op, lhs, rhs); custom >= 0) return custom;
         auto lt = type(lhs), rt = type(rhs);
-        if (lt == "Int" && rt == "Float") {
+        auto promotes = [](const std::string& from, const std::string& to) {
+            return (from == "Int" && (to == "Float" || to == "Float32")) ||
+                   (from == "Float32" && to == "Float");
+        };
+        if (promotes(lt, rt)) {
             lhs = coerce(lhs, rt);
             lt = rt;
         }
-        if (lt == "Float" && rt == "Int") {
+        if (promotes(rt, lt)) {
             rhs = coerce(rhs, lt);
             rt = lt;
         }
@@ -195,16 +206,20 @@ class Lower {
             return dst;
         }
         if (lt == rt && lt == "String" && op == "+") return result(lt, Op::Concat);
-        if (lt == rt && (lt == "Int" || lt == "Float")) {
-            bool i = lt == "Int";
-            if (op == "+") return result(lt, i ? Op::AddI : Op::AddF);
-            if (op == "-") return result(lt, i ? Op::SubI : Op::SubF);
-            if (op == "*") return result(lt, i ? Op::MulI : Op::MulF);
-            if (op == "/") return result(lt, i ? Op::DivI : Op::DivF);
-            if (i && op == "%") return result(lt, Op::ModI);
+        if (lt == rt && (lt == "Int" || lt == "Float" || lt == "Float32")) {
+            auto numeric = [&](Op integer, Op wide, Op single) {
+                return lt == "Int" ? integer : lt == "Float" ? wide : single;
+            };
+            if (op == "+") return result(lt, numeric(Op::AddI, Op::AddF, Op::AddF32));
+            if (op == "-") return result(lt, numeric(Op::SubI, Op::SubF, Op::SubF32));
+            if (op == "*") return result(lt, numeric(Op::MulI, Op::MulF, Op::MulF32));
+            if (op == "/") return result(lt, numeric(Op::DivI, Op::DivF, Op::DivF32));
+            if (lt == "Int" && op == "%") return result(lt, Op::ModI);
             if (op == ">" || op == ">=") std::swap(lhs, rhs);
-            if (op == "<" || op == ">") return result("Bool", i ? Op::LessI : Op::LessF);
-            if (op == "<=" || op == ">=") return result("Bool", i ? Op::LeI : Op::LeF);
+            if (op == "<" || op == ">")
+                return result("Bool", numeric(Op::LessI, Op::LessF, Op::LessF32));
+            if (op == "<=" || op == ">=")
+                return result("Bool", numeric(Op::LeI, Op::LeF, Op::LeF32));
         }
         error("operator '" + op + "' is undefined for " + lt + " and " + rt);
     }
@@ -724,6 +739,13 @@ class Lower {
                 error("float literal out of range");
             return literal("Float", Op::Float, std::bit_cast<int64_t>(n));
         }
+        case E::Float32: {
+            float n = 0;
+            if (std::from_chars(s.data(), s.data() + s.size(), n).ec != std::errc{} ||
+                !std::isfinite(n))
+                error("Float32 constant out of range");
+            return literal("Float32", Op::Float32, std::bit_cast<uint32_t>(n));
+        }
         case E::String: {
             auto [it, newString] = c.strings.emplace(s, int(p.strings.size()));
             if (newString) p.strings.push_back(s);
@@ -771,6 +793,8 @@ class Lower {
                 emit(Op::Not, dst, src);
             else if (s == "-" && (t == "Int" || t == "Float"))
                 emit(t == "Int" ? Op::NegI : Op::NegF, dst, src);
+            else if (s == "-" && t == "Float32")
+                emit(Op::NegF32, dst, src);
             else
                 error("invalid unary '" + s + "' on " + t);
             return dst;

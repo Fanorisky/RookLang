@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Compile numeric operations, local records, direct calls, and eligible arrays to typed C11 code. Keep instruction accounting available through `--profile` and `--limit`.
+- Tune native builds and bundles with `-O2`, `-O3`, `--lto`, and `--cpu-native`.
+- Use `Float32` for single-precision calculations and compact native storage. The compiler emits RBC 4 and accepts bytecode versions 1 through 4.
+- Measure runtime, allocations, memory use, and frame times with the [benchmark suite](benchmarks/README.md).
+
 ## 1.0.0
 
 Rook provides a statically typed language, a compiler, a standard library, and development tools for Linux.

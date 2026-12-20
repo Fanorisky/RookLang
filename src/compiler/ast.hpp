@@ -22,6 +22,7 @@ inline std::string functionType(const std::string& result, const std::vector<Slo
 enum class E {
     Int,
     Float,
+    Float32,
     Bool,
     String,
     Name,

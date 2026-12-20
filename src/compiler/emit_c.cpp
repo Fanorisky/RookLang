@@ -55,6 +55,9 @@ void emit(const native::Body& body, size_t pc, bool fast) {
     case Op::Float:
         out << dst << "rook_float(UINT64_C(" << uint64_t(k) << "))";
         break;
+    case Op::Float32:
+        out << dst << "rook_float32(UINT32_C(" << uint64_t(k) << "))";
+        break;
     case Op::String:
         out << dst << "cv_string(ctx, " << quote(p.strings[k]) << ")";
         break;
@@ -63,6 +66,9 @@ void emit(const native::Body& body, size_t pc, bool fast) {
         break;
     case Op::Widen:
         out << dst << "cv_float((double)" << b << ".i)";
+        break;
+    case Op::WidenF32:
+        out << dst << "cv_float((double)" << b << ".f32)";
         break;
     case Op::AddI:
         out << dst << "cv_add(" << b << ", " << c << ")";
@@ -85,17 +91,32 @@ void emit(const native::Body& body, size_t pc, bool fast) {
     case Op::AddF:
         out << dst << "cv_float(" << b << ".f + " << c << ".f)";
         break;
+    case Op::AddF32:
+        out << dst << "cv_float32(" << b << ".f32 + " << c << ".f32)";
+        break;
     case Op::SubF:
         out << dst << "cv_float(" << b << ".f - " << c << ".f)";
+        break;
+    case Op::SubF32:
+        out << dst << "cv_float32(" << b << ".f32 - " << c << ".f32)";
         break;
     case Op::MulF:
         out << dst << "cv_float(" << b << ".f * " << c << ".f)";
         break;
+    case Op::MulF32:
+        out << dst << "cv_float32(" << b << ".f32 * " << c << ".f32)";
+        break;
     case Op::DivF:
         out << dst << "cv_fdiv(" << b << ", " << c << ")";
         break;
+    case Op::DivF32:
+        out << dst << "cv_fdiv32(" << b << ", " << c << ")";
+        break;
     case Op::NegF:
         out << dst << "cv_float(-" << b << ".f)";
+        break;
+    case Op::NegF32:
+        out << dst << "cv_float32(-" << b << ".f32)";
         break;
     case Op::Concat:
         out << dst << "cv_concat(ctx, " << b << ", " << c << ")";
@@ -112,8 +133,14 @@ void emit(const native::Body& body, size_t pc, bool fast) {
     case Op::LessF:
         out << dst << "cv_bool(" << b << ".f < " << c << ".f)";
         break;
+    case Op::LessF32:
+        out << dst << "cv_bool(" << b << ".f32 < " << c << ".f32)";
+        break;
     case Op::LeF:
         out << dst << "cv_bool(" << b << ".f <= " << c << ".f)";
+        break;
+    case Op::LeF32:
+        out << dst << "cv_bool(" << b << ".f32 <= " << c << ".f32)";
         break;
     case Op::Not:
         out << dst << "cv_bool(!" << b << ".i)";
@@ -191,7 +218,7 @@ void emit(const native::Body& body, size_t pc, bool fast) {
     out << ";\n";
     if (fast && ins.op != Op::Return && body.scalar(ins.a))
         out << "    " << native::local(ins.a) << " = " << reg(ins.a)
-            << (f.regs[ins.a].type == "Float" ? ".f" : ".i") << ";\n";
+            << native::scalarMember(f.regs[ins.a].type) << ";\n";
 }
 
 void functions(const Program& p, std::ostream& out, const native::Plan& plan, bool optimize) {
@@ -231,16 +258,11 @@ void functions(const Program& p, std::ostream& out, const native::Plan& plan, bo
                 continue;
             }
             out << "    ";
-            if (f.result != "Void")
-                out << "return "
-                    << (f.result == "Float"  ? "cv_float"
-                        : f.result == "Bool" ? "cv_bool"
-                                             : "cv_int")
-                    << "(";
+            if (f.result != "Void") out << "return " << native::scalarBox(f.result) << "(";
             out << "k" << i << "(";
             for (int j = 0; j < f.params; ++j) {
                 if (j) out << ", ";
-                out << "params[" << j << "]" << (f.regs[j].type == "Float" ? ".f" : ".i");
+                out << "params[" << j << "]" << native::scalarMember(f.regs[j].type);
             }
             out << (f.result == "Void" ? ");\n    return cv_void();\n" : "));\n") << "}\n";
             continue;
@@ -279,6 +301,11 @@ static inline CvValue rook_float(uint64_t bits) {
     double value;
     memcpy(&value, &bits, sizeof(value));
     return cv_float(value);
+}
+static inline CvValue rook_float32(uint32_t bits) {
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return cv_float32(value);
 }
 )";
     out << "static const char* const files[] = {\n";

@@ -7,13 +7,14 @@ namespace rook {
 namespace {
 using namespace ast;
 bool scalar(const std::string& t) {
-    return t == "Int" || t == "Float" || t == "Bool" || t == "String";
+    return t == "Int" || t == "Float" || t == "Float32" || t == "Bool" || t == "String";
 }
 bool pureBuiltin(int64_t op) {
     switch (op) {
     case CV_Str:
     case CV_ToInt:
     case CV_ToFloat:
+    case CV_ToFloat32:
     case CV_Assert:
     case CV_Sqrt:
     case CV_Sin:
@@ -47,6 +48,10 @@ CvValue record(CvContext* ctx, const CvValue* args, int, void* data) {
     case CV_FLOAT:
         if (!std::isfinite(v.f)) throw std::runtime_error("non-finite constant");
         dest.kind = E::Float;
+        break;
+    case CV_FLOAT32:
+        if (!std::isfinite(v.f32)) throw std::runtime_error("non-finite constant");
+        dest.kind = E::Float32;
         break;
     case CV_STRING:
         dest.kind = E::String;

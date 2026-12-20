@@ -200,3 +200,22 @@ The VM and C ABI now share the same checked implementations of field access, arr
 | vector | 47.2297 | 41.4439 |
 
 The retained-reference case initially regressed by 8.4%. A second run reversed the starting order and used 100 samples. The median fell from 14.79 to 13.64 ms in that run. The replay median fell from 61.45 to 59.57 ms and the allocation median from 13.84 to 12.37 ms.
+
+## Numeric widths
+
+A C11 prototype compared 32-bit and 64-bit operations with five warmups and 50 measured samples in rotating order. The narrower integer variants were slower for calls (1.0179 to 1.1674 ms) and entity updates (0.8791 to 1.0285 ms). The single-precision matrix kernel improved from 0.1107 to 0.0433 ms. Single precision also reduced buffer storage by half.
+
+Precision matters for long-running simulations. Adding one sixtieth of a second 216,000 times produced 3,597.206787 seconds in binary32 and 3,600.000000018 seconds in binary64. Rook retains 64-bit `Int` and `Float` and makes `Float32` explicit. Existing local array and value optimizations already avoid allocation in the bounded cases without additional syntax.
+
+The next table compares actual Rook programs with matched C and C++ references. All three use binary64 totals. Each program ran three warmups and 30 measurements. The inputs keep each checksum exactly representable at either precision.
+
+| Workload | C11 | C++20 | Rook native | CastleVM | Native bytes allocated |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| matrix | 0.0931 | 0.0975 | 0.1031 | 36.6357 | 0 |
+| matrix32 | 0.0479 | 0.0697 | 0.0789 | 40.2911 | 0 |
+| particles | 0.4001 | 0.4050 | 0.3703 | 61.4607 | 0 |
+| particles32 | 0.4255 | 0.4017 | 0.3091 | 64.6095 | 0 |
+| dynamic | 0.2179 | 0.2030 | 0.2036 | 27.1843 | 26,624 |
+| dynamic32 | 0.1938 | 0.1983 | 0.2099 | 31.8308 | 13,312 |
+
+The single-precision native matrix and particle kernels took 23% and 17% less time. The dynamic case used half the heap storage at a similar speed. VM registers retain the same tagged size at either precision. The extra conversions can increase VM time.

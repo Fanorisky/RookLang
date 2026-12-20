@@ -1,0 +1,24 @@
+fn main() {
+    let seedValue = beginSample(0)
+    let a: [Float32] = []
+    let b: [Float32] = []
+    let c: [Float32] = []
+    for i in 0..1024 {
+        a.push(float32((i + seedValue) % 29))
+        b.push(float32((i * seedValue) % 17))
+        c.push(0)
+    }
+    for step in 0..8 {
+        for i in 0..32 {
+            for k in 0..32 {
+                let x = a[i * 32 + k]
+                for j in 0..32 {
+                    c[i * 32 + j] += x * b[k * 32 + j]
+                }
+            }
+        }
+    }
+    var total = 0.0
+    for x in c { total += x }
+    endSample(int(total))
+}

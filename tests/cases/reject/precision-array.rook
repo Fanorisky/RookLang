@@ -1,0 +1,5 @@
+// expected [Float], got [Float32]
+fn main() {
+    let values = [float32(1.0)]
+    let wider: [Float] = values
+}

@@ -9,7 +9,7 @@ python3 benchmarks/run.py --sdk build/sdk --vm --out build/baseline.json
 
 Repeat after rebuilding and reinstalling, changing the output to `build/candidate.json`. Run `python3 benchmarks/compare.py build/baseline.json build/candidate.json`. A changed checksum or screenshot fails the comparison. A median slowdown above 5% is reported and fails with `--strict`. Recheck small changes on an idle machine. CI should test correctness without gating on noisy wall-clock measurements.
 
-Use `--check-allocations` to check every sample of the local native kernels, including warmups. The dynamic case permits one allocation. The other local cases permit zero. The retained-reference and game cases report counts without enforcing an allocation limit. Pass native options separately, for example `--native-flag=-O3 --native-flag=--lto`. See [measured results](RESULTS.md) for the tradeoffs on one host.
+Use `--check-allocations` to check every sample of the local native kernels, including warmups. The dynamic and dynamic32 cases each permit one allocation. The other local cases permit zero. The retained-reference and game cases report counts without enforcing an allocation limit. Pass native options separately, for example `--native-flag=-O3 --native-flag=--lto`. See [measured results](RESULTS.md) for the tradeoffs on one host.
 
 ## Workloads
 
@@ -18,6 +18,7 @@ Use `--check-allocations` to check every sample of the local native kernels, inc
 - `particles` advances 2,048 positions and velocities over 128 ticks.
 - `matrix` accumulates eight products of 32×32 matrices in row-major order.
 - `dynamic` updates an input-dependent number of two-field records for 96 ticks.
+- `matrix32`, `particles32`, and `dynamic32` run the corresponding workloads in binary32 with a binary64 checksum accumulator.
 - `entity` updates a single object through a method call.
 - `allocation` rotates 50,000 new objects through a live set of 128 references.
 - `retained` performs the allocation workload while preserving the first object and comparing identities.

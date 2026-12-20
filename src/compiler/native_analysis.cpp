@@ -62,6 +62,7 @@ struct Groups {
 bool simpleBuiltin(int id) {
     switch (id) {
     case CV_ToFloat:
+    case CV_ToFloat32:
     case CV_Min:
     case CV_Max:
     case CV_Abs:
@@ -187,12 +188,15 @@ struct Analysis {
             case Op::ModI:
             case Op::DivI:
             case Op::DivF:
+            case Op::DivF32:
                 if (kernel) {
                     int d = uses.def[i.c];
                     if (d < 0) return false;
                     const auto& denom = f.code[d];
                     if (denom.op == Op::Float)
                         safe = (uint64_t(denom.imm) << 1) != 0;
+                    else if (denom.op == Op::Float32)
+                        safe = (uint32_t(denom.imm) << 1) != 0;
                     else
                         safe = denom.op == Op::Int && denom.imm != 0;
                 }
@@ -202,20 +206,28 @@ struct Analysis {
                 break;
             case Op::Int:
             case Op::Float:
+            case Op::Float32:
             case Op::Bool:
             case Op::Widen:
+            case Op::WidenF32:
             case Op::NegI:
             case Op::NegF:
+            case Op::NegF32:
             case Op::AddI:
             case Op::SubI:
             case Op::MulI:
             case Op::AddF:
             case Op::SubF:
             case Op::MulF:
+            case Op::AddF32:
+            case Op::SubF32:
+            case Op::MulF32:
             case Op::LessI:
             case Op::LeI:
             case Op::LessF:
             case Op::LeF:
+            case Op::LessF32:
+            case Op::LeF32:
             case Op::Not:
             case Op::Jump:
             case Op::Unless:

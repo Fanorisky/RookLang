@@ -7,8 +7,22 @@ namespace rook::native {
 const char* scalarType(const std::string& type) {
     if (type == "Int") return "int64_t";
     if (type == "Float") return "double";
+    if (type == "Float32") return "float";
     if (type == "Bool") return "int";
     return nullptr;
+}
+
+const char* scalarMember(const std::string& type) {
+    if (type == "Float") return ".f";
+    if (type == "Float32") return ".f32";
+    return ".i";
+}
+
+const char* scalarBox(const std::string& type) {
+    if (type == "Float") return "cv_float";
+    if (type == "Float32") return "cv_float32";
+    if (type == "Int") return "cv_int";
+    return "cv_bool";
 }
 
 std::string local(int r) {
@@ -79,8 +93,7 @@ std::string Body::boxed(int r) const {
     if (r < 0) return "cv_void()";
     const auto& t = f.regs[r].type;
     if (!scalarType(t)) return "r[" + std::to_string(r) + "]";
-    const char* pack = t == "Int" ? "cv_int(" : t == "Float" ? "cv_float(" : "cv_bool(";
-    return pack + local(r) + ")";
+    return std::string(scalarBox(t)) + "(" + local(r) + ")";
 }
 
 void Body::declareLocals() const {
@@ -88,7 +101,7 @@ void Body::declareLocals() const {
         auto& t = f.regs[i].type;
         if (auto type = scalarType(t)) {
             out << "    " << type << " " << local(i);
-            if (int(i) < f.params) out << " = params[" << i << "]" << (t == "Float" ? ".f" : ".i");
+            if (int(i) < f.params) out << " = params[" << i << "]" << scalarMember(t);
             out << ";\n";
         } else if (aggregate(i))
             out << "    " << record(info.layout[i]) << (borrowed(i) ? " *" : " ") << local(i)
@@ -128,6 +141,9 @@ bool Body::lower(size_t pc) const {
         break;
     case Op::Float:
         assign("rook_float(UINT64_C(" + imm + ")).f");
+        break;
+    case Op::Float32:
+        assign("rook_float32(UINT32_C(" + imm + ")).f32");
         break;
     case Op::Move:
         if (!scalar(i.a) && !aggregate(i.a)) return false;
@@ -181,12 +197,14 @@ bool Body::lower(size_t pc) const {
         break;
     }
     case Op::Widen:
+    case Op::WidenF32:
         assign("(double)" + b);
         break;
     case Op::Not:
         assign("!" + b);
         break;
     case Op::NegF:
+    case Op::NegF32:
         assign("-" + b);
         break;
     case Op::NegI:
@@ -203,24 +221,31 @@ bool Body::lower(size_t pc) const {
         break;
     }
     case Op::AddF:
+    case Op::AddF32:
         assign(b + " + " + c);
         break;
     case Op::SubF:
+    case Op::SubF32:
         assign(b + " - " + c);
         break;
     case Op::MulF:
+    case Op::MulF32:
         assign(b + " * " + c);
         break;
     case Op::DivI:
     case Op::ModI:
-    case Op::DivF: {
+    case Op::DivF:
+    case Op::DivF32: {
         // Only the exceptional path needs to publish a source location.
-        auto op = i.op == Op::DivI ? "cv_div" : i.op == Op::ModI ? "cv_mod" : "cv_fdiv";
+        auto op = i.op == Op::DivI     ? "cv_div"
+                  : i.op == Op::ModI   ? "cv_mod"
+                  : i.op == Op::DivF32 ? "cv_fdiv32"
+                                       : "cv_fdiv";
         if (!kernel) {
             out << "    if (!" << c << ") {\n";
             location(i);
             assign(std::string(op) + "(" + boxed(i.b) + ", " + boxed(i.c) + ")" +
-                   (i.op == Op::DivF ? ".f" : ".i"));
+                   scalarMember(f.regs[i.a].type));
             out << "    } else ";
         }
         if (i.op == Op::ModI)
@@ -236,10 +261,12 @@ bool Body::lower(size_t pc) const {
         assign(f.regs[i.b].type == f.regs[i.c].type ? b + " == " + c : "0");
         break;
     case Op::LessF:
+    case Op::LessF32:
     case Op::LessI:
         assign(b + " < " + c);
         break;
     case Op::LeF:
+    case Op::LeF32:
     case Op::LeI:
         assign(b + " <= " + c);
         break;
@@ -253,6 +280,9 @@ bool Body::lower(size_t pc) const {
         switch (i.imm) {
         case CV_ToFloat:
             assign("(double)" + local(i.args[0]));
+            break;
+        case CV_ToFloat32:
+            assign("cv_narrow(" + local(i.args[0]) + ")");
             break;
         case CV_Min:
         case CV_Max: {

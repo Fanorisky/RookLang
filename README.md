@@ -69,5 +69,6 @@ Each SDK ships the tools it needs. For games, use the `rook` and `castlevm` exec
 - [Advanced language features](docs/advanced.md) explains pattern matching, generics, traits, closures, coroutines, and compile-time evaluation.
 - [Standard library](docs/collections.md) introduces `Option`, `Result`, array operations, queues, and maps.
 - [Embedding guide](docs/embedding.md) includes working C and C++ hosts and an example of native linking.
+- [Performance measurements](benchmarks/README.md) cover native code, CastleVM, C11, C++20, and repeatable game replays.
 
 See the [development guide](CONTRIBUTING.md) for the compiler layout, test commands, and dependency updates. See the [changelog](CHANGELOG.md) for release details.

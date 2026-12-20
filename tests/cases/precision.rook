@@ -1,0 +1,46 @@
+const UNIT: Float32 = 1
+const HALF = float32(0.5)
+const TENTH = float32(0.1)
+const NEG_ZERO = float32(-0.0)
+const SMALLEST = float32(1.401298464324817e-45)
+
+struct Motion {
+    var x: Float32
+    var velocity: Float32
+    fn advance() { this.x += this.velocity }
+}
+
+fn identity<T>(v: T) -> T { return v }
+fn scale(x: Float32) -> Float32 { return x * HALF }
+fn difference(a: Float32, b: Float32) -> Float32 { return a - b }
+coroutine fn samples(values: [Float32]) -> Float32 {
+    for v in values { yield v / HALF }
+}
+
+fn main() {
+    let edge = float32(16777216)
+    assert(edge + 1 == edge && 1 + edge == edge, "round at binary32 precision")
+    assert(edge + 1.0 == 16777217.0 && 1.0 + edge > edge, "mixed arithmetic")
+    let wide: Float = TENTH
+    assert(wide == 0.10000000149011612 && wide != 0.1, "widen without decimal conversion")
+    assert(str(TENTH) == "0.1" && str(NEG_ZERO) == "-0", "constant formatting")
+    assert(SMALLEST > 0 && scale(SMALLEST) == 0, "gradual underflow")
+    assert(-UNIT < NEG_ZERO && NEG_ZERO <= -NEG_ZERO && UNIT >= 1, "comparison")
+    assert(difference(identity(UNIT), HALF) == HALF && int(-UNIT) == -1, "call")
+    let inf = float32(1e39)
+    let nan = float32(sqrt(-1))
+    assert(inf > 1e38 && -inf < -1e38 && nan != nan && !(nan <= UNIT), "non-finite")
+    let values: [Float32] = [UNIT, HALF, 2]
+    values[0] = values[0] / 4
+    var sum: Float32 = 0
+    for v in values { sum += v }
+    assert(sum == 2.75 && sqrt(UNIT) == 1, "array and math")
+    let points = [Motion(0, HALF), Motion(1, UNIT)]
+    for i in 0..points.length { points[i].advance() }
+    assert(points[0].x == HALF && points[1].x == 2, "record layout")
+    let stream = samples(values)
+    let accumulate = fn(v: Float32) { sum += v }
+    while stream.resume() { collect(); accumulate(stream.value()) }
+    assert(sum == 8.25, "suspended values and captured state")
+    print("ok")
+}

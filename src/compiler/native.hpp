@@ -3,6 +3,8 @@
 
 namespace rook::native {
 const char* scalarType(const std::string&);
+const char* scalarMember(const std::string&);
+const char* scalarBox(const std::string&);
 std::string local(int);
 std::string record(int id);
 
