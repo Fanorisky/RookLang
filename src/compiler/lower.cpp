@@ -75,11 +75,21 @@ class Lower {
         if (name == "this" && initializing()) error("initialize every field before using this");
         error("unknown variable '" + name + "'");
     }
+    // Lvalues still refer to their original storage. Only materialize a copy
+    // when crossing a binding, argument, return or storage boundary.
+    int copy(int src) {
+        if (src < 0) return src;
+        int cls = p.classId(type(src));
+        if (cls < 0 || c.copies[cls] < 0) return src;
+        int dst = reg(type(src));
+        emit(Op::Call, dst, -1, -1, c.copies[cls], {src});
+        return dst;
+    }
     int bind(const std::string& name, const std::string& t, bool mut, int value) {
         int r = reg(t, name);
         if (!scopes.back().emplace(name, Local{r, mut}).second)
             error("duplicate local '" + name + "'");
-        emit(Op::Move, r, value);
+        emit(Op::Move, r, copy(value));
         return r;
     }
     int coerce(int r, const std::string& expected) {
@@ -114,7 +124,7 @@ class Lower {
         std::vector<int> args{left};
         if (right >= 0) {
             auto expected = fn.regs[1].type;
-            args.push_back(coerce(right, expected));
+            args.push_back(copy(coerce(right, expected)));
         }
         int dst = reg(fn.result);
         emit(Op::Virtual, dst, -1, -1, slot, std::move(args));
@@ -138,7 +148,13 @@ class Lower {
             return dst;
         };
         if ((op == "==" || op == "!=") && (p.assignable(lt, rt) || p.assignable(rt, lt))) {
-            int dst = result("Bool", Op::Equal);
+            int cls = p.classId(lt);
+            int dst;
+            if (cls >= 0 && c.equals[cls] >= 0) {
+                dst = reg("Bool");
+                emit(Op::Call, dst, -1, -1, c.equals[cls], {lhs, rhs});
+            } else
+                dst = result("Bool", Op::Equal);
             if (op == "!=") emit(Op::Not, dst, dst);
             return dst;
         }
@@ -176,7 +192,7 @@ class Lower {
                           const std::vector<std::string>& params) {
             arity(e, params.size());
             for (size_t i = 0; i < params.size(); ++i)
-                args.push_back(value(e.children[i + 1], params[i]));
+                args.push_back(copy(value(e.children[i + 1], params[i])));
             int dst = reg(result);
             emit(op, dst, -1, -1, index, std::move(args));
             return dst;
@@ -188,7 +204,7 @@ class Lower {
                 if (name == "push") {
                     arity(e, 1);
                     int item = value(e.children[1], element(t));
-                    emit(Op::Push, obj, item);
+                    emit(Op::Push, obj, copy(item));
                     return -1;
                 }
                 if (name == "pop") {
@@ -239,7 +255,7 @@ class Lower {
             for (size_t i = 0; i < fields.size(); ++i) {
                 if (i + 1 < e.children.size()) {
                     access(c.fieldAccess[cls][i], fields[i].name);
-                    args.push_back(value(e.children[i + 1], fields[i].type));
+                    args.push_back(copy(value(e.children[i + 1], fields[i].type)));
                 } else {
                     int init = c.defaults[cls][i];
                     if (init < 0) error("missing initializer for " + name + "." + fields[i].name);
@@ -329,7 +345,7 @@ class Lower {
             for (auto& item : x) {
                 int r = value(item, t);
                 if (t.empty()) t = type(r);
-                args.push_back(r);
+                args.push_back(copy(r));
             }
             int dst = reg("[" + t + "]");
             emit(Op::Array, dst, -1, -1, 0, std::move(args));
@@ -381,7 +397,7 @@ class Lower {
             int rhs = value(s.exprs[1], compound ? "" : t);
             if (compound) rhs = coerce(binary(s.token.text.substr(0, 1), initial[field], rhs), t);
             int dst = reg(t);
-            emit(Op::Move, dst, rhs);
+            emit(Op::Move, dst, copy(rhs));
             initial[field] = dst;
             return;
         }
@@ -416,6 +432,7 @@ class Lower {
             error("invalid assignment target");
         int rhs = value(s.exprs[1], compound ? "" : t);
         if (compound) rhs = coerce(binary(s.token.text.substr(0, 1), old, rhs), t);
+        rhs = copy(rhs);
         if (lhs.kind == E::Name)
             emit(Op::Move, old, rhs);
         else if (lhs.kind == E::Member)
@@ -455,7 +472,7 @@ class Lower {
             if (x.empty() && f.result != "Void") error("expected return value of type " + f.result);
             if (!x.empty() && f.result == "Void") error("Void function cannot return a value");
             int r = x.empty() ? -1 : value(x[0], f.result);
-            emit(Op::Return, r);
+            emit(Op::Return, copy(r));
             return true;
         }
         case S::If: {
@@ -567,17 +584,46 @@ class Lower {
         emit(Op::Return, lookup("this").reg);
     }
 
+    void structBody(bool equality) {
+        const auto& cls = p.classes[owner];
+        std::vector<int> args, jumps;
+        int result = equality ? literal("Bool", Op::Bool, 1) : reg(cls.name);
+        for (size_t j = 0; j < cls.fields.size(); ++j) {
+            auto& t = cls.fields[j].type;
+            int a = reg(t);
+            emit(Op::Get, a, 0, -1, j);
+            if (!equality) {
+                args.push_back(copy(a));
+                continue;
+            }
+            int b = reg(t);
+            emit(Op::Get, b, 1, -1, j);
+            int nested = p.classId(t);
+            if (nested >= 0 && c.equals[nested] >= 0)
+                emit(Op::Call, result, -1, -1, c.equals[nested], {a, b});
+            else
+                emit(Op::Equal, result, a, b);
+            jumps.push_back(emit(Op::Unless, result));
+        }
+        for (int j : jumps)
+            patch(j);
+        if (!equality) emit(Op::New, result, -1, -1, owner, std::move(args));
+        emit(Op::Return, result);
+    }
+
   public:
     Lower(Compilation& c, int i) : c(c), p(c.p), f(p.functions[i]), loc(f.loc) {
         for (int r = 0; r < f.params; ++r)
             scopes[0][f.regs[r].name] = {r, false};
         auto body = c.bodies[i];
         owner = body.owner;
-        if (owner >= 0 && c.constructors[owner] == i)
+        if (owner >= 0 && (c.copies[owner] == i || c.equals[owner] == i))
+            structBody(c.equals[owner] == i);
+        else if (owner >= 0 && c.constructors[owner] == i)
             constructor(*body.fn);
         else if (body.init) {
             int r = value(*body.init, f.result);
-            emit(Op::Return, r);
+            emit(Op::Return, copy(r));
         } else if (!block(body.fn->body, false)) {
             if (f.result != "Void") error("not all paths return " + f.result);
             if (!f.code.empty()) loc = f.code.back().loc;

@@ -245,6 +245,7 @@ class Parser {
     }
     Object object() {
         Object obj{};
+        if (ts[at - 1].text == "struct") obj.flavor = Flavor::Struct;
         obj.name = id();
         if (eat("extends")) obj.base = id().text;
         want("{");
@@ -291,7 +292,7 @@ class Parser {
                     t.text += "/" + id().text;
                 end();
                 m.imports.push_back(t);
-            } else if (eat("class"))
+            } else if (eat("class") || eat("struct"))
                 m.objects.push_back(object());
             else
                 m.functions.push_back(function(false, eat("extern")));

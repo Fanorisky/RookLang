@@ -41,7 +41,9 @@ struct Field {
     std::optional<Expr> init;
     Access access = Access::Public;
 };
+enum class Flavor { Class, Struct };
 struct Object {
+    Flavor flavor = Flavor::Class;
     Token name;
     std::string base;
     std::vector<Field> fields;
