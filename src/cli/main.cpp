@@ -14,13 +14,14 @@ void usage() {
   rook test [FILE | DIR] [--filter TEXT] [--limit N] [--frames N]
   rook run [FILE | DIR] [options]      Compile and run (also accepts .rbc)
   rook debug [FILE | DIR] [options]    Open the line debugger
-  rook build [FILE | DIR] [-o FILE] [--native] [--link OBJ]
-  rook bundle [FILE | DIR] -o DIR [--link OBJ]   Native executable with assets
+  rook build [FILE | DIR] [-o FILE] [--native]   Compile bytecode or a native executable
+  rook bundle [FILE | DIR] -o DIR       Native executable with assets
   rook emit-c [FILE | DIR] [-o FILE]   Generate C11 source for the Castle runtime
   rook disasm [FILE | DIR]             List bytecode instructions
   rook api                             List built-in functions
   rook lsp                             Language server on stdin/stdout
 
+Native build and bundle options: --link OBJ -O2 (default) -O3 --lto --cpu-native
 Run options: --watch --profile --limit N --headless --frames N --assets DIR
              --input REPLAY --screenshot FILE.png
 Without a file, Rook looks for rook.json or main.rook in the current directory.
@@ -105,7 +106,8 @@ int execute(int argc, char** argv) {
         cmd != "emit-c")
         throw std::runtime_error("unknown command '" + cmd + "', see rook --help");
     fs::path input, output;
-    std::vector<fs::path> objects;
+    NativeOptions nativeOptions;
+    std::string nativeFlag;
     bool native = bundle, watch = false;
     std::vector<std::string> runtime;
     for (size_t i = 1; i < args.size(); ++i) {
@@ -124,9 +126,18 @@ int execute(int argc, char** argv) {
             watch = true;
         else if (build && s == "--native")
             native = true;
-        else if ((build || bundle) && s == "--link")
-            objects.emplace_back(next());
-        else if ((build || bundle || cmd == "emit-c") && s == "-o")
+        else if ((build || bundle) && (s == "--link" || s == "-O2" || s == "-O3" || s == "--lto" ||
+                                       s == "--cpu-native")) {
+            nativeFlag = s;
+            if (s == "--link")
+                nativeOptions.objects.emplace_back(next());
+            else if (s == "--lto")
+                nativeOptions.lto = true;
+            else if (s == "--cpu-native")
+                nativeOptions.cpuNative = true;
+            else
+                nativeOptions.optimizeMore = s == "-O3";
+        } else if ((build || bundle || cmd == "emit-c") && s == "-o")
             output = next();
         else if (run && (s == "--profile" || s == "--headless"))
             runtime.push_back(s);
@@ -139,7 +150,7 @@ int execute(int argc, char** argv) {
         else
             throw std::runtime_error("unexpected argument: " + s);
     }
-    if (!objects.empty() && !native) throw std::runtime_error("--link requires --native");
+    if (!nativeFlag.empty() && !native) throw std::runtime_error(nativeFlag + " requires --native");
     if (input.empty()) input = ".";
     Project proj = project(input);
     if (testing) return runTests(std::move(proj), filter, runtime);
@@ -218,7 +229,7 @@ int execute(int argc, char** argv) {
     }
     fs::create_directories(fs::absolute(output).parent_path());
     if (native) {
-        buildNative(p, output, objects);
+        buildNative(p, output, nativeOptions);
         if (bundle && fs::is_directory(assets))
             fs::copy(assets, output.parent_path() / "assets",
                      fs::copy_options::recursive | fs::copy_options::skip_symlinks);

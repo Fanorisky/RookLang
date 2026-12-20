@@ -30,4 +30,5 @@ jobs:
         if: matrix.config == 'Release'
         run: |
           cmake --install build --prefix "$PWD/build/perf-sdk"
-          python3 benchmarks/run.py --sdk build/perf-sdk --vm --samples 1 --warmup 0 --out build/smoke.json
+          python3 benchmarks/run.py --sdk build/perf-sdk --vm --check-allocations --samples 1 --warmup 0 --out build/smoke.json
+          python3 benchmarks/run.py --sdk build/perf-sdk --cases matrix vector --check-allocations --native-flag=-O3 --native-flag=--lto --native-flag=--cpu-native --samples 1 --warmup 0 --out build/tuned.json

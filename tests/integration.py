@@ -270,6 +270,12 @@ CvValue rook_twice(CvContext* ctx, const CvValue* args, int count, void* data) {
     run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")
     assert run("./app").stdout == "42\n"
     assert "unbound" in run(rook, "run", path, code=1).stderr
+    for option in ("-O2", "-O3", "--lto", "--cpu-native"):
+        assert option + " requires --native" in run(rook, "build", path, option, code=1).stderr
+    run(rook, "bundle", path, "-O3", "--cpu-native", "--link", "host.o", "-o", "tuned")
+    assert run("./tuned/test").stdout == "42\n"
+    checked = run("./tuned/test", "--profile")
+    assert checked.stdout == "42\n" and "Castle profile" in checked.stderr
     Path("bindings.rook").write_text("namespace host\nextern fn twice(n: Int) -> Int")
     path = source("import bindings as host\nfn main() { let f = host.twice; print(f(21)) }")
     run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")

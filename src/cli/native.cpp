@@ -37,7 +37,7 @@ struct Temp {
     }
 };
 } // namespace
-void buildNative(const Program& p, const fs::path& output, const std::vector<fs::path>& objects) {
+void buildNative(const Program& p, const fs::path& output, const NativeOptions& native) {
     Temp temp(fs::absolute(output).parent_path());
     auto source = temp.dir / "program.c", object = temp.dir / "program.o",
          exe = temp.dir / "program";
@@ -52,19 +52,26 @@ void buildNative(const Program& p, const fs::path& output, const std::vector<fs:
         auto* s = std::getenv(key);
         return s ? s : fallback;
     };
-    std::vector<std::string> cc = {env("CC", ROOK_CC),
-                                   "-std=c11",
-                                   "-O2",
-                                   "-fexceptions",
-                                   "-ffp-contract=off",
-                                   "-I",
-                                   sdk.include.string(),
-                                   "-c",
-                                   source.string(),
-                                   "-o",
+    std::vector<std::string> cc = {env("CC", ROOK_CC),   "-std=c11", "-fexceptions",  "-I",
+                                   sdk.include.string(), "-c",       source.string(), "-o",
                                    object.string()};
     std::vector<std::string> link = {env("CXX", ROOK_CXX), object.string()};
-    for (auto& obj : objects)
+    // LTO repeats code generation in the linker. Keep target and floating-point
+    // options identical across both passes.
+    std::vector<std::string> flags = {native.optimizeMore ? "-O3" : "-O2", "-ffp-contract=off"};
+    if (native.cpuNative) {
+#if defined(__aarch64__) || defined(__arm__)
+        flags.emplace_back("-mcpu=native");
+#else
+        flags.emplace_back("-march=native");
+#endif
+    }
+    if (native.lto) {
+        flags.emplace_back("-flto");
+        link.insert(link.end(), flags.begin(), flags.end());
+    }
+    cc.insert(cc.end(), flags.begin(), flags.end());
+    for (auto& obj : native.objects)
         link.push_back(fs::absolute(obj).string());
     link.push_back(sdk.runtime.string());
     if (!sdk.platform.empty()) link.push_back(sdk.platform.string());

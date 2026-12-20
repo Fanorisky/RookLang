@@ -78,3 +78,20 @@ A second run rotated the three builds over five warmups and 70 measured samples 
 | vector | 0.1145 | 0.1142 | 0.1171 |
 
 The allocation slowdown did not repeat. At `-O3`, GCC interchanged the particle and tick loops and emitted scalar updates. At `-O2` the same compiler emitted packed updates for adjacent particles. The matrix multiplication benefited from the additional loop transformations at `-O3`.
+
+## Release compiler options
+
+Each row compares five native configurations on the same input sequence. The runner rotated execution order across five warmups and 60 measured samples. LTO and local CPU tuning each use the default optimization level unless combined in the last column. All five builds passed the same answer checks.
+
+| Workload | Default | `-O3` | `--lto` | `--cpu-native` | All three |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| allocation | 0.0700 | 0.0677 | 0.0700 | 0.0670 | 0.0650 |
+| arithmetic | 2.1419 | 2.1047 | 2.1408 | 2.1309 | 2.1586 |
+| calls | 1.0697 | 1.0667 | 1.0430 | 1.0537 | 1.0892 |
+| entity | 0.9263 | 0.9286 | 0.9272 | 0.9009 | 0.9285 |
+| matrix | 0.1653 | 0.1298 | 0.1678 | 0.1294 | 0.0954 |
+| particles | 0.4127 | 0.4629 | 0.4009 | 0.4384 | 0.4785 |
+| replay | 0.7804 | 0.8045 | 0.8055 | 1.0292 | 0.8338 |
+| vector | 0.1167 | 0.1171 | 0.1148 | 0.1151 | 0.1157 |
+
+The portable default remains `-O2`. The best combination depends on the workload. In particular, CPU-specific tuning accelerated the matrix case but slowed the input replay on this host. The runtime library was built without LTO.
