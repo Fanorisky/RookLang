@@ -219,3 +219,92 @@ The next table compares actual Rook programs with matched C and C++ references. 
 | dynamic32 | 0.1938 | 0.1983 | 0.2099 | 31.8308 | 13,312 |
 
 The single-precision native matrix and particle kernels took 23% and 17% less time. The dynamic case used half the heap storage at a similar speed. VM registers retain the same tagged size at either precision. The extra conversions can increase VM time.
+
+## Release comparison
+
+The final CPU comparison uses RookLang `b28d1e4`, CastleVM `e844aaa`, and CastrelEngine `bc9bbfa`. The Castrel revision isolates the compiler and runtime changes before adding an OpenGL backend. Native programs use the portable `-O2` default. C11 and C++20 use `-O3`. All three disable floating-point contraction.
+
+For each target the runner discarded three warmups, then measured 30 processes. The ten original kernel checksums, three game outputs, and three final PNG hashes matched the starting revisions. No original native or VM case exceeded the 5% median slowdown threshold. Three extra single-precision cases matched the C and C++ checksums for every tested seed. They have no prior Rook timings.
+
+### Kernel times
+
+Times are medians in milliseconds. The ratio is native elapsed time divided by C elapsed time. A value below one means the Rook program completed sooner in this run.
+
+| Kernel | C11 | C++20 | Native before | Native after | Native / C | VM before | VM after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| allocation | 1.5926 | 1.7902 | 16.9807 | 0.0695 | 0.04 | 29.1683 | 11.9960 |
+| arithmetic | 2.0453 | 2.0252 | 34.5038 | 2.0056 | 0.98 | 84.2449 | 39.5145 |
+| calls | 1.0118 | 1.0001 | 35.4251 | 1.0279 | 1.02 | 73.1517 | 39.3600 |
+| dynamic | 0.2115 | 0.2188 | 28.6778 | 0.2418 | 1.14 | 62.1712 | 28.6480 |
+| dynamic32 | 0.2016 | 0.1982 | — | 0.2265 | 1.12 | — | 34.9898 |
+| entity | 0.9076 | 0.8975 | 54.5089 | 0.8542 | 0.94 | 102.5066 | 52.6183 |
+| matrix | 0.1216 | 0.1245 | 34.9735 | 0.1668 | 1.37 | 96.1137 | 38.0409 |
+| matrix32 | 0.0662 | 0.0648 | — | 0.0886 | 1.34 | — | 41.2583 |
+| particles | 0.4551 | 0.4547 | 68.1682 | 0.3955 | 0.87 | 154.3601 | 63.4211 |
+| particles32 | 0.3991 | 0.4204 | — | 0.3519 | 0.88 | — | 90.5887 |
+| replay | 0.6782 | 0.6853 | 49.6741 | 0.8429 | 1.24 | 122.2592 | 57.0168 |
+| retained | 1.8899 | 1.8585 | 16.7775 | 5.4808 | 2.90 | 29.2155 | 13.8133 |
+| vector | 0.1095 | 0.1102 | 109.8954 | 0.1099 | 1.00 | 206.3519 | 39.2456 |
+
+The numeric kernels finished within 1.5× the C times in this run. The allocation workload permits scalar replacement. Its C reference still performs explicit allocation and deallocation. The retained case preserves identity across a slot replacement and remains about 2.9× the C time despite a reduction from 103,323 to 549 allocation calls. GC tracing and retained storage still have a measurable cost.
+
+### Headless game replays
+
+Moonkeep runs 550 frames, Neon Relay 820, and Citadel 60. The same software renderer is used on both revisions. Times are in milliseconds. Total is the median time per replay. The mean and nearest-rank p99 pool all frames across recorded samples. The p99 is sensitive to scheduling on this shared VM.
+
+| Game / target | Total before | Total after | Mean before | Mean after | p99 before | p99 after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| moonkeep / native | 674.691 | 554.411 | 1.233 | 1.019 | 5.653 | 3.007 |
+| moonkeep / vm | 820.095 | 609.648 | 1.497 | 1.194 | 5.256 | 4.719 |
+| relay / native | 675.190 | 541.224 | 0.819 | 0.662 | 3.250 | 1.100 |
+| relay / vm | 813.951 | 616.164 | 0.997 | 0.754 | 4.318 | 1.217 |
+| citadel / native | 297.725 | 207.261 | 5.090 | 3.621 | 12.517 | 8.131 |
+| citadel / vm | 378.975 | 261.429 | 6.339 | 4.512 | 14.678 | 9.604 |
+
+### Allocation, working set, and size
+
+Counts and bytes cover ordinary C++ allocation calls inside the timed interval. Peak RSS is the median process high-water mark in KiB. File sizes are bytes for an executable including its probe or for bytecode alone. A dash denotes a new case. The native files include both optimized code and an instrumented path for exact instruction counts and debugging information. The game binaries grew by 22–30% in this build.
+
+#### Native
+
+| Workload | Allocations before → after | Bytes before → after | Peak KiB before → after | File bytes before → after |
+| --- | ---: | ---: | ---: | ---: |
+| allocation | 103,347 → 0 | 4,805,928 → 0 | 3,572 → 3,598 | 89,768 → 99,496 |
+| arithmetic | 0 → 0 | 0 → 0 | 3,544 → 3,546 | 89,696 → 95,328 |
+| calls | 200,002 → 0 | 22,400,096 → 0 | 3,532 → 3,544 | 89,696 → 95,392 |
+| citadel | 87,184 → 469 | 8,133,056 → 1,560,160 | 9,676 → 9,244 | 260,296 → 317,472 |
+| dynamic | 13,423 → 1 | 944,200 → 26,624 | 3,984 → 3,578 | 89,792 → 99,608 |
+| dynamic32 | — → 1 | — → 13,312 | — → 3,594 | — → 103,704 |
+| entity | 200,005 → 0 | 35,200,200 → 0 | 3,532 → 3,600 | 89,824 → 99,552 |
+| matrix | 39 → 0 | 98,504 → 0 | 3,600 → 3,578 | 89,696 → 99,424 |
+| matrix32 | — → 0 | — → 0 | — → 3,560 | — → 103,520 |
+| moonkeep | 83,399 → 2,401 | 25,872,435 → 4,400,403 | 9,858 → 9,992 | 276,512 → 341,928 |
+| particles | 16,495 → 0 | 1,431,656 → 0 | 4,192 → 3,666 | 89,792 → 103,744 |
+| particles32 | — → 0 | — → 0 | — → 3,614 | — → 103,744 |
+| relay | 88,791 → 6,923 | 26,211,900 → 12,397,100 | 9,328 → 9,490 | 344,856 → 448,840 |
+| replay | 4 → 0 | 584 → 0 | 3,528 → 3,548 | 89,696 → 99,424 |
+| retained | 103,323 → 549 | 4,799,808 → 35,248 | 3,602 → 3,588 | 89,768 → 99,496 |
+| vector | 965,182 → 0 | 71,839,736 → 0 | 3,576 → 3,548 | 89,880 → 103,800 |
+
+#### CastleVM
+
+| Workload | Allocations before → after | Bytes before → after | Peak KiB before → after | File bytes before → after |
+| --- | ---: | ---: | ---: | ---: |
+| allocation | 103,347 → 545 | 4,805,928 → 35,088 | 3,572 → 3,630 | 2,338 → 2,338 |
+| arithmetic | 0 → 0 | 0 → 0 | 3,574 → 3,568 | 1,210 → 1,210 |
+| calls | 200,002 → 2 | 22,400,096 → 256 | 3,540 → 3,618 | 1,360 → 1,360 |
+| citadel | 87,903 → 77,233 | 8,183,760 → 6,774,688 | 9,800 → 9,876 | 79,534 → 79,531 |
+| dynamic | 20,079 → 7,182 | 1,103,944 → 506,784 | 4,020 → 4,072 | 4,877 → 4,877 |
+| dynamic32 | — → 7,182 | — → 506,784 | — → 4,056 | — → 5,183 |
+| entity | 200,005 → 5 | 35,200,200 → 424 | 3,536 → 3,592 | 1,869 → 1,869 |
+| matrix | 39 → 39 | 98,504 → 98,504 | 3,662 → 3,664 | 5,098 → 5,098 |
+| matrix32 | — → 39 | — → 98,504 | — → 3,708 | — → 5,388 |
+| moonkeep | 128,270 → 6,126 | 28,741,107 → 4,936,803 | 10,142 → 10,250 | 91,591 → 91,591 |
+| particles | 28,784 → 9,486 | 1,890,440 → 768,544 | 4,224 → 4,274 | 5,802 → 5,802 |
+| particles32 | — → 9,486 | — → 768,544 | — → 4,274 | — → 6,304 |
+| relay | 160,759 → 8,563 | 29,265,852 → 12,633,260 | 9,704 → 9,798 | 150,349 → 150,343 |
+| replay | 7 → 4 | 808 → 584 | 3,548 → 3,630 | 3,892 → 3,892 |
+| retained | 103,323 → 549 | 4,799,808 → 35,248 | 3,580 → 3,616 | 2,801 → 2,801 |
+| vector | 1,925,189 → 527 | 107,680,008 → 33,232 | 3,596 → 3,632 | 4,115 → 4,115 |
+
+The raw reports include per-run timings, allocation samples, frame intervals, and the C and C++ measurements. Use the [benchmark protocol](README.md) to repeat the comparison. Variance at sub-millisecond durations is substantial. Treat these measurements as evidence for the tested programs and toolchains.
