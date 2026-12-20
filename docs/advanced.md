@@ -22,7 +22,7 @@ Deklarasikan `operator +(other: Point) -> Point { ... }` sebagai method. Penerim
 
 ## Enum dengan payload
 
-`enum Action { Idle, Run(speed: Float), Attack(damage: Int) }` mendefinisikan tiga varian. Buat nilai dengan `Action.Idle` atau `Action.Run(2.5)`. Nama varian unik bisa dipakai tanpa nama enum. Field `.tag` hanya bisa dibaca, dimulai dari nol menurut urutan deklarasi. Kesetaraan memeriksa tag dan payload. Tipe data rekursif seperti `enum Chain { Empty, Next(n: Int, tail: Chain) }` juga didukung.
+`enum Action { Idle, Run(speed: Float), Attack(damage: Int) }` mendefinisikan tiga varian. Buat nilai dengan `Action.Idle` atau `Action.Run(2.5)`. Nama varian unik bisa dipakai tanpa nama enum. Anotasi tipe dan tipe parameter juga dapat membedakan varian yang sama pada dua spesialisasi generik. Field `.tag` hanya bisa dibaca, dimulai dari nol menurut urutan deklarasi. Kesetaraan memeriksa tag dan payload. Tipe data rekursif seperti `enum Chain { Empty, Next(n: Int, tail: Chain) }` juga didukung.
 
 ## Pattern matching
 
@@ -43,7 +43,7 @@ Subjek dievaluasi sekali. Cabang pertama yang cocok dipakai. `match` sebagai nil
 
 ## Interface dan trait
 
-`interface Actor { fn id() -> Int }` menetapkan kontrak. `trait Scored { fn score() -> Int; fn bonus() -> Int { return this.score() * 2 } }` dapat menyumbang implementasi default. Deklarasikan `class Hero implements Actor, Scored` untuk memenuhi keduanya. Struct juga dapat mengimplementasikan kontrak. Semua method kontrak harus publik dan cocok persis. Bila dua trait menyumbang default yang sama, tulis implementasi eksplisit. Subkelas mewarisi kontrak dan dapat mengubah perilaku lewat override. Lihat [contoh](../tests/cases/contracts.rook).
+`interface Actor { fn id() -> Int }` menetapkan kontrak. `trait Scored { fn score() -> Int; fn bonus() -> Int { return this.score() * 2 } }` dapat menyumbang implementasi default. Deklarasikan `class Hero implements Actor, Scored` untuk memenuhi keduanya. Struct juga dapat mengimplementasikan kontrak. Saat disimpan dalam variabel bertipe interface, struct disalin. Nilai bertipe interface membandingkan identitas referensi. Semua method kontrak harus publik dan cocok persis. Bila dua trait menyumbang default yang sama, tulis implementasi eksplisit. Subkelas mewarisi kontrak dan dapat mengubah perilaku lewat override. Lihat [contoh](../tests/cases/contracts.rook).
 
 ## Namespace modul
 
