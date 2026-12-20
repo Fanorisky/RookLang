@@ -1,0 +1,2 @@
+// not all paths return Int
+fn main() { let f = fn() -> Int {} }

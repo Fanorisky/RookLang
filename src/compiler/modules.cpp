@@ -64,6 +64,16 @@ struct Resolver {
             }
         }
         if (e.kind == E::Name && e.token.text.find('<') != std::string::npos) type(e.token.text);
+        if (e.kind == E::Lambda) {
+            auto scope = locals;
+            for (auto& p : e.params) {
+                type(p.type);
+                scope.insert(p.name);
+            }
+            type(e.result);
+            statements(e.body, std::move(scope));
+            return;
+        }
         if (e.kind == E::Arm) {
             auto scope = locals;
             pattern(e.children[0], scope);

@@ -31,6 +31,7 @@ enum class E {
     Member,
     Index,
     Match,
+    Lambda,
     Arm,
     Block
 };
@@ -40,6 +41,8 @@ struct Expr {
     Token token;
     std::vector<Expr> children;
     std::vector<Stmt> body{};
+    std::vector<Slot> params{};
+    std::string result{};
 };
 enum class S { Decl, Assign, Eval, Return, If, While, For, Break, Continue };
 struct Stmt {

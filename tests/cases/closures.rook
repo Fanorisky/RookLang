@@ -1,0 +1,48 @@
+class Counter {
+    var add: fn(Int) -> Int
+    var read: fn() -> Int
+}
+fn counter(start: Int) -> Counter {
+    var points = start
+    let result = Counter(fn(n: Int) -> Int {
+        points += n
+        return points
+    }, fn() -> Int { return points })
+    points = start + 1
+    return result
+}
+class Chest {
+    private var amount: Int = 0
+    fn deposit() -> fn(Int) {
+        return fn(n: Int) { this.amount += n }
+    }
+    fn total() -> Int { return this.amount }
+}
+fn later<T>(x: T) -> fn() -> T {
+    return fn() -> T { return x }
+}
+fn main() {
+    let a = counter(1)
+    let b = counter(7)
+    collect()
+    assert(a.read() == 2 && a.add(3) == 5 && a.read() == 5 && b.read() == 8, "cells")
+    let chest = Chest()
+    chest.deposit()(4)
+    assert(chest.total() == 4 && later("ok")() == "ok", "this")
+    var x = 10
+    let nested = fn(y: Int) -> fn(Int) -> Int {
+        return fn(z: Int) -> Int { x += y + z; return x }
+    }
+    let apply = nested(2)
+    assert(apply(3) == 15 && x == 15, "nested cells")
+    let steps: [fn() -> Int] = []
+    for i in 0..4 {
+        var n = i
+        steps.push(fn() -> Int { n += i; return n })
+    }
+    collect()
+    assert(steps[1]() == 2 && steps[2]() == 4 && steps[1]() == 3, "per iteration")
+    let shadow = fn(x: Int) -> Int { return x + 1 }
+    assert(shadow(4) == 5 && x == 15, "shadow")
+    print("ok")
+}
