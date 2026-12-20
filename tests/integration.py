@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -113,6 +114,14 @@ def cli():
     run(rook, "run", path, "--bogus", code=1)
     run(rook, "build", path, "-o", path, code=1)
     assert "answer" in path.read_text()
+    run(rook, "new", "assets", "--game")
+    conflict = run(rook, "bundle", "assets", "-o", "conflict", code=1)
+    assert "name conflicts" in conflict.stderr and not Path("conflict").exists()
+    run(rook, "build", "sample")
+    Path("sample/out/assets").mkdir()
+    Path("sample/out/assets/marker").write_text("local")
+    run(rook, "bundle", "sample/out/sample.rbc", "-o", "sample-bin")
+    assert Path("sample-bin/assets/marker").read_text() == "local"
 
 
 def runner():
@@ -178,10 +187,13 @@ def game():
 def relay():
     project = repo / "examples/relay"
     perfect = project / "perfect.input"
-    run(rook, "build", project, "-o", "relay.rbc")
-    run(rook, "bundle", project, "-o", "game")
-    commands = ((rook, "run", project), (vm, "relay.rbc", "--assets", project / "assets"),
-                ("game/relay",))
+    shutil.copytree(project / "assets", "assets")
+    run(rook, "build", project, "-o", "out/relay.rbc")
+    bad = run(rook, "bundle", "out/relay.rbc", "-o", "assets/nested", code=1)
+    assert "outside assets" in bad.stderr
+    run(rook, "bundle", "out/relay.rbc", "-o", "game")
+    assert Path("game/assets/horizon.png").read_bytes() == Path("assets/horizon.png").read_bytes()
+    commands = ((rook, "run", project), (vm, "out/relay.rbc"), ("game/relay",))
     Path("idle.input").write_text("0 space\n1\n")
     Path("pause.input").write_text("0 space\n1\n3 p\n4\n42 p\n43\n")
 

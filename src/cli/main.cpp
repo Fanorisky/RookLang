@@ -160,10 +160,11 @@ int execute(int argc, char** argv) {
         disassemble(p, std::cout);
         return 0;
     }
+    const auto assets = bytecode ? defaultAssets(proj.entry) : proj.assets();
     if (run) {
         Options opts;
         opts.debug = cmd == "debug";
-        opts.assets = bytecode ? defaultAssets(proj.entry) : proj.assets();
+        opts.assets = assets;
         parseOptions(opts, runtime);
         if (watch && bytecode) throw std::runtime_error("--watch requires Rook source");
         std::map<fs::path, fs::file_time_type> timestamps;
@@ -195,9 +196,11 @@ int execute(int argc, char** argv) {
         if (output.empty()) throw std::runtime_error("bundle requires -o DIR");
         if (fs::exists(output) && !fs::is_empty(output))
             throw std::runtime_error("bundle directory must be empty");
-        if (fs::is_directory(proj.assets())) {
+        if (fs::is_directory(assets)) {
+            if (proj.name == "assets")
+                throw std::runtime_error("executable name conflicts with bundle assets directory");
             auto rel = fs::weakly_canonical(fs::absolute(output))
-                           .lexically_relative(fs::canonical(proj.assets()));
+                           .lexically_relative(fs::canonical(assets));
             if (rel.empty() || *rel.begin() != "..")
                 throw std::runtime_error("bundle must be outside assets");
         }
@@ -216,8 +219,8 @@ int execute(int argc, char** argv) {
     fs::create_directories(fs::absolute(output).parent_path());
     if (native) {
         buildNative(p, output, objects);
-        if (bundle && fs::is_directory(proj.assets()))
-            fs::copy(proj.assets(), output.parent_path() / "assets",
+        if (bundle && fs::is_directory(assets))
+            fs::copy(assets, output.parent_path() / "assets",
                      fs::copy_options::recursive | fs::copy_options::skip_symlinks);
     } else {
         std::ofstream out(output, std::ios::binary);
