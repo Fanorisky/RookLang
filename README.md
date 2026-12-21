@@ -72,3 +72,9 @@ Each SDK ships the tools it needs. For games, use the `rook` and `castlevm` exec
 - [Performance measurements](benchmarks/README.md) cover native code, CastleVM, C11, C++20, and repeatable game replays.
 
 See the [development guide](CONTRIBUTING.md) for the compiler layout, test commands, and dependency updates. See the [changelog](CHANGELOG.md) for release details.
+
+## License and security
+
+Rook and [CastleVM](https://github.com/Fanorisky/CastleVM) (including the pinned `deps/CastleVM.tar.gz` source archive) are licensed under the [MIT license](LICENSE). Linux builds also compile against the system header-only `nlohmann/json` library (MIT license).
+
+See [SECURITY.md](SECURITY.md) for vulnerability reporting guidance.

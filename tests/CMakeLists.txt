@@ -5,6 +5,9 @@ add_test(NAME core COMMAND rook_tests)
 add_test(NAME arithmetic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/differential.py
     $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
 set_tests_properties(arithmetic_parity PROPERTIES TIMEOUT 180)
+add_test(NAME benchmark_provenance COMMAND ${Python3_EXECUTABLE}
+    ${PROJECT_SOURCE_DIR}/benchmarks/test_run.py)
+set_tests_properties(benchmark_provenance PROPERTIES TIMEOUT 30)
 foreach(suite language errors cli runner packages lsp native)
     add_test(NAME ${suite} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration.py
         ${suite} $<TARGET_FILE:rook> $<TARGET_FILE:castlevm> "${CMAKE_C_COMPILER}" "${castle_source}/include")
