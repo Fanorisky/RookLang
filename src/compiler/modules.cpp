@@ -207,6 +207,7 @@ void Compilation::resolveModules() {
             bind(macro.name, macro.access);
             auto& name = macro.name.text;
             if (!macros.emplace(name, &macro).second || name == "main" || name == "Coroutine" ||
+                name == "Task" ||
                 std::ranges::find(builtins(), name, &Builtin::name) != builtins().end())
                 fail(macro.name.loc, "duplicate or reserved macro '" + name + "'");
         }

@@ -1,0 +1,3 @@
+// async yield cannot carry a value
+async fn work() -> Int { yield 1; return 1 }
+fn main() {}

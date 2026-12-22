@@ -1,0 +1,2 @@
+// main must take no parameters and return Void or Int
+async fn main() -> String { return "invalid" }

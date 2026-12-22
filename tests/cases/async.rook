@@ -1,0 +1,44 @@
+async fn scale(value: Int) -> Int {
+    return value * 3
+}
+
+async fn combine(value: Int) -> Int {
+    let first = await scale(value + 1)
+    let second = await scale(value + 2)
+    return first + second
+}
+
+async fn complete() {
+    return
+}
+
+class Delayed implements Task<Int> {
+    private var step: Int = 0
+
+    fn resume() -> Bool {
+        if this.step == 0 {
+            this.step = 1
+            return true
+        }
+        this.step = 2
+        return false
+    }
+
+    fn done() -> Bool { return this.step == 2 }
+    fn value() -> Int { return 14 }
+}
+
+async fn consume(task: Task<Int>) -> Int {
+    return (await task) + 1
+}
+
+async fn main() -> Int {
+    let task: Task<Int> = combine(4)
+    let result = await task
+    await complete()
+    assert(task.done() && task.value() == 33 && result == 33, "task result")
+    let delayed: Task<Int> = consume(Delayed())
+    assert(await delayed == 15, "task suspends and restores locals")
+    print("ok")
+    return 0
+}

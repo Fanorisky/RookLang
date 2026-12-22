@@ -8,11 +8,23 @@ struct Completed {
     var stderr: Bytes
 }
 
-fn run(executable: String, args: [String]) -> core.Result<Completed, String> {
-    let reply = __rook_process_run(executable, args)
-    if reply[0] == "error" { return Err(reply[1]) }
-    let parsedCode = __rook_parse_int(reply[1])
-    if parsedCode.length == 0 { return Err("invalid process exit status") }
-    return Ok(Completed(parsedCode[0], __rook_bytes_from_raw_string(reply[2]),
-                        __rook_bytes_from_raw_string(reply[3])))
+async fn run(executable: String, args: [String]) -> core.Result<Completed, String> {
+    let started = __rook_process_start(executable, args)
+    if started[0] == "error" { return Err(started[1]) }
+    while true {
+        let reply = __rook_process_poll(started[1])
+        if reply[0] == "pending" { yield; continue }
+        if reply[0] == "error" { return Err(reply[1]) }
+        let parsedCode = __rook_parse_int(reply[1])
+        if parsedCode.length == 0 { return Err("invalid process exit status") }
+        return Ok(Completed(parsedCode[0], __rook_bytes_from_raw_string(reply[2]),
+                            __rook_bytes_from_raw_string(reply[3])))
+    }
+    return Err("process stopped without a result")
+}
+
+fn runBlocking(executable: String, args: [String]) -> core.Result<Completed, String> {
+    let task = run(executable, args)
+    while task.resume() {}
+    return task.value()
 }
