@@ -1,0 +1,17 @@
+namespace path
+
+fn join(base: String, child: String) -> String {
+    return __rook_path_join(base, child)
+}
+
+fn parent(value: String) -> String {
+    return __rook_path_parent(value)
+}
+
+fn name(value: String) -> String {
+    return __rook_path_name(value)
+}
+
+fn extension(value: String) -> String {
+    return __rook_path_extension(value)
+}

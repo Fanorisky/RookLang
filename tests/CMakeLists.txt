@@ -12,6 +12,9 @@ set_tests_properties(pkg_e2e PROPERTIES TIMEOUT 240)
 add_test(NAME arithmetic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/differential.py
     $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
 set_tests_properties(arithmetic_parity PROPERTIES TIMEOUT 180)
+add_test(NAME stdlib_application COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stdlib.py
+    $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
+set_tests_properties(stdlib_application PROPERTIES TIMEOUT 180)
 add_test(NAME benchmark_provenance COMMAND ${Python3_EXECUTABLE}
     ${PROJECT_SOURCE_DIR}/benchmarks/test_run.py)
 set_tests_properties(benchmark_provenance PROPERTIES TIMEOUT 30)

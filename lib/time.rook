@@ -1,0 +1,5 @@
+namespace time
+
+fn unixMillis() -> Int { return __rook_unix_millis() }
+fn monotonicMillis() -> Int { return __rook_monotonic_millis() }
+fn sleepMillis(ms: Int) { __rook_sleep_millis(ms) }

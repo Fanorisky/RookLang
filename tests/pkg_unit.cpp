@@ -5,9 +5,12 @@
 #include "pkg/Lockfile.hpp"
 #include "pkg/Manager.hpp"
 #include "pkg/Manifest.hpp"
+#include "pkg/ProjectFiles.hpp"
 #include "pkg/Semver.hpp"
 #include "rook/compiler.hpp"
 
+#include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -70,6 +73,23 @@ void writeFile(const fs::path& p, const std::string& content) {
     fs::create_directories(p.parent_path());
     std::ofstream out(p, std::ios::binary);
     check(static_cast<bool>(out << content), "write " + p.string());
+}
+
+std::string readFile(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+detail::ProjectFileOperations systemProjectFileOperations() {
+    return {
+        [](const fs::path& source, const fs::path& destination) {
+            return ::link(source.c_str(), destination.c_str());
+        },
+        [](const fs::path& source, const fs::path& destination) {
+            return ::rename(source.c_str(), destination.c_str());
+        },
+        [](const fs::path& path) { return ::unlink(path.c_str()); },
+    };
 }
 
 void testDiagnostics() {
@@ -493,6 +513,141 @@ void testLockfileParsingValidationAndSerialization() {
     check(Lockfile::tryLoadFromDir(projDir.path).has_value(), "tryLoadFromDir loaded rook.lock");
 }
 
+void testProjectFileCommitRollback() {
+    {
+        TempDir project("rook_atomic_replace_rollback");
+        const std::string oldManifest = "old manifest\n";
+        const std::string oldLock = "old lock\n";
+        writeFile(project.path / "rook.json", oldManifest);
+        writeFile(project.path / "rook.lock", oldLock);
+
+        auto operations = systemProjectFileOperations();
+        auto systemRename = operations.rename;
+        int renameCount = 0;
+        operations.rename = [&](const fs::path& source, const fs::path& destination) {
+            if (++renameCount == 2) {
+                errno = EIO;
+                return -1;
+            }
+            return systemRename(source, destination);
+        };
+
+        expectPkgError(
+            [&] {
+                detail::commitProjectFiles(
+                    project.path, {{"rook.json", "new manifest\n"}, {"rook.lock", "new lock\n"}},
+                    {}, operations);
+            },
+            ErrorCode::RPKG012, "restore replaced project files after a commit failure");
+        check(readFile(project.path / "rook.json") == oldManifest,
+              "rollback restores the original manifest");
+        check(readFile(project.path / "rook.lock") == oldLock,
+              "rollback preserves the lockfile whose replacement failed");
+    }
+
+    {
+        TempDir project("rook_atomic_new_rollback");
+        auto operations = systemProjectFileOperations();
+        auto systemRename = operations.rename;
+        int renameCount = 0;
+        operations.rename = [&](const fs::path& source, const fs::path& destination) {
+            if (++renameCount == 2) {
+                errno = EIO;
+                return -1;
+            }
+            return systemRename(source, destination);
+        };
+
+        expectPkgError(
+            [&] {
+                detail::commitProjectFiles(
+                    project.path, {{"rook.json", "new manifest\n"}, {"rook.lock", "new lock\n"}},
+                    {}, operations);
+            },
+            ErrorCode::RPKG012, "remove newly created files after a commit failure");
+        check(!fs::exists(project.path / "rook.json"), "rollback removes a new manifest");
+        check(!fs::exists(project.path / "rook.lock"), "failed new lockfile is absent");
+    }
+
+    {
+        TempDir project("rook_atomic_remove_rollback");
+        const std::string oldManifest = "old manifest\n";
+        const std::string oldFirst = "old first file\n";
+        const std::string oldSecond = "old second file\n";
+        writeFile(project.path / "rook.json", oldManifest);
+        writeFile(project.path / "obsolete-first", oldFirst);
+        writeFile(project.path / "obsolete-second", oldSecond);
+
+        auto operations = systemProjectFileOperations();
+        auto systemUnlink = operations.unlink;
+        int unlinkCount = 0;
+        operations.unlink = [&](const fs::path& path) {
+            if (++unlinkCount == 2) {
+                errno = EIO;
+                return -1;
+            }
+            return systemUnlink(path);
+        };
+
+        expectPkgError(
+            [&] {
+                detail::commitProjectFiles(project.path, {{"rook.json", "new manifest\n"}},
+                                           {"obsolete-first", "obsolete-second"}, operations);
+            },
+            ErrorCode::RPKG012, "restore removed files after a later removal fails");
+        check(readFile(project.path / "rook.json") == oldManifest,
+              "rollback restores the replaced manifest after removal failure");
+        check(readFile(project.path / "obsolete-first") == oldFirst,
+              "rollback restores the first removed file");
+        check(readFile(project.path / "obsolete-second") == oldSecond,
+              "rollback leaves the failed removal intact");
+    }
+
+    {
+        TempDir project("rook_atomic_rollback_failure");
+        const std::string oldManifest = "old manifest\n";
+        writeFile(project.path / "rook.json", oldManifest);
+        writeFile(project.path / "rook.lock", "old lock\n");
+
+        auto operations = systemProjectFileOperations();
+        auto systemRename = operations.rename;
+        int renameCount = 0;
+        operations.rename = [&](const fs::path& source, const fs::path& destination) {
+            ++renameCount;
+            if (renameCount == 2 || renameCount == 3) {
+                errno = EIO;
+                return -1;
+            }
+            return systemRename(source, destination);
+        };
+
+        std::string diagnostic;
+        try {
+            detail::commitProjectFiles(
+                project.path, {{"rook.json", "new manifest\n"}, {"rook.lock", "new lock\n"}},
+                {}, operations);
+        } catch (const PkgError& error) {
+            check(error.kind == ErrorCode::RPKG012, "rollback failure uses package I/O error code");
+            diagnostic = error.what();
+        }
+        check(diagnostic.find("rollback was incomplete") != std::string::npos,
+              "rollback failure is included in the diagnostic");
+
+        fs::path retainedBackup;
+        for (const auto& entry : fs::directory_iterator(project.path)) {
+            const auto name = entry.path().filename().string();
+            if (name.starts_with("rook.json.tmp.") && name.ends_with(".backup")) {
+                retainedBackup = entry.path();
+                break;
+            }
+        }
+        check(!retainedBackup.empty(), "failed rollback preserves the original file backup");
+        check(readFile(retainedBackup) == oldManifest, "retained backup contains original contents");
+        check(diagnostic.find(retainedBackup.string()) != std::string::npos,
+              "diagnostic identifies the retained recovery backup");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -502,6 +657,7 @@ int main() {
     testSha256AndDirectoryTreeHash();
     testManifestParsingValidationAndSerialization();
     testLockfileParsingValidationAndSerialization();
+    testProjectFileCommitRollback();
     std::cout << "pkg_unit: all unit tests passed\n";
     return 0;
 }

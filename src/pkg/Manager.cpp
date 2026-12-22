@@ -1,5 +1,6 @@
 #include "Manager.hpp"
 #include "Hash.hpp"
+#include "ProjectFiles.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -71,32 +72,64 @@ void atomicCommitProjectFiles(
     const fs::path& projectRoot,
     const std::vector<std::pair<std::string, std::string>>& filesToWrite,
     const std::vector<std::string>& filesToRemove) {
+    const detail::ProjectFileOperations operations{
+        [](const fs::path& source, const fs::path& link) {
+            return ::link(source.c_str(), link.c_str());
+        },
+        [](const fs::path& source, const fs::path& destination) {
+            return ::rename(source.c_str(), destination.c_str());
+        },
+        [](const fs::path& path) { return ::unlink(path.c_str()); },
+    };
+    detail::commitProjectFiles(projectRoot, filesToWrite, filesToRemove, operations);
+}
+
+namespace detail {
+void commitProjectFiles(
+    const fs::path& projectRoot,
+    const std::vector<std::pair<std::string, std::string>>& filesToWrite,
+    const std::vector<std::string>& filesToRemove,
+    const ProjectFileOperations& operations) {
     static std::atomic<std::uint64_t> sCounter{0};
     const std::string suffix =
         ".tmp." + std::to_string(::getpid()) + "." + std::to_string(++sCounter);
 
-    struct StagedFile {
+    struct TransactionFile {
         fs::path tempPath;
         fs::path finalPath;
+        fs::path backupPath;
+        bool hasNewContents = false;
+        bool hadOriginal = false;
+        bool applied = false;
+        bool ownsTemp = false;
+        bool ownsBackup = false;
     };
-    std::vector<StagedFile> staged;
-    staged.reserve(filesToWrite.size());
+    std::vector<TransactionFile> files;
+    files.reserve(filesToWrite.size() + filesToRemove.size());
+    std::set<fs::path> destinations;
 
     struct CleanupGuard {
-        std::vector<StagedFile>& list;
-        bool committed = false;
+        std::vector<TransactionFile>& files;
+        std::set<fs::path> preserveBackups;
         ~CleanupGuard() {
-            if (committed) return;
-            for (const auto& f : list) {
+            for (const auto& file : files) {
                 std::error_code ec;
-                fs::remove(f.tempPath, ec);
+                if (file.ownsTemp) fs::remove(file.tempPath, ec);
+                if (file.ownsBackup && !preserveBackups.contains(file.backupPath))
+                    fs::remove(file.backupPath, ec);
             }
         }
-    } guard{staged, false};
+    } guard{files, {}};
 
     for (const auto& [relName, content] : filesToWrite) {
-        fs::path finalPath = projectRoot / relName;
-        fs::path tempPath = projectRoot / (relName + suffix);
+        fs::path finalPath = (projectRoot / relName).lexically_normal();
+        if (!destinations.insert(finalPath).second) {
+            throw PkgError(ErrorCode::RPKG012, "Duplicate project file in transaction",
+                           {{"path", finalPath.string()}});
+        }
+        fs::path tempPath = finalPath;
+        tempPath += suffix + ".new";
+        files.push_back({tempPath, finalPath, {}, true, false, false, false, false});
 
         int fd = ::open(tempPath.c_str(),
                         O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
@@ -105,51 +138,118 @@ void atomicCommitProjectFiles(
             throw PkgError(ErrorCode::RPKG012, "Failed creating temporary project file",
                            {{"path", tempPath.string()}, {"reason", std::strerror(errno)}});
         }
+        files.back().ownsTemp = true;
 
+        auto closeAndThrow = [&](const char* operation, int error) -> void {
+            (void)::close(fd);
+            throw PkgError(ErrorCode::RPKG012, std::string("Failed ") + operation,
+                           {{"path", tempPath.string()}, {"reason", std::strerror(error)}});
+        };
         const char* ptr = content.data();
         std::size_t rem = content.size();
         while (rem > 0) {
             ssize_t written = ::write(fd, ptr, rem);
             if (written < 0) {
                 if (errno == EINTR) continue;
-                int err = errno;
-                ::close(fd);
-                std::error_code ec;
-                fs::remove(tempPath, ec);
-                throw PkgError(ErrorCode::RPKG012, "Failed writing temporary project file",
-                               {{"path", tempPath.string()}, {"reason", std::strerror(err)}});
+                closeAndThrow("writing temporary project file", errno);
+            }
+            if (written == 0) {
+                closeAndThrow("writing temporary project file", EIO);
             }
             ptr += written;
             rem -= static_cast<std::size_t>(written);
         }
         if (::fsync(fd) != 0) {
-            int err = errno;
-            ::close(fd);
-            std::error_code ec;
-            fs::remove(tempPath, ec);
-            throw PkgError(ErrorCode::RPKG012, "Failed syncing temporary project file",
-                           {{"path", tempPath.string()}, {"reason", std::strerror(err)}});
+            closeAndThrow("syncing temporary project file", errno);
         }
-        ::close(fd);
-        staged.push_back(StagedFile{std::move(tempPath), std::move(finalPath)});
-    }
-
-    for (const auto& item : staged) {
-        if (::rename(item.tempPath.c_str(), item.finalPath.c_str()) != 0) {
-            throw PkgError(ErrorCode::RPKG012, "Failed committing project file atomically",
-                           {{"path", item.finalPath.string()},
-                            {"reason", std::strerror(errno)}});
+        if (::close(fd) != 0) {
+            throw PkgError(ErrorCode::RPKG012, "Failed closing temporary project file",
+                           {{"path", tempPath.string()}, {"reason", std::strerror(errno)}});
         }
     }
-    guard.committed = true;
 
-    for (const auto& relRemove : filesToRemove) {
+    for (const auto& relName : filesToRemove) {
+        fs::path finalPath = (projectRoot / relName).lexically_normal();
+        if (!destinations.insert(finalPath).second) {
+            throw PkgError(ErrorCode::RPKG012, "Duplicate project file in transaction",
+                           {{"path", finalPath.string()}});
+        }
+        files.push_back({{}, finalPath, {}, false, false, false, false, false});
+    }
+
+    for (auto& file : files) {
+        struct stat st {};
+        if (::lstat(file.finalPath.c_str(), &st) != 0) {
+            if (errno == ENOENT) continue;
+            throw PkgError(ErrorCode::RPKG012, "Failed inspecting project file before commit",
+                           {{"path", file.finalPath.string()}, {"reason", std::strerror(errno)}});
+        }
+        file.backupPath = file.finalPath;
+        file.backupPath += suffix + ".backup";
+        if (operations.hardLink(file.finalPath, file.backupPath) != 0) {
+            throw PkgError(ErrorCode::RPKG012, "Failed backing up project file before commit",
+                           {{"path", file.finalPath.string()}, {"reason", std::strerror(errno)}});
+        }
+        file.hadOriginal = true;
+        file.ownsBackup = true;
+    }
+
+    try {
+        for (auto& file : files) {
+            if (file.hasNewContents) {
+                if (operations.rename(file.tempPath, file.finalPath) != 0) {
+                    throw PkgError(ErrorCode::RPKG012, "Failed committing project file",
+                                   {{"path", file.finalPath.string()},
+                                    {"reason", std::strerror(errno)}});
+                }
+                file.ownsTemp = false;
+                file.applied = true;
+            } else if (file.hadOriginal) {
+                if (operations.unlink(file.finalPath) != 0) {
+                    throw PkgError(ErrorCode::RPKG012, "Failed removing project file",
+                                   {{"path", file.finalPath.string()},
+                                    {"reason", std::strerror(errno)}});
+                }
+                file.applied = true;
+            }
+        }
+    } catch (const PkgError& commitError) {
+        std::vector<std::string> rollbackErrors;
+        for (auto it = files.rbegin(); it != files.rend(); ++it) {
+            if (!it->applied) continue;
+            if (it->hadOriginal) {
+                if (operations.rename(it->backupPath, it->finalPath) != 0) {
+                    guard.preserveBackups.insert(it->backupPath);
+                    rollbackErrors.push_back(it->finalPath.string() + " from " +
+                                             it->backupPath.string() + ": " +
+                                             std::strerror(errno));
+                } else {
+                    it->ownsBackup = false;
+                }
+            } else if (operations.unlink(it->finalPath) != 0 && errno != ENOENT) {
+                rollbackErrors.push_back(it->finalPath.string() + ": " + std::strerror(errno));
+            }
+        }
+        if (rollbackErrors.empty()) throw;
+
+        std::string rollbackDetail;
+        for (const auto& error : rollbackErrors) {
+            if (!rollbackDetail.empty()) rollbackDetail += "; ";
+            rollbackDetail += error;
+        }
+        throw PkgError(ErrorCode::RPKG012, "Project file commit failed and rollback was incomplete",
+                       {{"commit_error", commitError.what()},
+                        {"rollback_error", std::move(rollbackDetail)}});
+    }
+
+    for (auto& file : files) {
+        if (!file.ownsBackup) continue;
         std::error_code ec;
-        fs::remove(projectRoot / relRemove, ec);
+        if (fs::remove(file.backupPath, ec)) file.ownsBackup = false;
     }
-
     fsyncDirectoryBestEffort(projectRoot);
 }
+} // namespace detail
 
 void ResolvedGraph::populateCompileOptions(rook::CompileOptions& opts,
                                            const std::vector<fs::path>& sdkRoots) const {
