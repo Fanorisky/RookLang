@@ -25,6 +25,12 @@ struct TestCase {
     Loc loc;
     int function;
 };
+struct PackageContext {
+    fs::path root;
+    fs::path entry;
+    std::string declaredName;
+    std::map<std::string, std::string> imports;
+};
 struct CompileOptions {
     std::vector<fs::path> roots;
     std::map<std::string, fs::path> packages;
@@ -33,6 +39,9 @@ struct CompileOptions {
     // Optional declaration index in source spelling, before specialization.
     std::function<void(const SourceSymbol&)> symbol;
     std::function<void(const TestCase&)> test;
+    std::vector<fs::path> sdkRoots;
+    std::map<std::string, PackageContext> packageGraph;
+    std::map<std::string, std::string> rootPackages;
 };
 Program compile(const fs::path& input, const CompileOptions& opts = {});
 } // namespace rook

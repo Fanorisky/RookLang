@@ -185,7 +185,10 @@ void Compilation::resolveModules() {
     std::vector<Symbols> symbols(modules.size());
     for (size_t i = 0; i < modules.size(); ++i) {
         auto& m = modules[i];
-        auto ns = prefix(m.space);
+        std::string pkgPrefix;
+        if (i < moduleOwners.size() && !moduleOwners[i].empty())
+            pkgPrefix = "$filepkg" + std::to_string(i) + "::";
+        auto ns = pkgPrefix + prefix(m.space);
         auto bind = [&](Token& token, Access access, bool entry = false, bool external = false) {
             auto original = token.text;
             auto resolved = access == Access::Private
@@ -218,18 +221,58 @@ void Compilation::resolveModules() {
         auto& m = modules[i];
         auto& names = symbols[i].local;
         std::map<std::string, int> aliases;
-        for (auto& imported : m.imports) {
+        for (size_t j = 0; j < m.imports.size(); ++j) {
+            auto& imported = m.imports[j];
             int id = imported.module;
-            auto qualifier = imported.alias.empty() ? modules[id].space : imported.alias;
-            if (qualifier.empty()) continue;
-            if (!imported.alias.empty() && !aliases.emplace(qualifier, id).second)
-                fail(imported.path.loc, "duplicate import alias '" + qualifier + "'");
-            for (auto& [name, resolved] : symbols[id].exported) {
-                auto visible = qualifier + "." + name;
-                auto [it, inserted] = names.emplace(visible, resolved);
-                if (!inserted && it->second != resolved)
-                    fail(imported.path.loc, "ambiguous import '" + visible + "'");
-                if (m.space == qualifier) names.emplace(name, resolved);
+            auto pkgIt = packageImports.find({int(i), j});
+            bool isPkg = pkgIt != packageImports.end();
+            std::string qualifier;
+            bool bindUnqualified = false;
+            if (!imported.alias.empty()) {
+                qualifier = imported.alias;
+                if (!aliases.emplace(qualifier, id).second)
+                    fail(imported.path.loc, "duplicate import alias '" + qualifier + "'");
+            } else if (isPkg) {
+                qualifier = pkgIt->second.alias;
+                if (!aliases.emplace(qualifier, id).second)
+                    fail(imported.path.loc, "duplicate import alias '" + qualifier + "'");
+                if (modules[id].space.empty() && pkgIt->second.alias == pkgIt->second.declaredName)
+                    bindUnqualified = true;
+            } else {
+                qualifier = modules[id].space;
+                if (qualifier.empty()) {
+                    bindUnqualified = true;
+                } else if (m.space == qualifier) {
+                    bindUnqualified = true;
+                }
+            }
+            if (!qualifier.empty()) {
+                for (auto& [name, resolved] : symbols[id].exported) {
+                    auto visible = qualifier + "." + name;
+                    auto [it, inserted] = names.emplace(visible, resolved);
+                    if (!inserted && it->second != resolved)
+                        fail(imported.path.loc, "ambiguous import '" + visible + "'");
+                }
+            }
+            if (bindUnqualified) {
+                for (auto& [name, resolved] : symbols[id].exported) {
+                    auto [it, inserted] = names.emplace(name, resolved);
+                    if (!inserted && it->second != resolved && !symbols[i].exported.contains(name)) {
+                        // Local declarations in `symbols[i]` take precedence or conflict at link;
+                        // if two unqualified imports export distinct globals with the same name, report ambiguity.
+                        bool localDecl = false;
+                        for (auto& fn : m.functions)
+                            if (fn.name.text == it->second) localDecl = true;
+                        for (auto& obj : m.objects)
+                            if (obj.name.text == it->second) localDecl = true;
+                        for (auto& k : m.constants)
+                            if (k.name.text == it->second) localDecl = true;
+                        for (auto& mac : m.macros)
+                            if (mac.name.text == it->second) localDecl = true;
+                        if (!localDecl)
+                            fail(imported.path.loc, "ambiguous import '" + name + "'");
+                    }
+                }
             }
         }
         Resolver{names}.module(m);

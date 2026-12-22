@@ -55,9 +55,85 @@ Generated code keeps scalars in typed locals. Small records can stay local when 
 
 The game SDK accepts `--renderer NAME` and `--render-stats` at runtime. The linked platform handles renderer selection and reports draw statistics. These flags work with `rook run`, `rook test`, `castlevm`, and the native executable.
 
-## Local packages
+## Packages
 
-Start in an empty directory. This example creates a library and imports its public function from an application.
+Rook supports both Git-hosted libraries and relative local directories without a central registry. Every remote package must be a valid Rook library (`"type": "library"`) that passes static compilation and type-checking during admission; no package code or build script runs during installation.
+
+### Manifest fields (`rook.json`)
+
+```json
+{
+  "name": "noise",
+  "version": "1.0.0",
+  "type": "library",
+  "entry": "src/lib.rook",
+  "rook": "^1.0.0",
+  "dependencies": {
+    "util": "../util",
+    "math": "github:Fanorisky/rook-math@^1.2.0"
+  }
+}
+```
+
+| Field | Requirement |
+| --- | --- |
+| `name` | Valid Rook identifier (`rook new rook-noise --lib` derives `"noise"`) |
+| `entry` | Relative `.rook` file inside the package directory (`src/lib.rook` for libraries) |
+| `version` | SemVer 2.0.0 version; required for Git libraries and `rook package verify` |
+| `type` | `"library"` (required for Git packages), `"application"`, or `"game"` |
+| `rook` | Optional SemVer toolchain constraint checked against `rook --version` |
+| `dependencies` | Map of import alias to a local relative path or canonical Git specifier |
+
+### Publishing a Git library
+
+Create a library, validate it locally, and publish an immutable SemVer Git tag:
+
+```sh
+rook new rook-noise --lib
+cd rook-noise
+rook test
+rook package verify
+git init && git add . && git commit -m "Initial release"
+git tag v1.0.0
+```
+
+Push the repository and tags to GitHub (for example `Fanorisky/rook-noise`). `rook package verify` checks the manifest schema, `"type": "library"`, SemVer `"version"`, entry containment, absence of symlinks or submodules, and static type-checking without executing code.
+
+### Adding and managing dependencies
+
+```sh
+rook add Fanorisky/rook-noise
+rook add Fanorisky/rook-noise@v1.0.0
+rook add Fanorisky/rook-noise@^1.0.0 --as sfx
+rook add Fanorisky/rook-noise@0123456789abcdef0123456789abcdef01234567
+rook add ../util
+```
+
+Omitting `@...` selects the highest stable SemVer tag from the repository and records a caret constraint (`github:Owner/Repo@^X.Y.Z`) in `rook.json`. Dependencies are strictly encapsulated: each package can import only its own declared `dependencies`, its internal modules, and standard library modules.
+
+| Command | Action |
+| --- | --- |
+| `rook add SPEC [--as ALIAS] [--offline]` | Fetch, verify, type-check, and record a Git or local dependency |
+| `rook remove ALIAS` | Remove a dependency from `rook.json` and update `rook.lock` |
+| `rook list` | List direct dependencies declared in `rook.json` |
+| `rook install [--frozen] [--offline]` | Populate the package cache from `rook.lock` (or resolve and lock) |
+| `rook update [ALIAS] [--offline]` | Re-resolve matching tags within `rook.json` version constraints |
+| `rook tree [--offline]` | Display the resolved transitive dependency graph |
+| `rook package verify [--offline]` | Verify that the current directory is a publishable Rook library |
+
+Project commands (`check`, `test`, `run`, `build`, `bundle`, `emit-c`, `disasm`) also accept `--frozen` and `--offline`. Failed package operations abort transactionally without modifying `rook.json` or `rook.lock`.
+
+### Lockfile (`rook.lock`) and package cache
+
+When Git dependencies are present, Rook writes `rook.lock` with deterministic JSON recording each resolved package's canonical ID (`github:owner/repo`), version, exact 40-character Git commit SHA, `sha256:` directory-tree integrity digest, and dependency edges.
+
+- **Commit pinning**: Subsequent `rook install`, `rook run`, and `rook build` runs fetch and verify the exact locked commit SHA and `sha256:` tree digest from `rook.lock`, even if an upstream Git tag is later moved. Use `rook update` to opt into newer tags.
+- **Frozen builds**: Pass `--frozen` in CI to reject missing, stale, or mismatched `rook.lock` files without modifying the working tree.
+- **Global cache and offline mode**: Extracted trees and bare Git mirrors live in `$ROOK_PKG_CACHE` (defaulting to `$XDG_CACHE_HOME/rook/pkg` or `~/.cache/rook/pkg`). Once cached, `--offline` builds and installs verify tree integrity locally with zero network calls.
+
+### Local packages
+
+Local relative directories continue to work without Git or version tags:
 
 ```sh
 rook new util --lib
@@ -69,21 +145,7 @@ printf 'import util\nfn main() { print(greeting()) }\n' > src/main.rook
 rook run
 ```
 
-The last command prints `Hello from util!`. The manifest uses the library's own name as the dependency key.
-
-```json
-{
-  "name": "demo",
-  "entry": "src/main.rook",
-  "dependencies": {
-    "util": "../util"
-  }
-}
-```
-
-Names must be identifiers. Paths resolve relative to the manifest that declares them. The CLI follows transitive dependencies and rejects cycles or conflicting names. Only imported modules are compiled. Packages are local directories without a registry or version resolver.
-
-Run `rook remove util` to remove a dependency from the manifest. The library directory stays in place. Remove dependent imports from the source before rebuilding.
+The last command prints `Hello from util!`. Run `rook remove util` to remove a dependency from the manifest while leaving the library directory in place.
 
 ## Tests
 

@@ -23,8 +23,14 @@ struct Captures {
 Captures analyzeCaptures(const ast::Fn*, const ast::Expr*);
 
 struct Compilation {
+    struct PackageImport {
+        std::string alias;
+        std::string declaredName;
+    };
     Program p;
     std::vector<ast::Module> modules;
+    std::vector<std::string> moduleOwners;
+    std::map<std::pair<int, size_t>, PackageImport> packageImports;
     std::vector<const ast::Object*> objects;
     std::vector<std::vector<int>> defaults;
     struct Member {
