@@ -1,5 +1,6 @@
 """Application standard library through the source, bytecode, and native commands."""
 import os
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -10,11 +11,35 @@ APP = """
 import core
 import env
 import fs
+import bytes
+import process
 import path as p
 import time
 
+fn processValue(result: core.Result<process.Completed, String>) -> process.Completed {
+    match result {
+        Ok(value) => { return value }
+        Err(message) => {
+            assert(false, message)
+            return process.Completed(-1, __rook_bytes_from_raw_string(""),
+                                     __rook_bytes_from_raw_string(""))
+        }
+    }
+}
+
 fn same<T>(result: core.Result<T, String>, expected: T) -> Bool {
     return match result { Ok(value) => value == expected, Err(_) => false }
+}
+
+fn failed<T>(result: core.Result<T, String>) -> Bool {
+    return match result { Ok(_) => false, Err(_) => true }
+}
+
+fn takeBytes(result: core.Result<Bytes, String>) -> Bytes {
+    match result {
+        Ok(value) => { return value }
+        Err(message) => { assert(false, message); return __rook_bytes_from_raw_string("") }
+    }
 }
 
 fn main() {
@@ -38,17 +63,53 @@ fn main() {
     assert(same(fs.createDirs(base), true) && same(fs.createDirs(base), false), "recursive creation")
     assert(same(fs.writeText(file, "λ 🦊"), 7), "write byte count")
     assert(same(fs.readText(file), "λ 🦊"), "read UTF-8")
-    assert(match fs.writeText(file, substring("λ", 1, 1)) { Ok(_) => false, Err(_) => true },
-           "invalid UTF-8 write")
+    assert(failed(fs.writeText(file, substring("λ", 1, 1))), "invalid UTF-8 write")
     assert(same(fs.readText(file), "λ 🦊"), "validate before truncating")
     assert(same(fs.writeText(file, "x"), 1) && same(fs.readText(file), "x"), "truncate")
     assert(same(fs.exists(file), true), "existing path")
-    assert(match fs.remove(base) { Ok(_) => false, Err(_) => true }, "nonempty directory")
-    assert(match fs.readText(base) { Ok(_) => false, Err(_) => true }, "cannot read a directory")
-    assert(match fs.readText("invalid.txt") { Ok(_) => false, Err(_) => true }, "invalid UTF-8 read")
+    assert(failed(fs.remove(base)), "nonempty directory")
+    assert(failed(fs.readText(base)), "cannot read a directory")
+    assert(failed(fs.readText("invalid.txt")), "invalid UTF-8 read")
     assert(same(fs.remove(file), true) && same(fs.remove(file), false), "file removal")
     assert(same(fs.remove(base), true) && same(fs.remove("nested"), true), "empty directories")
-    assert(match fs.readText(file) { Ok(_) => false, Err(_) => true }, "cannot read a missing file")
+    assert(failed(fs.readText(file)), "cannot read a missing file")
+
+    let binaryPath = "nested/data.bin"
+    assert(same(fs.createDirs("nested"), true), "create binary parent directory")
+    let raw = takeBytes(bytes.fromArray([0, 1, 127, 128, 255]))
+    assert(same(fs.writeBytes(binaryPath, raw), 5), "binary write byte count")
+    let loaded = takeBytes(fs.readBytes(binaryPath))
+    assert(loaded == raw && bytes.get(loaded, 4) == 255, "binary file round trip")
+    assert(same(fs.writeBytes("nested/empty.bin", __rook_bytes_from_raw_string("")), 0), "empty file")
+    assert(same(fs.remove(binaryPath), true) && same(fs.remove("nested/empty.bin"), true),
+           "binary file removal")
+
+    let commandArgument = "sp ace;$(touch marker)"
+    let encodedArgument = takeBytes(bytes.encodeUtf8(commandArgument))
+    let encodedDirectory = takeBytes(bytes.encodeUtf8(input[0]))
+    let done = processValue(process.run(__PYTHON__, ["-c", __SCRIPT__, commandArgument]))
+    let output = bytes.toArray(done.stdout)
+    let errors = bytes.toArray(done.stderr)
+    assert(done.exitCode == 7 && output.length == encodedArgument.length + encodedDirectory.length + 6,
+           "process exit status and stdout length")
+    assert(output[0] == 0 && output[1] == 255, "binary process stdout prefix")
+    for i in 0..encodedArgument.length {
+        assert(output[i + 2] == bytes.get(encodedArgument, i), "argv preserved exactly")
+    }
+    assert(output[encodedArgument.length + 2] == 124, "process output separator")
+    for i in 0..encodedDirectory.length {
+        assert(output[encodedArgument.length + 3 + i] == bytes.get(encodedDirectory, i),
+               "child inherits working directory")
+    }
+    assert(output[output.length - 3] == 124 && output[output.length - 2] == 206 &&
+           output[output.length - 1] == 187, "child inherits environment")
+    assert(errors.length == 4 && errors[0] == 0 && errors[1] == 69 &&
+           errors[2] == 82 && errors[3] == 82, "binary process stderr")
+    assert(same(fs.exists("marker"), false), "process arguments are not interpreted by a shell")
+    assert(processValue(process.run("/usr/bin/false", [])).exitCode == 1,
+           "nonzero process status")
+    assert(failed(process.run("/no/such/rook-command", [])), "process launch error")
+
     let start = time.monotonicMillis()
     time.sleepMillis(1)
     assert(time.monotonicMillis() >= start && time.unixMillis() > 0, "clocks")
@@ -72,11 +133,16 @@ def main():
             return proc
 
         source = root / "app.rook"
-        source.write_text(APP, encoding="utf-8")
+        process_script = ("import os,sys;sys.stdout.buffer.write(bytes([0,255])+sys.argv[1].encode()"
+                          "+b'|'+os.getcwd().encode()+b'|'+os.environ['ROOK_STDLIB_TEST'].encode());"
+                          "sys.stderr.buffer.write(bytes([0])+b'ERR');sys.exit(7)")
+        source.write_text(APP.replace("__PYTHON__", json.dumps(sys.executable))
+                          .replace("__SCRIPT__", json.dumps(process_script)),
+                          encoding="utf-8")
         (root / "invalid.txt").write_bytes(b"\xff")
         bytecode, executable = root / "app.rbc", root / "app"
         run(rook, "build", source, "-o", bytecode)
-        assert bytecode.read_bytes()[:8] == b"RBC\0\5\0\0\0"
+        assert bytecode.read_bytes()[:8] == b"RBC\0\6\0\0\0"
         run(rook, "build", bytecode, "--native", "-o", executable)
         for command in ((rook, "run", source), (rook, "run", bytecode), (castle, bytecode),
                         (executable,), (executable, "--limit", "500000")):

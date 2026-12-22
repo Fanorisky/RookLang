@@ -10,7 +10,8 @@ Diagnostic::Diagnostic(std::string path, Loc loc, std::string msg)
       path(std::move(path)), message(std::move(msg)), loc(loc) {}
 namespace {
 bool primitive(const std::string& s) {
-    return s == "Int" || s == "Bool" || s == "Float" || s == "Float32" || s == "String";
+    return s == "Int" || s == "Bool" || s == "Float" || s == "Float32" || s == "String" ||
+           s == "Bytes";
 }
 bool reserved(const std::string& s) {
     return s == "Void" || s == "Coroutine" || primitive(s) ||
