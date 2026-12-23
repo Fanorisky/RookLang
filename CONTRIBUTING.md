@@ -51,4 +51,4 @@ To select a committed revision, run `tools/pin-castlevm.sh ../CastleVM HEAD` or 
 
 ## Package a Linux SDK
 
-Run `tools/package.sh build dist` from the repository root. The script writes a source archive, a Linux SDK for the build architecture, and a SHA-256 manifest. Verify the results with `(cd dist && sha256sum -c rook-1.0.0-SHA256SUMS.txt)`. The `sdk_distribution` test extracts the SDK into a new directory, runs its examples, and builds a native application.
+Run `tools/package.sh build dist` from the repository root. The script writes a source archive, a Linux SDK for the build architecture, and a SHA-256 manifest. Verify the results with `(cd dist && sha256sum -c rook-2.0.0-SHA256SUMS.txt)`. The `sdk_distribution` test extracts the SDK into a new directory, runs its examples, and builds a native application.

@@ -1,0 +1,36 @@
+import http
+import bytes
+
+async fn score(request: http.Request) -> http.Response {
+    assert(request.method == "GET" && request.url == "/score", "request")
+    yield
+    return http.text(200, "42")
+}
+
+async fn main() {
+    match http.listen("127.0.0.1", 0) {
+        Ok(server) => {
+            let serving = http.serveN(server, score, 1)
+            let client = http.get("http://127.0.0.1:" + str(server.port) + "/score")
+            while client.resume() {
+                serving.resume()
+                yield
+            }
+            match client.value() {
+                Ok(response) => {
+                    assert(response.status == 200, "status")
+                    match bytes.decodeUtf8(response.body) {
+                        Ok(body) => print(body)
+                        Err(message) => assert(false, message)
+                    }
+                }
+                Err(message) => assert(false, message)
+            }
+            match await serving {
+                Ok(count) => assert(count == 1 && server.closed, "server shutdown")
+                Err(message) => assert(false, message)
+            }
+        }
+        Err(message) => assert(false, message)
+    }
+}
