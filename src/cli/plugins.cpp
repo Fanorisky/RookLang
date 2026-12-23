@@ -292,6 +292,12 @@ void preparePlugins(const Project& proj, const Program& program, const PluginOpt
                                               c.prebuilt.at(t + "/" + mode(linked)).path
                                         : build / file;
             fs::copy_file(origin, out / file);
+#if defined(__CYGWIN__)
+            // Git packages are extracted as data files. Windows checks execute
+            // permission when mapping a DLL, including verified prebuilts.
+            if (!linked)
+                fs::permissions(out / file, fs::perms::owner_exec, fs::perm_options::add);
+#endif
         }
         fs::copy_file(src / "rook_static_plugins.h", out / "rook_static_plugins.h");
         write(temp / "complete/integrity", pkg::hashDirectoryTree(out) + "\n");
