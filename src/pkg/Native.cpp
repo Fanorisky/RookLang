@@ -75,7 +75,7 @@ void pinned(const fs::path& base, const std::string& file, const std::string& ha
 
 std::string nativeExtension(const std::string& target, bool linked) {
     if (linked) return ".a";
-    if (target.ends_with("-cygwin")) return ".dll";
+    if (target.ends_with("-cygwin") || target.ends_with("-windows-gnu")) return ".dll";
     if (target.ends_with("-darwin")) return ".dylib";
     return ".so";
 }

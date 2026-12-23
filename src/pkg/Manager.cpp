@@ -15,6 +15,7 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "compat.hpp"
 
 namespace rook::pkg {
 
@@ -41,7 +42,7 @@ std::string canonicalLocalNodeId(const fs::path& canonicalDir) {
 }
 
 void fsyncDirectoryBestEffort(const fs::path& dir) noexcept {
-    int dfd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    int dfd = ::open(dir.string().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (dfd >= 0) {
         (void)::fsync(dfd);
         ::close(dfd);
@@ -75,12 +76,16 @@ void atomicCommitProjectFiles(
     const std::vector<std::string>& filesToRemove) {
     const detail::ProjectFileOperations operations{
         [](const fs::path& source, const fs::path& link) {
-            return ::link(source.c_str(), link.c_str());
+            return ::link(source.string().c_str(), link.string().c_str());
         },
         [](const fs::path& source, const fs::path& destination) {
-            return ::rename(source.c_str(), destination.c_str());
+#if defined(_WIN32)
+            return rook_rename(source.string().c_str(), destination.string().c_str());
+#else
+            return ::rename(source.string().c_str(), destination.string().c_str());
+#endif
         },
-        [](const fs::path& path) { return ::unlink(path.c_str()); },
+        [](const fs::path& path) { return ::unlink(path.string().c_str()); },
     };
     detail::commitProjectFiles(projectRoot, filesToWrite, filesToRemove, operations);
 }
@@ -132,7 +137,7 @@ void commitProjectFiles(
         tempPath += suffix + ".new";
         files.push_back({tempPath, finalPath, {}, true, false, false, false, false});
 
-        int fd = ::open(tempPath.c_str(),
+        int fd = ::open(tempPath.string().c_str(),
                         O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
                         0644);
         if (fd < 0) {
@@ -180,7 +185,7 @@ void commitProjectFiles(
 
     for (auto& file : files) {
         struct stat st {};
-        if (::lstat(file.finalPath.c_str(), &st) != 0) {
+        if (::lstat(file.finalPath.string().c_str(), &st) != 0) {
             if (errno == ENOENT) continue;
             throw PkgError(ErrorCode::RPKG012, "Failed inspecting project file before commit",
                            {{"path", file.finalPath.string()}, {"reason", std::strerror(errno)}});

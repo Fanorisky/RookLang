@@ -275,8 +275,13 @@ class Parser {
             s.exprs.push_back(expression());
         } else if (eat("return") || eat("yield")) {
             s.kind = s.token.text == "yield" ? S::Yield : S::Return;
-            if (!is(";") && !is("}") && cur().loc.line == s.token.loc.line)
+            // A return value may start on the next line. A bare return still ends
+            // at ';', '}', or the end of the block. Yield keeps the same-line rule.
+            if (s.kind == S::Return) {
+                if (!is(";") && !is("}") && cur().kind != Kind::End) s.exprs.push_back(expression());
+            } else if (!is(";") && !is("}") && cur().loc.line == s.token.loc.line) {
                 s.exprs.push_back(expression());
+            }
         } else if (eat("if") || eat("while") || eat("comptime")) {
             if (s.token.text == "comptime") {
                 want("if");
@@ -326,8 +331,7 @@ class Parser {
         want("(");
         if (!is(")")) do {
                 auto name = id();
-                want(":");
-                f.params.push_back({type(), name.text});
+                f.params.push_back({eat(":") ? type() : "", name.text});
             } while (eat(",") && !is(")"));
         want(")");
     }

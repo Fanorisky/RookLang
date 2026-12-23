@@ -65,6 +65,7 @@ fn main() {
     seed(20)
     assert(a == random() && a < 1 && a >= 0, "random seed")
     assert(substring("rook", 1, 2) == "oo", "string")
+    assert("λ".length == 1 && substring("aλb", 1, 1) == "λ", "unicode length")
     assert("}".length == 1 && "true" != "false", "string tokens")
     print("rook \"castle\" \\ λ")
     print("ok " + str(score.read()) + " " + str(2.5))

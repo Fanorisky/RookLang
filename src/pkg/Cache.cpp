@@ -10,12 +10,23 @@
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
 #include <poll.h>
 #include <sys/file.h>
-#include <sys/stat.h>
 #include <sys/wait.h>
-#include <system_error>
 #include <unistd.h>
+#endif
+#include <sys/stat.h>
+#include <system_error>
+#include "compat.hpp"
 #include <vector>
 
 namespace rook::pkg {
@@ -91,6 +102,7 @@ struct PipeFd {
     }
 };
 
+#if !defined(_WIN32)
 // Keep Git's write side blocking even while the parent drains both streams.
 int gitPipe(int (&fds)[2]) {
 #ifdef __linux__
@@ -115,7 +127,11 @@ GitResult runGitProcess(const std::vector<std::string>& gitArgs, bool allowFileP
     fullArgs.reserve(gitArgs.size() + 14);
     fullArgs.emplace_back("git");
     fullArgs.emplace_back("-c");
+#if defined(_WIN32)
+    fullArgs.emplace_back("core.hooksPath=NUL");
+#else
     fullArgs.emplace_back("core.hooksPath=/dev/null");
+#endif
     fullArgs.emplace_back("-c");
     fullArgs.emplace_back("core.symlinks=false");
     fullArgs.emplace_back("-c");
@@ -280,6 +296,145 @@ GitResult runGitProcess(const std::vector<std::string>& gitArgs, bool allowFileP
     }
     return result;
 }
+#else
+std::wstring wideArg(const std::string& text) {
+    if (text.empty()) return {};
+    int size = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
+    std::wstring out(size_t(size ? size - 1 : 0), L'\0');
+    if (size > 1) MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, out.data(), size);
+    return out;
+}
+std::wstring quoteArg(const std::wstring& argument) {
+    if (!argument.empty() && argument.find_first_of(L" \t\"") == std::wstring::npos) return argument;
+    std::wstring out = L"\"";
+    for (size_t i = 0; i < argument.size(); ++i) {
+        size_t slashes = 0;
+        while (i < argument.size() && argument[i] == L'\\') {
+            ++slashes;
+            ++i;
+        }
+        if (i == argument.size()) {
+            out.append(slashes * 2, L'\\');
+            break;
+        }
+        if (argument[i] == L'"') {
+            out.append(slashes * 2 + 1, L'\\');
+            out.push_back(L'"');
+        } else {
+            out.append(slashes, L'\\');
+            out.push_back(argument[i]);
+        }
+    }
+    out.push_back(L'"');
+    return out;
+}
+void drainHandle(HANDLE pipe, std::string& target, const char* streamName, HANDLE process) {
+    char buf[16384];
+    for (;;) {
+        DWORD available = 0;
+        if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr)) return;
+        if (!available) return;
+        DWORD count = 0;
+        DWORD want = available < sizeof buf ? available : DWORD(sizeof buf);
+        if (!ReadFile(pipe, buf, want, &count, nullptr) || !count) return;
+        if (target.size() + count > kMaxGitOutputBytes) {
+            TerminateProcess(process, 1);
+            throw PkgError(ErrorCode::RPKG011, "Git subprocess output exceeded 8 MiB limit",
+                           {{"stream", streamName}});
+        }
+        target.append(buf, count);
+    }
+}
+GitResult runGitProcess(const std::vector<std::string>& gitArgs, bool allowFileProtocol,
+                        const std::vector<std::pair<std::string, std::string>>& extraEnv = {}) {
+    std::vector<std::string> fullArgs;
+    fullArgs.reserve(gitArgs.size() + 14);
+    fullArgs.emplace_back("git");
+    fullArgs.emplace_back("-c");
+    fullArgs.emplace_back("core.hooksPath=NUL");
+    fullArgs.emplace_back("-c");
+    fullArgs.emplace_back("core.symlinks=false");
+    fullArgs.emplace_back("-c");
+    fullArgs.emplace_back("submodule.recurse=false");
+    fullArgs.emplace_back("-c");
+    fullArgs.emplace_back(allowFileProtocol ? "protocol.file.allow=always"
+                                            : "protocol.file.allow=never");
+    fullArgs.emplace_back("-c");
+    fullArgs.emplace_back("protocol.ext.allow=never");
+    for (const auto& arg : gitArgs) fullArgs.push_back(arg);
+
+    SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE outRead = nullptr, outWrite = nullptr, errRead = nullptr, errWrite = nullptr;
+    if (!CreatePipe(&outRead, &outWrite, &inherit, 0) || !CreatePipe(&errRead, &errWrite, &inherit, 0))
+        throw PkgError(ErrorCode::RPKG012, "Failed to create pipes for git subprocess", {});
+    SetHandleInformation(outRead, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(errRead, HANDLE_FLAG_INHERIT, 0);
+
+    std::wstring line;
+    for (size_t i = 0; i < fullArgs.size(); ++i) {
+        if (i) line.push_back(L' ');
+        line += quoteArg(wideArg(fullArgs[i]));
+    }
+    std::vector<wchar_t> mutableLine(line.begin(), line.end());
+    mutableLine.push_back(L'\0');
+
+    SetEnvironmentVariableA("GIT_TERMINAL_PROMPT", "0");
+    SetEnvironmentVariableA("GIT_CONFIG_NOSYSTEM", "1");
+    SetEnvironmentVariableA("GIT_CONFIG_GLOBAL", "NUL");
+    SetEnvironmentVariableA("LC_ALL", "C");
+    for (const auto& [key, value] : extraEnv) SetEnvironmentVariableA(key.c_str(), value.c_str());
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof startup;
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    startup.hStdOutput = outWrite;
+    startup.hStdError = errWrite;
+    PROCESS_INFORMATION info{};
+    BOOL created = CreateProcessW(nullptr, mutableLine.data(), nullptr, nullptr, TRUE, 0, nullptr,
+                                  nullptr, &startup, &info);
+    CloseHandle(outWrite);
+    CloseHandle(errWrite);
+    if (!created) {
+        CloseHandle(outRead);
+        CloseHandle(errRead);
+        throw PkgError(ErrorCode::RPKG012, "Failed to start git subprocess", {});
+    }
+    CloseHandle(info.hThread);
+
+    GitResult result;
+    const auto start = std::chrono::steady_clock::now();
+    for (;;) {
+        drainHandle(outRead, result.stdoutBytes, "stdout", info.hProcess);
+        drainHandle(errRead, result.stderrBytes, "stderr", info.hProcess);
+        DWORD waited = WaitForSingleObject(info.hProcess, 10);
+        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now() - start)
+                           .count();
+        if (elapsed >= kGitTimeoutMs) {
+            TerminateProcess(info.hProcess, 1);
+            WaitForSingleObject(info.hProcess, INFINITE);
+            CloseHandle(info.hProcess);
+            CloseHandle(outRead);
+            CloseHandle(errRead);
+            throw PkgError(ErrorCode::RPKG011, "Git operation timed out",
+                           {{"timeout_ms", std::to_string(kGitTimeoutMs)}});
+        }
+        if (waited == WAIT_OBJECT_0) {
+            drainHandle(outRead, result.stdoutBytes, "stdout", info.hProcess);
+            drainHandle(errRead, result.stderrBytes, "stderr", info.hProcess);
+            break;
+        }
+    }
+    DWORD status = 1;
+    GetExitCodeProcess(info.hProcess, &status);
+    CloseHandle(info.hProcess);
+    CloseHandle(outRead);
+    CloseHandle(errRead);
+    result.exitCode = int(status);
+    return result;
+}
+#endif
 
 void removeTreeForcibly(const fs::path& target) noexcept {
     std::error_code ec;
@@ -298,7 +453,7 @@ void removeTreeForcibly(const fs::path& target) noexcept {
 }
 
 void writeReceiptFileSync(const fs::path& path, std::string_view content) {
-    int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
+    int fd = ::open(path.string().c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
     if (fd < 0) {
         throw PkgError(ErrorCode::RPKG012, "Cannot write package cache integrity receipt",
                        {{"path", path.string()}, {"reason", std::strerror(errno)}});
@@ -323,7 +478,7 @@ void writeReceiptFileSync(const fs::path& path, std::string_view content) {
 
 std::optional<std::string> readReceiptFile(const fs::path& path) {
     struct stat st {};
-    if (::lstat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return std::nullopt;
+    if (::lstat(path.string().c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return std::nullopt;
     std::ifstream in(path);
     if (!in) return std::nullopt;
     std::string line;
@@ -534,7 +689,7 @@ FileLock::FileLock(const fs::path& lockFile) {
         throw PkgError(ErrorCode::RPKG012, "Cannot create lockfile directory",
                        {{"path", lockFile.parent_path().string()}, {"reason", ec.message()}});
     }
-    fd_ = ::open(lockFile.c_str(), O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+    fd_ = ::open(lockFile.string().c_str(), O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
     if (fd_ < 0) {
         throw PkgError(ErrorCode::RPKG012, "Cannot open lockfile",
                        {{"path", lockFile.string()}, {"reason", std::strerror(errno)}});
@@ -596,7 +751,14 @@ fs::path PackageCache::resolveCacheRoot() {
     if (const char* home = std::getenv("HOME"); home && *home) {
         return fs::absolute(fs::path(home) / ".cache" / "rook" / "pkg").lexically_normal();
     }
+#if defined(_WIN32)
+    if (const char* local = std::getenv("LOCALAPPDATA"); local && *local) {
+        return fs::absolute(fs::path(local) / "rook" / "pkg").lexically_normal();
+    }
+    return fs::temp_directory_path() / "rook-pkg-cache";
+#else
     return fs::path("/tmp/rook-pkg-cache-" + std::to_string(::getuid()));
+#endif
 }
 
 std::string PackageCache::cacheKeyForId(std::string_view canonicalId) {
@@ -885,8 +1047,8 @@ std::optional<CachedPackage> PackageCache::tryGetCachedCommit(
     const fs::path receiptFile = entryDir / "integrity.txt";
 
     struct stat st {};
-    if (::lstat(entryDir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return std::nullopt;
-    if (::lstat(pkgDir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return std::nullopt;
+    if (::lstat(entryDir.string().c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return std::nullopt;
+    if (::lstat(pkgDir.string().c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return std::nullopt;
 
     auto receipt = readReceiptFile(receiptFile);
     if (!receipt || !isValidIntegrityHash(*receipt)) return std::nullopt;
@@ -930,8 +1092,8 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
     if (hadStoreEntry) {
         struct stat stEntry {};
         struct stat stPkg {};
-        const bool validDirs = (::lstat(entryDir.c_str(), &stEntry) == 0 && S_ISDIR(stEntry.st_mode)) &&
-                               (::lstat(pkgDir.c_str(), &stPkg) == 0 && S_ISDIR(stPkg.st_mode));
+        const bool validDirs = (::lstat(entryDir.string().c_str(), &stEntry) == 0 && S_ISDIR(stEntry.st_mode)) &&
+                               (::lstat(pkgDir.string().c_str(), &stPkg) == 0 && S_ISDIR(stPkg.st_mode));
         auto receipt = validDirs ? readReceiptFile(receiptFile) : std::nullopt;
         if (validDirs && receipt && isValidIntegrityHash(*receipt)) {
             std::optional<std::string> actual;
@@ -1123,7 +1285,11 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
                            {{"path", entryDir.parent_path().string()}, {"reason", ec.message()}});
         }
         removeTreeForcibly(entryDir);
-        if (::rename(stageDir.c_str(), entryDir.c_str()) != 0) {
+#if defined(_WIN32)
+        if (rook_rename(stageDir.string().c_str(), entryDir.string().c_str()) != 0) {
+#else
+        if (::rename(stageDir.string().c_str(), entryDir.string().c_str()) != 0) {
+#endif
             throw PkgError(ErrorCode::RPKG012, "Failed to atomically commit extracted package to cache",
                            {{"path", entryDir.string()}, {"reason", std::strerror(errno)}});
         }

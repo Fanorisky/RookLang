@@ -1,15 +1,153 @@
 #include "plugins.hpp"
+#include "os.hpp"
 #include "rook/host.hpp"
 #include <cerrno>
 #include <cstring>
 #include <fstream>
-#include <spawn.h>
 #include <sstream>
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <chrono>
+#include <thread>
+#else
+#include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 namespace rook::cli {
 void runTool(const std::vector<std::string>& args) {
+#if defined(_WIN32)
+    auto quote = [](const std::string& argument) {
+        if (!argument.empty() && argument.find_first_of(" \t\"") == std::string::npos) return argument;
+        std::string out = "\"";
+        for (size_t i = 0; i < argument.size(); ++i) {
+            size_t slashes = 0;
+            while (i < argument.size() && argument[i] == '\\') {
+                ++slashes;
+                ++i;
+            }
+            if (i == argument.size()) {
+                out.append(slashes * 2, '\\');
+                break;
+            }
+            if (argument[i] == '"') {
+                out.append(slashes * 2 + 1, '\\');
+                out.push_back('"');
+            } else {
+                out.append(slashes, '\\');
+                out.push_back(argument[i]);
+            }
+        }
+        out.push_back('"');
+        return out;
+    };
+    auto wine = GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version") != nullptr;
+    auto unixTool = wine || (!args.empty() && args[0].starts_with('/'));
+    auto toolPath = [&](std::string argument) {
+        // A Linux tool cannot open Wine drive paths. Native Windows toolchains
+        // receive normal drive paths and are left unchanged.
+        if (!unixTool) return argument;
+        if (argument.starts_with("Z:\\")) argument = argument.substr(2);
+        else if (argument.starts_with("C:\\")) {
+            const char* prefix = std::getenv("WINEPREFIX");
+            argument = std::string(prefix && *prefix ? prefix : "/root/.wine") + "/drive_c/" +
+                       argument.substr(3);
+        }
+        else return argument;
+        for (char& ch : argument)
+            if (ch == '\\') ch = '/';
+        return argument;
+    };
+    if (unixTool) {
+        // Wine starts a Linux compiler from CreateProcess, then cannot wait on
+        // that process. Record the exit status in a file and poll for it so the
+        // temporary source stays in place until the compiler finishes.
+        auto shQuote = [](const std::string& argument) {
+            std::string out = "'";
+            for (char ch : argument) {
+                if (ch == '\'') out += "'\\''";
+                else out.push_back(ch);
+            }
+            out.push_back('\'');
+            return out;
+        };
+        std::string pattern = "/tmp/rook-tool-XXXXXX";
+        if (!makeTempDir(pattern)) throw std::runtime_error(args[0] + ": cannot start tool");
+        auto unixPath = [](std::string path) {
+            if (path.starts_with("Z:\\")) path = path.substr(2);
+            for (char& ch : path)
+                if (ch == '\\') ch = '/';
+            return path;
+        };
+        auto statusFile = unixPath((fs::path(pattern) / "status").string());
+        std::string command;
+        for (const auto& argument : args) {
+            if (!command.empty()) command.push_back(' ');
+            command += shQuote(toolPath(argument));
+        }
+        command += "; echo $? > " + shQuote(statusFile);
+        std::string line = "/bin/sh -c " + quote(command);
+        STARTUPINFOA startup{};
+        startup.cb = sizeof startup;
+        startup.dwFlags = STARTF_USESTDHANDLES;
+        startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+        startup.hStdOutput = GetStdHandle(STD_ERROR_HANDLE);
+        startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+        PROCESS_INFORMATION info{};
+        std::vector<char> mutableLine(line.begin(), line.end());
+        mutableLine.push_back('\0');
+        if (!CreateProcessA(nullptr, mutableLine.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr,
+                            &startup, &info)) {
+            fs::remove_all(pattern);
+            throw std::runtime_error(args[0] + ": cannot start tool");
+        }
+        if (info.hThread) CloseHandle(info.hThread);
+        if (info.hProcess) CloseHandle(info.hProcess);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(10);
+        int status = -1;
+        while (std::chrono::steady_clock::now() < deadline) {
+            std::ifstream in(statusFile);
+            if (in >> status) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        fs::remove_all(pattern);
+        if (status != 0) throw std::runtime_error("native tool failed: " + args[0]);
+        return;
+    }
+    std::string line;
+    for (size_t i = 0; i < args.size(); ++i) {
+        if (i) line.push_back(' ');
+        line += quote(toolPath(args[i]));
+    }
+    STARTUPINFOA startup{};
+    startup.cb = sizeof startup;
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    startup.hStdOutput = GetStdHandle(STD_ERROR_HANDLE);
+    startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    PROCESS_INFORMATION info{};
+    std::vector<char> mutableLine(line.begin(), line.end());
+    mutableLine.push_back('\0');
+    if (!CreateProcessA(nullptr, mutableLine.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr,
+                        &startup, &info))
+        throw std::runtime_error(args[0] + ": cannot start tool");
+    CloseHandle(info.hThread);
+    if (WaitForSingleObject(info.hProcess, INFINITE) != WAIT_OBJECT_0) {
+        CloseHandle(info.hProcess);
+        throw std::runtime_error(args[0] + ": cannot wait for tool");
+    }
+    DWORD status = 1;
+    GetExitCodeProcess(info.hProcess, &status);
+    CloseHandle(info.hProcess);
+    if (status != 0) throw std::runtime_error("native tool failed: " + args[0]);
+#else
     std::vector<char*> argv;
     for (auto& s : args)
         argv.push_back(const_cast<char*>(s.c_str()));
@@ -27,13 +165,14 @@ void runTool(const std::vector<std::string>& args) {
         if (errno != EINTR) throw std::runtime_error("cannot wait for compiler");
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
         throw std::runtime_error("native tool failed: " + args[0]);
+#endif
 }
 namespace {
 struct Temp {
     fs::path dir;
     explicit Temp(const fs::path& parent) {
         auto pattern = (parent / ".rook-XXXXXX").string();
-        if (!mkdtemp(pattern.data()))
+        if (!makeTempDir(pattern))
             throw std::runtime_error("cannot create temporary directory in " + parent.string());
         dir = pattern;
     }
@@ -87,6 +226,9 @@ void buildNative(const Program& p, const fs::path& output, const NativeOptions& 
     for (std::string flag; options >> flag;)
         link.push_back(flag);
     link.insert(link.end(), {"-pthread", "-o", exe.string()});
+#if defined(_WIN32)
+    link.insert(link.end(), {"-lws2_32", "-lbcrypt"});
+#endif
 #if ROOK_SANITIZE
     cc.push_back("-fsanitize=address,undefined");
     link.push_back("-fsanitize=address,undefined");
@@ -96,6 +238,20 @@ void buildNative(const Program& p, const fs::path& output, const NativeOptions& 
 #endif
     runTool(cc);
     runTool(link);
-    fs::rename(exe, output);
+    auto produced = exe;
+#if defined(_WIN32)
+    // MinGW writes program.exe when -o has no extension.
+    if (!fs::exists(produced)) {
+        auto withExe = fs::path(exe.string() + ".exe");
+        if (fs::exists(withExe)) produced = std::move(withExe);
+    }
+#endif
+    if (fs::exists(output)) fs::remove(output);
+    std::error_code renameError;
+    fs::rename(produced, output, renameError);
+    if (renameError) {
+        fs::copy_file(produced, output, fs::copy_options::overwrite_existing);
+        fs::remove(produced);
+    }
 }
 } // namespace rook::cli

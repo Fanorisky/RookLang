@@ -17,7 +17,12 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include "pkg/compat.hpp"
+#if defined(_WIN32)
+#include <process.h>
+#else
 #include <unistd.h>
+#endif
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -83,12 +88,12 @@ std::string readFile(const fs::path& p) {
 detail::ProjectFileOperations systemProjectFileOperations() {
     return {
         [](const fs::path& source, const fs::path& destination) {
-            return ::link(source.c_str(), destination.c_str());
+            return ::link(source.string().c_str(), destination.string().c_str());
         },
         [](const fs::path& source, const fs::path& destination) {
-            return ::rename(source.c_str(), destination.c_str());
+            return ::rename(source.string().c_str(), destination.string().c_str());
         },
-        [](const fs::path& path) { return ::unlink(path.c_str()); },
+        [](const fs::path& path) { return ::unlink(path.string().c_str()); },
     };
 }
 

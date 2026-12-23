@@ -46,11 +46,11 @@ The example prints `Hello, Rook!` followed by `fib(10) = 55`. The compiler and n
 ### macOS and Windows builds
 
 The CI workflow includes macOS with Homebrew GCC,
-Ninja and nlohmann-json, and Windows with Cygwin x86-64 GCC, Ninja, CMake
+Ninja and nlohmann-json, and Windows with MinGW-w64 GCC, Ninja, CMake
 and nlohmann-json. On macOS use the matching versioned GCC and G++
 executables as `CC` and `CXX`. On Windows run the build and SDK commands
-inside Cygwin. Executables produced with this toolchain require the Cygwin
-runtime. Use OpenSSL CLI to generate the local certificates in the TLS tests.
+in an MSYS2 MinGW-w64 shell. Executables produced with this toolchain use
+the MinGW runtime. Use OpenSSL CLI to generate the local certificates in the TLS tests.
 
 ## Create a project
 

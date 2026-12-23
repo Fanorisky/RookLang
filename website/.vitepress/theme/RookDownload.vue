@@ -16,7 +16,7 @@ async function copyBlock(event) {
     <section class="page-hero">
       <div class="site-wrap">
         <h1>Build Rook from source</h1>
-        <p>Rook builds from source on Linux, macOS, and Windows with Cygwin. The repository includes CastleVM as a submodule. The current public preview is <code>plugin-sdk-v1.0.0-rc.1</code>.</p>
+        <p>Rook builds from source on Linux, macOS, and Windows with MinGW-w64. The repository includes CastleVM as a submodule. The current public preview is <code>plugin-sdk-v1.0.0-rc.1</code>.</p>
       </div>
     </section>
 
@@ -48,7 +48,7 @@ build/rook run examples/hello.rook</code></pre>
           </section>
           <section>
             <h2><span class="icon-tile"><RookIcon name="windows" /></span> Windows</h2>
-            <p>Windows builds run inside Cygwin with x86-64 GCC, Ninja, CMake, and nlohmann-json. Executables from that toolchain need the Cygwin runtime.</p>
+            <p>Windows builds use MSYS2 MinGW-w64 with x86-64 GCC, Ninja, CMake, and nlohmann-json. Executables from that toolchain use the MinGW runtime.</p>
           </section>
         </div>
 

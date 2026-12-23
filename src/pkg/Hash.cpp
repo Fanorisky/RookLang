@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "compat.hpp"
 #include <vector>
 
 namespace rook::pkg {
@@ -82,7 +83,7 @@ void walkDirectoryNoFollow(const std::filesystem::path& curDir, const std::strin
                        {{"limit", std::to_string(kMaxDirectoryDepth)}, {"path", relPrefix}});
     }
 
-    int dirFd = ::open(curDir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    int dirFd = ::open(curDir.string().c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (dirFd < 0) {
         if (errno == ELOOP) {
             throw PkgError(ErrorCode::RPKG003, "Unsafe symbolic link directory in package tree",
@@ -154,7 +155,7 @@ void walkDirectoryNoFollow(const std::filesystem::path& curDir, const std::strin
 }
 
 void hashFileStream(const WalkEntry& entry, Sha256& hasher) {
-    FdCloser fd{::open(entry.fullPath.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)};
+    FdCloser fd{::open(entry.fullPath.string().c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)};
     if (fd.fd < 0) {
         if (errno == ELOOP) {
             throw PkgError(ErrorCode::RPKG003, "Symbolic links are forbidden in Rook packages",
@@ -357,7 +358,7 @@ std::string sha256Hex(std::span<const std::uint8_t> data) {
 }
 
 std::string sha256FileHex(const std::filesystem::path& file) {
-    FdCloser fd{::open(file.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)};
+    FdCloser fd{::open(file.string().c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)};
     if (fd.fd < 0) {
         if (errno == ELOOP) {
             throw PkgError(ErrorCode::RPKG003, "Refusing to follow symbolic link",
@@ -389,7 +390,7 @@ std::string sha256FileHex(const std::filesystem::path& file) {
 
 std::string hashDirectoryTree(const std::filesystem::path& dir, bool ignoreTopLevelDotGit) {
     struct stat st {};
-    if (::lstat(dir.c_str(), &st) != 0) {
+    if (::lstat(dir.string().c_str(), &st) != 0) {
         throw PkgError(ErrorCode::RPKG003, "Package directory does not exist",
                        {{"path", dir.string()}, {"reason", std::strerror(errno)}});
     }

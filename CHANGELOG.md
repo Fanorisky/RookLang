@@ -12,7 +12,8 @@
 
 ## 2.0.0
 
-- Build Rook and CastleVM on Linux, macOS and Windows with Cygwin.
+- Let a `return` expression start on the next line. Count string length and `substring` in Unicode scalar values. Infer a parameter type when the body or a call fixes it.
+- Build Rook and CastleVM on Linux, macOS and Windows with MinGW-w64.
 - Search the SDK registry, select versions, and pin verified Git trees for frozen and offline installs. The SDK includes the scoreboard library.
 - For existing synchronous programs, use `process.runBlocking` or call `await process.run(...)` in an async function. Custom task implementations require `cancel()` and `cancelled()`.
 
