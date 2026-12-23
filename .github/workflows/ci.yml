@@ -33,3 +33,36 @@ jobs:
           python3 benchmarks/run.py --sdk build/perf-sdk --vm --check-allocations --samples 1 --warmup 0 --out build/smoke.json
           python3 benchmarks/apps.py --bin build/perf-sdk/bin --samples 2 --out build/apps.json
           python3 benchmarks/run.py --sdk build/perf-sdk --cases matrix vector --check-allocations --native-flag=-O3 --native-flag=--lto --native-flag=--cpu-native --samples 1 --warmup 0 --out build/tuned.json
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install gcc ninja nlohmann-json openssl@3
+      - name: Compile and test with Homebrew GCC
+        run: |
+          gcc=$(ls "$(brew --prefix gcc)"/bin/gcc-[0-9]* | head -1)
+          export CC="$gcc" CXX="${gcc%gcc-*}g++-${gcc##*-}"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j 3
+          ctest --test-dir build --output-on-failure -j 2
+  windows:
+    runs-on: windows-latest
+    steps:
+      - run: git config --global core.autocrlf input
+      - uses: actions/checkout@v4
+      - uses: cygwin/cygwin-install-action@v7
+        with:
+          packages: tar xz gcc-g++ cmake ninja git python3 openssl ca-certificates curl
+      - name: Compile and test on Windows with Cygwin
+        shell: bash --noprofile --norc -eo pipefail {0}
+        run: |
+          export PATH=/usr/bin:/bin
+          export LANG=C.UTF-8
+          curl -fsSL -o json.tar.xz https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+          echo '42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa  json.tar.xz' | sha256sum -c
+          tar xf json.tar.xz
+          cmake -S json -B json-build -DJSON_BuildTests=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+          cmake --install json-build
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j 3
+          ctest --test-dir build --output-on-failure -j 2

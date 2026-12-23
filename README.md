@@ -79,3 +79,12 @@ See the [development guide](CONTRIBUTING.md) for the compiler layout, test comma
 Rook and [CastleVM](https://github.com/Fanorisky/CastleVM) (including the pinned `deps/CastleVM.tar.gz` source archive) are licensed under the [MIT license](LICENSE). Linux builds also compile against the system header-only `nlohmann/json` library (MIT license).
 
 See [SECURITY.md](SECURITY.md) for vulnerability reporting guidance.
+
+### macOS and Windows builds
+
+The CI workflow includes macOS with Homebrew GCC,
+Ninja and nlohmann-json, and Windows with Cygwin x86-64 GCC, Ninja, CMake
+and nlohmann-json. On macOS use the matching versioned GCC and G++
+executables as `CC` and `CXX`. On Windows run the build and SDK commands
+inside Cygwin. Executables produced with this toolchain require the Cygwin
+runtime. Use OpenSSL CLI to generate the local certificates in the TLS tests.
