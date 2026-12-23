@@ -1,0 +1,29 @@
+namespace scoreboard
+
+import collections
+import core
+
+class Scores {
+    private var scores: collections.Map<String, Int> = collections.Map<String, Int>()
+
+    fn best(player: String) -> core.Option<Int> {
+        return this.scores.get(player)
+    }
+
+    fn submit(player: String, points: Int) -> Int {
+        let previous = core.valueOr(this.best(player), points)
+        if points < previous { return previous }
+        this.scores.set(player, points)
+        return points
+    }
+}
+
+test "retain the highest score per player" {
+    let board = Scores()
+    assert(board.best("Ada") == core.Option<Int>.None, "missing")
+    assert(board.submit("Ada", 42) == 42, "first score")
+    assert(board.submit("Ada", 32) == 42, "lower score")
+    assert(board.submit("Lin", -3) == -3, "independent score")
+    assert(board.submit("Ada", 48) == 48, "higher score")
+    assert(core.valueOr(board.best("Ada"), 0) == 48, "recorded")
+}
