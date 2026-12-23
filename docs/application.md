@@ -87,6 +87,9 @@ server drops bad connections. A bounded run reports the first error.
 Call `server.close()` to close a listener and its connections. The next
 server turn cancels pending handlers. Cancelling the serving task closes
 the listener and cancels pending handlers and their awaited children immediately.
+If a program drops the last reference to a listener before calling `close()`,
+garbage collection releases its port. Close it explicitly when another server
+needs to bind the same port right away.
 
 HTTPS checks the requested hostname and certificate chain. The default CA
 bundle comes from `SSL_CERT_FILE` or an installed system bundle. For private
