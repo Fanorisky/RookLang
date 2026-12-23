@@ -6,16 +6,16 @@
       "version": "1.0.0",
       "description": "Box2D worlds, bodies and collision shapes for Rook",
       "source": "github:Fanorisky/rook-box2d",
-      "commit": "4c4f1d4ad257afd5489923d60f8b0f76edb44ac7",
-      "integrity": "sha256:1a97a931082e8e7218380f1cdd44adc9d717aa470932dc7f54bee4e58ad3c462"
+      "commit": "05bdd963fe4ed87813e984fe87e98b1a78135edf",
+      "integrity": "sha256:87c5fce02e9573c27f360be6d3ba6b6dfcc0e4dea0c8687b1af450d92850a69f"
     },
     {
       "name": "mathx",
       "version": "1.0.0",
       "description": "Small C reference for the Rook plugin ABI",
       "source": "github:Fanorisky/rook-mathx",
-      "commit": "c95d2c2dbd36b9f12642c4e9c5e8b9f4aeef0a7e",
-      "integrity": "sha256:fab4010b7ce2649e554465123e184aa7e3fdd90f6bff89b2be0cecb3574c66d1"
+      "commit": "368ea49d9eedf772d2e87f1b69fdbbad976e4cc2",
+      "integrity": "sha256:83a78d5386aae606714029ba178c49dbc9cccd422cfdea7d34f62995f874c5c8"
     },
     {
       "name": "scoreboard",
@@ -30,8 +30,8 @@
       "version": "1.0.0",
       "description": "SQLite connections, transactions and prepared statements for Rook",
       "source": "github:Fanorisky/rook-sqlite",
-      "commit": "d62f8b43909af02f599c83e6362c5f53cd1771e1",
-      "integrity": "sha256:303288332dfc2adab47a2b8a8da38c5244aaf532bf126cf0641ba69aae172d97"
+      "commit": "46e9067fcb2f36a1efe3f160c0c1d582ed46ec3d",
+      "integrity": "sha256:1ee09ea1095ed2fa075311a4dca9841bb9009cd107e2ea60cc3627be267c770e"
     }
   ]
 }
