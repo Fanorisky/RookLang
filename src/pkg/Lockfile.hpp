@@ -36,6 +36,7 @@ struct Lockfile {
     int lockfileVersion = kLockfileVersion;
     std::map<std::string, LockedRootDep> root;      // root import_alias -> LockedRootDep
     std::map<std::string, LockedPackage> packages;  // canonical package ID -> LockedPackage
+    std::map<std::string, std::string> native; // component -> canonical metadata and source hash
 
     static Lockfile parseJson(std::string_view jsonText);
     static Lockfile loadFromFile(const std::filesystem::path& lockPath);

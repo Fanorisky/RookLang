@@ -1,5 +1,6 @@
 #pragma once
 #include "rook/compiler.hpp"
+#include "pkg/Native.hpp"
 #include <optional>
 #include <vector>
 
@@ -20,6 +21,7 @@ struct Project {
     fs::path root, entry;
     std::string name;
     CompileOptions opts;
+    pkg::NativeComponents plugins{};
     fs::path assets() const { return root / "assets"; }
 };
 Project project(fs::path input);
@@ -40,6 +42,7 @@ void pkgVerify(const fs::path& dir, bool offline);
 int lsp();
 struct NativeOptions {
     std::vector<fs::path> objects;
+    fs::path pluginInclude;
     bool lto = false, cpuNative = false, optimizeMore = false;
 };
 void buildNative(const Program&, const fs::path& output, const NativeOptions&);

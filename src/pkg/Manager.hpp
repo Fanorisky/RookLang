@@ -56,6 +56,8 @@ struct ResolvedGraph {
     std::vector<std::string> topologicalOrder;      // Bottom-up post-order (leaves first)
     bool hasGitPackages = false;
     Lockfile lockfile;
+    NativeComponents native;
+    bool needsLock() const { return hasGitPackages || !native.empty(); }
 
     // Populates CompileOptions::sdkRoots, packageGraph, rootPackages, and legacy direct packages.
     void populateCompileOptions(rook::CompileOptions& opts,

@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include "plugins.hpp"
 #include "rook/host.hpp"
 #include "pkg/Diagnostics.hpp"
 #include "pkg/Locator.hpp"
@@ -110,6 +111,7 @@ Project project(fs::path input, const ProjectOptions& pkgOpts) {
             proj.entry = graph.rootManifest.validateEntryOnDisk(root);
         }
         graph.populateCompileOptions(proj.opts, sdk);
+        proj.plugins = std::move(graph.native);
     } else {
         if (dir) {
             proj.entry = root / "main.rook";
@@ -127,7 +129,8 @@ void init(const fs::path& dir, const std::string& kind) {
     if (fs::exists(dir) && !fs::is_empty(dir))
         throw std::runtime_error("project directory must be empty");
     auto rawBase = fs::weakly_canonical(fs::absolute(dir)).filename().string();
-    const bool library = (kind == "--lib");
+    const bool plugin = kind == "--plugin";
+    const bool library = kind == "--lib" || plugin;
     std::string name;
     if (library) {
         name = rawBase.empty() ? "lib" : pkg::deriveLibraryName(rawBase);
@@ -156,11 +159,43 @@ void init(const fs::path& dir, const std::string& kind) {
     }
     data["entry"] = entry;
     data["dependencies"] = Json::object();
+    if (plugin) {
+        if (name.size() > 96) throw std::runtime_error("plugin id exceeds 96 bytes");
+        data["native"] = Json::array({{
+            {"id", name}, {"abi", "1.0"}, {"root", "native"},
+            {"sources", Json::array({"plugin.c"})}, {"targets", Json::array({hostTarget()})},
+            {"linkage", Json::array({"dynamic", "static"})}
+        }});
+    }
 
     fs::create_directories(dir / "src");
     write(dir / ".gitignore", "/out/\n");
     write(dir / "rook.json", data.dump(2) + "\n");
-    if (kind == "--game") {
+    if (plugin) {
+        fs::create_directories(dir / "native");
+        write(dir / entry, "namespace " + name + "\nextern plugin \"" + name +
+                               "\" { fn answer() -> Int }\n"
+                               "test \"answer\" { assert(answer() == 42, \"unexpected answer\") }\n");
+        write(dir / "native/plugin.c", R"C(#include <rook/plugin.h>
+static int32_t ROOK_PLUGIN_CALL answer(void* instance, const RookPluginValueV1* args,
+        uint32_t count, RookPluginValueV1* out, RookPluginErrorV1* error) {
+    (void)instance; (void)args; (void)error;
+    if (count) return 1;
+    out->tag = ROOK_PLUGIN_INT;
+    out->value.integer = 42;
+    return 0;
+}
+ROOK_PLUGIN_ENTRY()C" + name + R"C() {
+    static const RookPluginFunctionV1 exports[] = {
+        ROOK_PLUGIN_FUNCTION("answer", "Int()", answer)
+    };
+    static const RookPluginDescriptorV1 descriptor = {
+        ROOK_PLUGIN_HEADER, ")C" + name + R"C(", "1.0.0", 1, exports, NULL, NULL, 0, NULL
+    };
+    return &descriptor;
+}
+)C");
+    } else if (kind == "--game") {
         fs::create_directories(dir / "assets");
         write(dir / entry, gameTemplate);
     } else {

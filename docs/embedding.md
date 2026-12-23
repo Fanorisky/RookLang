@@ -109,4 +109,4 @@ build/sdk/bin/rook build main.rook --native --link twice.o -o app
 ./app
 ```
 
-The program prints `42`. Repeat `--link` for additional objects. Statically linked callbacks receive a null `user` pointer. For bytecode execution, register the callback through the host API. The CLI does not load native libraries dynamically.
+The program prints `42`. Repeat `--link` for additional objects. Statically linked callbacks receive a null `user` pointer. For bytecode execution, register the callback through the host API. For dynamic libraries or portable packages, use the [native plugin contract](plugins.md) and explicitly approve loading.

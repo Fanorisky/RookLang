@@ -51,6 +51,8 @@ void Compilation::describe(const std::function<void(const SourceSymbol&)>& repor
                     ret = ret.substr(10, ret.size() - 11);
                 } else if (fn.compileOnly)
                     head = "comptime fn ";
+                else if (!fn.plugin.empty())
+                    head = "extern plugin \"" + fn.plugin + "\" fn ";
                 else if (fn.external)
                     head = "extern fn ";
                 else if (fn.overrideMethod)

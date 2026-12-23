@@ -1,4 +1,5 @@
 #include "compiler.hpp"
+#include "rook/plugin_contract.hpp"
 #include <algorithm>
 #include <cctype>
 #include <set>
@@ -41,6 +42,8 @@ struct Resolver {
     }
 
     void type(std::string& t) const {
+        // Handle names belong to the plugin, independent of the import alias.
+        if (plugin::handle(t)) return;
         std::string resolved;
         for (size_t i = 0; i < t.size();) {
             if (!std::isalnum((unsigned char)t[i]) && t[i] != '_' && t[i] != '$') {
@@ -189,12 +192,15 @@ void Compilation::resolveModules() {
         if (i < moduleOwners.size() && !moduleOwners[i].empty())
             pkgPrefix = "$filepkg" + std::to_string(i) + "::";
         auto ns = pkgPrefix + prefix(m.space);
-        auto bind = [&](Token& token, Access access, bool entry = false, bool external = false) {
+        auto bind = [&](Token& token, Access access, bool entry = false, bool external = false,
+                        const std::string& component = "") {
             auto original = token.text;
             auto resolved = access == Access::Private
                                 ? "$file" + std::to_string(i) + "::" + original
                                 : ns + original;
-            if (external)
+            if (!component.empty())
+                resolved = std::string(plugin::prefix) + component + "." + original;
+            else if (external)
                 resolved = original;
             else if (entry)
                 resolved = "main";
@@ -216,7 +222,7 @@ void Compilation::resolveModules() {
         for (auto& obj : m.objects)
             bind(obj.name, obj.access);
         for (auto& fn : m.functions)
-            bind(fn.name, fn.access, i == 0 && fn.name.text == "main", fn.external);
+            bind(fn.name, fn.access, i == 0 && fn.name.text == "main", fn.external, fn.plugin);
     }
     for (size_t i = 0; i < modules.size(); ++i) {
         auto& m = modules[i];

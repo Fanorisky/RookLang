@@ -56,6 +56,17 @@ Lockfile Lockfile::parseJson(std::string_view jsonText) {
     }
 
     Lockfile lock;
+    if (raw.contains("native")) {
+        auto& entries = raw.at("native");
+        if (!entries.is_object() || entries.size() > 256) throw lockError("invalid native table");
+        for (auto& [id, component] : entries.items()) {
+            if (!component.is_object() || !component.contains("id") || component.at("id") != id ||
+                !component.contains("integrity") || !component.at("integrity").is_string() ||
+                !isValidIntegrityHash(component.at("integrity").get<std::string>()))
+                throw lockError("invalid native entry " + id);
+            lock.native.emplace(id, component.dump());
+        }
+    }
     lock.lockfileVersion = raw.at("lockfileVersion").get<int>();
     if (lock.lockfileVersion != kLockfileVersion) {
         throw lockError("unsupported lockfileVersion " + std::to_string(lock.lockfileVersion) +
@@ -270,6 +281,7 @@ std::string Lockfile::toJsonString() const {
         pkgArray.push_back(std::move(p));
     }
     out["packages"] = std::move(pkgArray);
+    for (auto& [id, item] : native) out["native"][id] = Json::parse(item);
 
     return out.dump(2) + "\n";
 }

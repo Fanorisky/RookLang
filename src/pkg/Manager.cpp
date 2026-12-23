@@ -258,8 +258,12 @@ void ResolvedGraph::populateCompileOptions(rook::CompileOptions& opts,
     opts.packageGraph.clear();
     opts.rootPackages.clear();
     opts.packages.clear();
+    opts.nativeOwners.emplace();
+    for (const auto& [id, _] : rootManifest.native) opts.nativeOwners->emplace(id, "");
 
     for (const auto& [id, node] : nodes) {
+        for (const auto& [component, _] : node.manifest.native)
+            opts.nativeOwners->emplace(component, id);
         rook::PackageContext ctx;
         ctx.root = node.root;
         ctx.entry = node.entry;
@@ -344,6 +348,10 @@ public:
         graph.rootImports = std::move(rootImports_);
         graph.nodes = std::move(nodes_);
         graph.topologicalOrder = std::move(topologicalOrder_);
+        resolveNative(graph);
+        if (opts_.frozen && (existingLock_ ? existingLock_->native != graph.lockfile.native
+                                         : !graph.lockfile.native.empty()))
+            throw PkgError(ErrorCode::RPKG009, "Native metadata or sources differ from rook.lock (--frozen)");
 
         for (const auto& [_, node] : graph.nodes) {
             if (!node.isLocal) {
@@ -1119,6 +1127,7 @@ private:
             pkgOpts.requireMain = false;
             pkgOpts.sdkRoots = opts_.sdkRoots;
             pkgOpts.packageGraph = baseOpts.packageGraph;
+            pkgOpts.nativeOwners = baseOpts.nativeOwners;
             // Ensure stdlib roots are reachable even if compiler searches roots fallback
             pkgOpts.roots = {node.root / "src", node.root};
             pkgOpts.roots.insert(pkgOpts.roots.end(), opts_.sdkRoots.begin(), opts_.sdkRoots.end());
@@ -1337,7 +1346,7 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
     // Stage and atomically commit rook.json (and rook.lock when Git packages exist or rook.lock existed)
     std::vector<std::pair<std::string, std::string>> writes;
     writes.emplace_back("rook.json", candidateManifest.toJsonString());
-    if (solved.hasGitPackages || existingLock.has_value()) {
+    if (solved.needsLock() || existingLock.has_value()) {
         writes.emplace_back("rook.lock", solved.lockfile.toJsonString());
     }
     atomicCommitProjectFiles(canonicalProjectRoot, writes);
@@ -1397,7 +1406,7 @@ void PackageManager::removeDependency(const fs::path& projectRoot,
     std::vector<std::pair<std::string, std::string>> writes;
     std::vector<std::string> removals;
     writes.emplace_back("rook.json", candidateManifest.toJsonString());
-    if (solved.hasGitPackages) {
+    if (solved.needsLock()) {
         writes.emplace_back("rook.lock", solved.lockfile.toJsonString());
     } else if (existingLock.has_value()) {
         removals.emplace_back("rook.lock");
@@ -1436,7 +1445,7 @@ ResolvedGraph PackageManager::install(const fs::path& projectRoot) const {
         solver.solve(canonicalProjectRoot, rootManifest, ManifestRole::RootProject);
 
     if (!opts_.frozen) {
-        if (solved.hasGitPackages) {
+        if (solved.needsLock()) {
             const std::string newLockText = solved.lockfile.toJsonString();
             const bool unchanged = existingLock.has_value() &&
                                    existingLock->toJsonString() == newLockText;
@@ -1487,7 +1496,7 @@ ResolvedGraph PackageManager::update(const fs::path& projectRoot,
     ResolvedGraph solved =
         solver.solve(canonicalProjectRoot, rootManifest, ManifestRole::RootProject);
 
-    if (solved.hasGitPackages) {
+    if (solved.needsLock()) {
         atomicCommitProjectFiles(canonicalProjectRoot,
                                  {{"rook.lock", solved.lockfile.toJsonString()}});
     } else if (existingLock.has_value()) {

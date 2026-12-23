@@ -1,5 +1,6 @@
 #include "compiler.hpp"
 #include "rook/castle.h"
+#include "rook/plugin_contract.hpp"
 #include <algorithm>
 #include <fstream>
 #include <set>
@@ -47,6 +48,7 @@ bool hasNoSymlinkInside(const fs::path& rawPath, const fs::path& canonicalRoot) 
 void Compilation::checkType(std::string t, Loc loc) {
     while (arrayType(t))
         t = element(t);
+    if (plugin::handle(t)) return;
     specialize(t, loc);
     if (!primitive(t) && p.classId(t) < 0) fail(loc, "unknown value type '" + t + "'");
 }
@@ -86,6 +88,13 @@ int Compilation::declare(const ast::Fn& f, int owner) {
     }
     fn.params = int(fn.regs.size());
     if (f.external) {
+        if (!f.plugin.empty()) {
+            try {
+                plugin::signature(fn);
+            } catch (const std::runtime_error& e) {
+                fail(fn.loc, e.what());
+            }
+        }
         int index = int(p.externals.size());
         externals.emplace(fn.name, index);
         p.externals.push_back(std::move(fn));
@@ -439,6 +448,15 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
             source = std::string(std::istreambuf_iterator<char>(s), {});
         }
         c.modules.push_back(ast::parse(file, int(i), *source, !opts.requireMain || opts.test));
+        if (opts.nativeOwners) {
+            for (const auto& fn : c.modules.back().functions) {
+                if (fn.plugin.empty()) continue;
+                auto it = opts.nativeOwners->find(fn.plugin);
+                if (it == opts.nativeOwners->end() || it->second != ownerPkgId)
+                    c.fail(fn.name.loc, "plugin '" + fn.plugin +
+                                            "' is not declared in this package's rook.json");
+            }
+        }
         auto& imports = c.modules.back().imports;
         for (size_t j = 0; j < imports.size(); ++j) {
             auto& imported = imports[j];

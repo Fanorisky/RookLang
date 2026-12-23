@@ -114,7 +114,7 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
     // Check known fields' types and reject unexpected types cleanly
     static const std::set<std::string> allowedKeys = {
         "name", "entry", "version", "type", "rook", "dependencies", "description", "license",
-        "authors", "repository", "homepage"};
+        "authors", "repository", "homepage", "native"};
     for (const auto& [key, val] : raw.items()) {
         if (!allowedKeys.contains(key)) {
             throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
@@ -207,6 +207,9 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
         throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
                                 "missing required SemVer 2.0.0 field 'version'");
     }
+
+    if (raw.contains("native"))
+        m.native = parseNative(raw.at("native").dump(), manifestRoot, m.versionRaw.value_or(""));
 
     // 5. "rook"
     if (raw.contains("rook")) {
@@ -443,6 +446,7 @@ std::string Manifest::toJsonString() const {
         deps[alias] = decl.rawSpec;
     }
     out["dependencies"] = std::move(deps);
+    for (auto& [_, c] : native) out["native"].push_back(Json::parse(c.metadata));
     return out.dump(2) + "\n";
 }
 

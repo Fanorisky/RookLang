@@ -9,6 +9,9 @@ set_tests_properties(pkg_unit PROPERTIES TIMEOUT 120)
 add_test(NAME pkg_e2e COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pkg_e2e.py
     $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
 set_tests_properties(pkg_e2e PROPERTIES TIMEOUT 240)
+add_test(NAME native_plugins COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/plugins.py
+    $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
+set_tests_properties(native_plugins PROPERTIES TIMEOUT 300)
 add_test(NAME arithmetic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/differential.py
     $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
 set_tests_properties(arithmetic_parity PROPERTIES TIMEOUT 180)

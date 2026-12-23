@@ -1,4 +1,4 @@
-#include "project.hpp"
+#include "plugins.hpp"
 #include "rook/vm.hpp"
 #include <fstream>
 #include <iostream>
@@ -9,7 +9,9 @@ namespace rook::cli {
 namespace {
 void usage() {
     std::cout << R"(Rook )" << ROOK_VERSION << R"( / CastleVM
-  rook new DIR [--game | --lib]        Create a CLI app, game (Castrel SDK) or library
+  rook new DIR [--game | --lib | --plugin]  Create an app, game, library or native plugin
+  rook stage-plugins [DIR] -o DIR --target TUPLE --trust-plugins   Stage static CMake inputs
+  rook host-target                     Print the native host target tuple
   rook search [QUERY] [--offline]      Search the SDK package registry
   rook add SPEC [--as ALIAS] [--offline]   Add registry:NAME@VERSION, GitHub or local library
   rook remove ALIAS                    Remove a dependency from rook.json
@@ -30,6 +32,8 @@ void usage() {
   rook lsp                             Language server on stdin/stdout
 
 Native build and bundle options: --link OBJ -O2 (default) -O3 --lto --cpu-native
+Native plugins: --trust-plugins [--prebuilt]   Allow trusted native builds or loading
+Direct loading: --plugin FILE --trust-plugins   Explicit library for run, debug or test
 Run options: --watch --profile --limit N --headless --frames N --assets DIR
              --input REPLAY --screenshot FILE.png --renderer NAME --render-stats
              --frozen --offline [-- ARG...]
@@ -45,7 +49,8 @@ void api() {
         std::cout << ") -> " << b.result << "\n";
     }
 }
-int runTests(Project proj, const std::string& filter, const std::vector<std::string>& flags) {
+int runTests(Project proj, const std::string& filter, const std::vector<std::string>& flags,
+             const PluginOptions& plugins) {
     if (proj.entry.extension() == ".rbc") throw std::runtime_error("test requires Rook source");
     Options options;
     options.assets = proj.assets();
@@ -59,6 +64,7 @@ int runTests(Project proj, const std::string& filter, const std::vector<std::str
         if (t.name.find(filter) != std::string::npos) tests.push_back(t);
     };
     auto program = compile(proj.entry, proj.opts);
+    preparePlugins(proj, program, plugins, &options, nullptr);
     auto root = fs::weakly_canonical(proj.root);
     int passed = 0, failed = 0;
     for (auto& test : tests) {
@@ -92,14 +98,18 @@ int execute(int argc, char** argv) {
         return 0;
     }
     if (cmd == "lsp") return lsp();
+    if (cmd == "host-target" && args.size() == 1) {
+        std::cout << hostTarget() << "\n";
+        return 0;
+    }
     if (cmd == "api") {
         api();
         return 0;
     }
     if (cmd == "new") {
         if (args.size() < 2 || args.size() > 3 ||
-            (args.size() == 3 && args[2] != "--game" && args[2] != "--lib"))
-            throw std::runtime_error("usage: rook new DIR [--game | --lib]");
+            (args.size() == 3 && args[2] != "--game" && args[2] != "--lib" && args[2] != "--plugin"))
+            throw std::runtime_error("usage: rook new DIR [--game | --lib | --plugin]");
         init(args[1], args.size() == 3 ? args[2] : "");
         return 0;
     }
@@ -206,9 +216,11 @@ int execute(int argc, char** argv) {
 
     bool run = cmd == "run" || cmd == "debug", bundle = cmd == "bundle", build = cmd == "build";
     bool testing = cmd == "test";
+    bool staging = cmd == "stage-plugins";
+    PluginOptions plugins;
     std::string filter;
     if (!testing && !run && !build && !bundle && cmd != "check" && cmd != "disasm" &&
-        cmd != "emit-c")
+        cmd != "emit-c" && !staging)
         throw std::runtime_error("unknown command '" + cmd + "', see rook --help");
     fs::path input, output;
     NativeOptions nativeOptions;
@@ -230,7 +242,17 @@ int execute(int argc, char** argv) {
             projOpts.offline = true;
         else if (s == "--frozen")
             projOpts.frozen = true;
-        else if (testing && s == "--filter")
+        else if (s == "--trust-plugins") {
+            plugins.trusted = true;
+            if (testing || run) runtime.push_back(s);
+        } else if (s == "--prebuilt")
+            plugins.prebuilt = true;
+        else if (s == "--target")
+            plugins.target = next();
+        else if ((testing || run) && s == "--plugin") {
+            runtime.push_back(s);
+            runtime.push_back(next());
+        } else if (testing && s == "--filter")
             filter = next();
         else if ((testing || run) && (s == "--limit" || s == "--frames" || s == "--input" ||
                                       s == "--assets" || s == "--renderer")) {
@@ -251,7 +273,7 @@ int execute(int argc, char** argv) {
                 nativeOptions.cpuNative = true;
             else
                 nativeOptions.optimizeMore = s == "-O3";
-        } else if ((build || bundle || cmd == "emit-c") && s == "-o")
+        } else if ((build || bundle || cmd == "emit-c" || staging) && s == "-o")
             output = next();
         else if ((run && (s == "--profile" || s == "--headless")) ||
                  ((run || testing) && s == "--render-stats"))
@@ -265,9 +287,13 @@ int execute(int argc, char** argv) {
             throw std::runtime_error("unexpected argument: " + s);
     }
     if (!nativeFlag.empty() && !native) throw std::runtime_error(nativeFlag + " requires --native");
+    if (staging && (plugins.target.empty() || output.empty()))
+        throw std::runtime_error("stage-plugins requires --target TUPLE and -o DIR");
+    if (!staging && !plugins.target.empty() && plugins.target != hostTarget() && cmd != "check")
+        throw std::runtime_error("unsupported cross target for this command, use stage-plugins with Castrel");
     if (input.empty()) input = ".";
     Project proj = project(input, projOpts);
-    if (testing) return runTests(std::move(proj), filter, runtime);
+    if (testing) return runTests(std::move(proj), filter, runtime, plugins);
     proj.opts.requireMain = cmd != "check";
     Program p;
     bool bytecode = proj.entry.extension() == ".rbc";
@@ -277,7 +303,12 @@ int execute(int argc, char** argv) {
         p = load(in);
     } else
         p = compile(proj.entry, proj.opts);
+    if (staging) {
+        stagePlugins(selectedPlugins(proj, p, plugins, true), fs::absolute(output), plugins, true);
+        return 0;
+    }
     if (cmd == "check") {
+        if (!plugins.target.empty()) selectedPlugins(proj, p, plugins, true);
         std::cout << "OK: " << proj.entry.string() << "\n";
         return 0;
     }
@@ -291,6 +322,7 @@ int execute(int argc, char** argv) {
         opts.debug = cmd == "debug";
         opts.assets = assets;
         parseOptions(opts, runtime);
+        preparePlugins(proj, p, plugins, &opts, nullptr);
         if (watch && bytecode) throw std::runtime_error("--watch requires Rook source");
         std::map<fs::path, fs::file_time_type> timestamps;
         if (watch)
@@ -317,6 +349,7 @@ int execute(int argc, char** argv) {
                 });
         return vm.run();
     }
+    if (native) preparePlugins(proj, p, plugins, nullptr, &nativeOptions);
     if (bundle) {
         if (output.empty()) throw std::runtime_error("bundle requires -o DIR");
         if (fs::exists(output) && !fs::is_empty(output))

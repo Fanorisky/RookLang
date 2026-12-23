@@ -32,6 +32,7 @@ Use [Castrel Engine](https://github.com/Fanorisky/CastrelEngine) for games. Inst
 - [Run a local HTTP score service](docs/application.md#run-a-score-service-offline) using a package installed offline
 - [Project commands and editor setup](docs/toolchain.md)
 - [Embedding the compiler or VM](docs/embedding.md)
+- [Building and consuming native plugins](docs/plugins.md)
 - [Release notes](CHANGELOG.md)
 
 The binary SDK requires a compatible CPU architecture, C library, and C++ runtime. If the executables fail to load, use the source archive for the same version and follow the build instructions in its README.
