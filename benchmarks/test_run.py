@@ -50,6 +50,29 @@ class ProvenanceTests(unittest.TestCase):
             self.assertTrue(dirty['untracked_sha256'])
             self.assertNotIn('root', dirty)
 
+    def test_dependency_pin_reads_gitlink_and_exported_revision(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            git = ['git', '-C', root, '-c', 'user.name=Bench', '-c', 'user.email=test@example.org',
+                   '-c', 'commit.gpgsign=false']
+            subprocess.run([*git, 'init', '-q'], check=True)
+            sha = '1' * 40
+            subprocess.run([*git, 'update-index', '--add', '--cacheinfo',
+                            f'160000,{sha},deps/CastleVM'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'pin'], check=True)
+            declared = run.dependency_pin(root, 'CastleVM')
+            self.assertEqual(declared, {'kind': 'git_submodule', 'commit': sha})
+            selected = run.selected_dependency_info(root, None, 'CastleVM', '', declared)
+            self.assertFalse(selected['present'])
+            exported = root / 'export' / 'deps' / 'CastleVM'
+            exported.mkdir(parents=True)
+            (exported / '.revision').write_text(sha + '\n')
+            (exported / 'CMakeLists.txt').write_text('project(CastleVM)')
+            declared = run.dependency_pin(root / 'export', 'CastleVM')
+            self.assertEqual(declared, {'kind': 'source_package', 'commit': sha})
+            selected = run.selected_dependency_info(root / 'export', None, 'CastleVM', '', declared)
+            self.assertEqual(selected['source_tree']['file_count'], 2)
+
     def test_dependency_pin_checks_archive_bytes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

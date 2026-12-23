@@ -1,0 +1,3 @@
+[submodule "deps/CastleVM"]
+	path = deps/CastleVM
+	url = https://github.com/Fanorisky/CastleVM.git

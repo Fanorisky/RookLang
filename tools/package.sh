@@ -17,15 +17,21 @@ mkdir "$source_tree"
 
 # Ship only project files from a checkout. The fallback also permits running
 # this script in a freshly extracted source archive without Git installed.
-files=(CMakeLists.txt README.md SDK.md CONTRIBUTING.md CHANGELOG.md LICENSE SECURITY.md .gitignore .editorconfig .clang-format
+files=(.gitmodules CMakeLists.txt README.md SDK.md CONTRIBUTING.md CHANGELOG.md LICENSE SECURITY.md .gitignore .editorconfig .clang-format
        .github benchmarks cmake deps docs examples include lib registry src tests tools)
 if [[ -e .git ]] && command -v git >/dev/null; then
-    git ls-files --cached --others --exclude-standard -z -- "${files[@]}" | tar -cf - --no-recursion --null -T - | tar -C "$source_tree" -xf -
+    git ls-files --cached --recurse-submodules -z -- "${files[@]}" |
+        tar -cf - --no-recursion --null -T - | tar -C "$source_tree" -xf -
+    git -C deps/CastleVM rev-parse HEAD > "$source_tree/deps/CastleVM/.revision"
 else
-    tar --exclude=out --exclude=dist --exclude='*.rbc' --exclude=__pycache__ \
+    tar --exclude=.git --exclude=out --exclude=dist --exclude='*.rbc' --exclude=__pycache__ \
         --exclude='*.o' --exclude='*.a' -cf - "${files[@]}" | tar -C "$source_tree" -xf -
 fi
 
+test -s "$source_tree/deps/CastleVM/CMakeLists.txt" || {
+    echo "Missing CastleVM sources. Run git submodule update --init --recursive." >&2
+    exit 1
+}
 cmake --install "$build" --prefix "$prefix" --strip
 cp -R "$source_tree"/{examples,docs,benchmarks,src,tests,tools,CONTRIBUTING.md,CHANGELOG.md} "$prefix/"
 mkdir -p "$prefix/lib"
@@ -34,6 +40,7 @@ cp "$source_tree/README.md" "$prefix/BUILD.md"
 cp "$source_tree/SDK.md" "$prefix/README.md"
 cp "$source_tree/LICENSE" "$prefix/LICENSE"
 cp "$source_tree/SECURITY.md" "$prefix/SECURITY.md"
+cp "$source_tree/deps/CastleVM/LICENSE" "$prefix/share/licenses/CastleVM/LICENSE"
 sed -i 's/(README.md#build-on-linux)/(BUILD.md#build-on-linux)/g' "$prefix/CONTRIBUTING.md"
 
 tar -C "$temp" -czf "$dest/$sdk.tar.gz" "$sdk"
