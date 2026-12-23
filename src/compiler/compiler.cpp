@@ -1,4 +1,5 @@
 #include "compiler.hpp"
+#include "rook/castle.h"
 #include <algorithm>
 #include <fstream>
 #include <set>
@@ -353,6 +354,7 @@ void Compilation::link(bool requireMain) {
         const int top = int(wrapper.code.size());
         add(Op::Dispatch, pending, -1, p.classes[taskClass].methods[resume], {task});
         const int done = add(Op::Unless, pending);
+        add(Op::Builtin, -1, -1, CV_StdTaskIdle);
         add(Op::Jump, -1, -1, top);
         wrapper.code[done].imm = int64_t(wrapper.code.size());
         if (item == "Void") {

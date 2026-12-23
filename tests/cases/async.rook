@@ -24,7 +24,9 @@ class Delayed implements Task<Int> {
         return false
     }
 
-    fn done() -> Bool { return this.step == 2 }
+    fn done() -> Bool { return this.step >= 2 }
+    fn cancel() { if !this.done() { this.step = 3 } }
+    fn cancelled() -> Bool { return this.step == 3 }
     fn value() -> Int { return 14 }
 }
 
@@ -39,6 +41,17 @@ async fn main() -> Int {
     assert(task.done() && task.value() == 33 && result == 33, "task result")
     let delayed: Task<Int> = consume(Delayed())
     assert(await delayed == 15, "task suspends and restores locals")
+    let nested = 4 * 3 + await consume(Delayed()) + await consume(Delayed())
+    assert(nested == 42, "preserve partially evaluated expressions across suspensions")
+    let child = Delayed()
+    let cancelled = consume(child)
+    assert(cancelled.resume(), "suspended")
+    cancelled.cancel()
+    cancelled.cancel()
+    assert(child.cancelled() && cancelled.done() && cancelled.cancelled(), "cancel propagates")
+    assert(!cancelled.resume(), "cancel is terminal")
+    task.cancel()
+    assert(task.done() && !task.cancelled() && task.value() == 33, "completed task unchanged")
     print("ok")
     return 0
 }

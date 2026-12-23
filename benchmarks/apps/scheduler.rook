@@ -1,0 +1,14 @@
+async fn delayed(n: Int) -> Int {
+    yield
+    return n + 1
+}
+
+async fn main() {
+    var total = 0
+    for i in 0..10000 {
+        let answer = await delayed(i)
+        total += answer
+    }
+    assert(total == 50005000, "scheduler checksum")
+    print(total)
+}

@@ -25,6 +25,6 @@ async fn run(executable: String, args: [String]) -> core.Result<Completed, Strin
 
 fn runBlocking(executable: String, args: [String]) -> core.Result<Completed, String> {
     let task = run(executable, args)
-    while task.resume() {}
+    while task.resume() { __rook_task_idle() }
     return task.value()
 }

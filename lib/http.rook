@@ -1,0 +1,154 @@
+namespace http
+
+import core
+import collections
+
+struct Request {
+    var method: String
+    // Absolute URL on the client, request target (path and query) on the server.
+    var url: String
+    var headers: collections.Map<String, String>
+    var body: Bytes
+}
+
+struct Response {
+    var status: Int
+    var headers: collections.Map<String, String>
+    var body: Bytes
+}
+
+fn headers() -> collections.Map<String, String> {
+    return collections.Map<String, String>()
+}
+
+fn text(status: Int, content: String) -> Response {
+    let fields = headers()
+    fields.set("content-type", "text/plain; charset=utf-8")
+    return Response(status, fields, __rook_encode_utf8(content))
+}
+
+private fn pack(fields: collections.Map<String, String>) -> [String] {
+    let output: [String] = []
+    for key in fields.keys() {
+        output.push(key)
+        output.push(core.valueOr(fields.get(key), ""))
+    }
+    return output
+}
+
+private fn unpack(values: [String], start: Int) -> collections.Map<String, String> {
+    let fields = headers()
+    var i = start
+    while i < values.length {
+        fields.set(values[i], values[i + 1])
+        i += 2
+    }
+    return fields
+}
+
+async fn sendWithCA(request: Request, caFile: String) -> core.Result<Response, String> {
+    let started = __rook_http_start(request.method, request.url, pack(request.headers),
+                                    request.body, caFile)
+    if started[0] == "error" { return Err(started[1]) }
+    while true {
+        let reply = __rook_http_poll(started[1])
+        if reply[0] == "pending" { yield; continue }
+        if reply[0] == "error" { return Err(reply[1]) }
+        return Ok(Response(__rook_parse_int(reply[1])[0], unpack(reply, 3),
+                           __rook_bytes_from_raw_string(reply[2])))
+    }
+    return Err("HTTP client stopped")
+}
+
+fn send(request: Request) -> Task<core.Result<Response, String>> {
+    return sendWithCA(request, "")
+}
+
+fn get(url: String) -> Task<core.Result<Response, String>> {
+    return send(Request("GET", url, headers(), __rook_bytes_from_raw_string("")))
+}
+
+class Server {
+    var handle: String
+    var port: Int
+    var closed: Bool = false
+
+    fn close() {
+        if !this.closed {
+            __rook_http_close(this.handle)
+            this.closed = true
+        }
+    }
+}
+
+private fn openServer(ip: String, port: Int, cert: String, key: String) -> core.Result<Server, String> {
+    let reply = __rook_http_listen(ip, port, cert, key)
+    if reply[0] == "error" { return Err(reply[1]) }
+    return Ok(Server(reply[1], __rook_parse_int(reply[2])[0]))
+}
+
+fn listen(ip: String, port: Int) -> core.Result<Server, String> {
+    return openServer(ip, port, "", "")
+}
+
+fn listenTLS(ip: String, port: Int, cert: String, key: String) -> core.Result<Server, String> {
+    if cert == "" || key == "" { return Err("TLS requires a certificate and key") }
+    return openServer(ip, port, cert, key)
+}
+
+private async fn exchange(id: String, handler: fn(Request) -> Task<Response>) -> core.Result<Int, String> {
+    while true {
+        let incoming = __rook_http_poll(id)
+        if incoming[0] == "pending" { yield; continue }
+        if incoming[0] == "error" { return Err(incoming[1]) }
+        let request = Request(incoming[1], incoming[2], unpack(incoming, 4),
+                              __rook_bytes_from_raw_string(incoming[3]))
+        let response = await handler(request)
+        let sent = __rook_http_reply(id, response.status, pack(response.headers), response.body)
+        if sent[0] == "error" { return Err(sent[1]) }
+        break
+    }
+    while true {
+        let result = __rook_http_poll(id)
+        if result[0] == "pending" { yield; continue }
+        if result[0] == "error" { return Err(result[1]) }
+        return Ok(1)
+    }
+    return Err("HTTP server stopped")
+}
+
+// Poll each active exchange once per turn. A suspended handler cannot block
+// accepts or another connection. Zero means serve until explicitly closed.
+async fn serveN(server: Server, handler: fn(Request) -> Task<Response>, limit: Int) -> core.Result<Int, String> {
+    if limit < 0 { return Err("invalid HTTP request limit") }
+    let tasks: [Task<core.Result<Int, String>>] = []
+    var completed = 0
+    while !server.closed {
+        if tasks.length < 128 && (limit == 0 || completed + tasks.length < limit) {
+            let accepted = __rook_http_accept(server.handle)
+            if accepted[0] == "error" { server.close(); return Err(accepted[1]) }
+            if accepted[0] == "ok" { tasks.push(exchange(accepted[1], handler)) }
+        }
+        var i = 0
+        while i < tasks.length {
+            let work = tasks[i]
+            if work.resume() { i += 1; continue }
+            tasks.remove(i)
+            match work.value() {
+                Ok(count) => { completed += count }
+                Err(message) => {
+                    // A bad peer must not stop a long-running listener.
+                    if limit > 0 { server.close(); return Err(message) }
+                }
+            }
+        }
+        if limit > 0 && completed == limit { server.close(); break }
+        yield
+    }
+    for work in tasks { work.cancel() }
+    return Ok(completed)
+}
+
+fn serve(server: Server, handler: fn(Request) -> Task<Response>) -> Task<core.Result<Int, String>> {
+    return serveN(server, handler, 0)
+}

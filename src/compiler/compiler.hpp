@@ -9,13 +9,15 @@ std::string displayType(const std::string&);
 void substitute(std::string&, const std::map<std::string, std::string>&);
 void substitute(ast::Fn&, const std::map<std::string, std::string>&);
 void substitute(ast::Object&, const std::map<std::string, std::string>&);
-std::vector<ast::Fn> coroutineMethods(const std::string& item, Loc loc, bool required);
+std::vector<ast::Fn> coroutineMethods(const std::string& item, Loc loc, bool required, bool task = false);
 struct CoroutineFrame {
     int cls, factory;
     std::string item;
     std::map<int, int> spills;
     std::vector<int> entries;
     bool task = false;
+    // State -> suspended child register and its cancel method.
+    std::map<int, std::pair<int, int>> children{};
 };
 struct Captures {
     std::set<const ast::Stmt*> cells;

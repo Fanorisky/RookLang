@@ -1,0 +1,25 @@
+import bytes
+import fs
+
+fn main() {
+    let data: [Int] = []
+    for i in 0..8192 { data.push(i % 256) }
+    var total = 0
+    match bytes.fromArray(data) {
+        Ok(block) => {
+            for i in 0..64 {
+                match fs.writeBytes("bench.bin", block) {
+                    Ok(size) => { total += size }
+                    Err(error) => assert(false, error)
+                }
+                match fs.readBytes("bench.bin") {
+                    Ok(copy) => assert(copy == block, "binary round trip")
+                    Err(error) => assert(false, error)
+                }
+            }
+        }
+        Err(error) => assert(false, error)
+    }
+    assert(total == 524288, "file checksum")
+    print(total)
+}

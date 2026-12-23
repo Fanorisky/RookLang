@@ -56,3 +56,44 @@ fn main() {
 `fs.readBytes(path: String) -> core.Result<Bytes, String>` and `fs.writeBytes(path: String, data: Bytes) -> core.Result<Int, String>` preserve every byte, including NUL.
 
 `process.run(executable: String, args: [String]) -> Task<core.Result<Completed, String>>` starts an executable directly without a shell. Await the task to receive the result. `process.runBlocking(executable: String, args: [String]) -> core.Result<Completed, String>` is available for synchronous CLI and test code. `process.Completed` contains `exitCode: Int`, `stdout: Bytes`, and `stderr: Bytes`. A launch failure returns `Err`. A process with a nonzero exit status still returns `Ok`. A process terminated by a signal reports `128 + signal number`. The child inherits the parent environment and working directory.
+
+## HTTP and TLS
+
+Run the [score server](../examples/score_server.rook) with `rook run examples/score_server.rook`.
+In another terminal use `curl http://127.0.0.1:8080/score`. A Rook client can
+use `match await http.get("http://127.0.0.1:8080/score")` inside an async function.
+The `Ok(response)` branch can read `response.status` and call
+`bytes.decodeUtf8(response.body)`. A 404 is a response. Connection, protocol
+and certificate failures return `Err(message)`.
+
+| Operation | Result |
+| --- | --- |
+| `http.get(url)`, `http.send(request)` | `Task<core.Result<http.Response, String>>` |
+| `http.sendWithCA(request, caFile)` | Same client with an explicit PEM trust bundle for HTTPS |
+| `http.listen(ip, port)`, `http.listenTLS(ip, port, cert, key)` | `core.Result<http.Server, String>`. Use port zero to select an available port and read `server.port`. |
+| `http.serve(server, handler)`, `http.serveN(server, handler, count)` | `Task<core.Result<Int, String>>` with the number of completed responses. A zero limit runs until closed. |
+| `http.text(status, content)` | `http.Response` with a UTF-8 body and content type |
+
+Construct a request with `http.Request(method, url, headers, body)` and a
+response with `http.Response(status, headers, body)`. Both use `Bytes` bodies.
+`http.headers()` creates a `collections.Map<String, String>`. Received names
+are lowercase and repeated fields retain the last value. The runtime controls
+Host, Connection, Content-Length, Transfer-Encoding, Expect, Upgrade and Trailer.
+Client URLs must be absolute. On the server, `request.url` contains the target
+including the query. A handler is an `async fn` taking one request and returning
+a response. The listener resumes each in-flight request once per turn, so a
+handler awaiting a process can coexist with other requests. A continuous
+server drops bad connections. A bounded run reports the first error.
+Call `server.close()` to close a listener and its connections.
+
+HTTPS checks the requested hostname and certificate chain. The default CA
+bundle comes from `SSL_CERT_FILE` or an installed system bundle. For private
+services supply a CA file explicitly. The server requires a PEM chain and
+a matching unencrypted private key. Keep private keys outside the project.
+
+HTTP/1.1 uses one exchange per connection. Chunked responses are decoded.
+There is no automatic redirect, connection reuse or streaming. Each side
+allows 16 MiB of body, 64 KiB of metadata, 128 header pairs and a 30-second
+transport deadline. A server schedules up to 128 simultaneous exchanges.
+The context limit is 256 active connections. DNS resolution uses up to 16
+background lookups. Rook code runs on the caller thread.

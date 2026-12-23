@@ -1,4 +1,5 @@
 #include "compiler.hpp"
+#include "native_flow.hpp"
 #include "rook/castle.h"
 #include <algorithm>
 #include <bit>
@@ -29,7 +30,6 @@ class Lower {
     std::vector<std::string> expansion;
     Loc expansionSite;
     int depth = 0;
-    int awaitCount = 0;
     int owner = -1, lexicalOwner = -1;
     CoroutineFrame* frame = nullptr;
     bool inConstructor = false;
@@ -963,29 +963,90 @@ class Lower {
     }
     // State 0 starts the body. Positive states resume after a yield.
     // A running coroutine cannot be re-entered from a callback.
-    static constexpr int runningState = -2, finishedState = -1;
+    static constexpr int cancelledState = -3, runningState = -2, finishedState = -1;
     int frameSlot(int index) {
         int dst = reg(p.classes[owner].fields[index].type);
         emit(Op::Get, dst, 0, -1, index);
         return dst;
     }
     void suspendCurrent() {
-        std::vector<std::pair<int, int>> saved;
-        for (auto& scope : scopes) {
-            for (auto& [name, local] : scope) {
-                auto [slot, fresh] = frame->spills.emplace(local.reg, -1);
-                if (fresh)
-                    slot->second = c.addSpill(owner, type(local.reg),
-                                              "$save" + std::to_string(local.reg) + "." + name);
-                saved.emplace_back(local.reg, slot->second);
-                emit(Op::Push, frameSlot(slot->second), local.reg);
-            }
-        }
         setState(int(frame->entries.size()));
         emit(Op::Return, literal("Bool", Op::Bool, 1));
         frame->entries.push_back(pc());
-        for (auto [r, slot] : saved)
-            emit(Op::Pop, r, frameSlot(slot));
+    }
+
+    // A yield behaves like fallthrough in the source control-flow graph.
+    // Save exactly the registers read after each continuation before their
+    // next definition, including intermediate values in expressions with await.
+    void spillContinuations() {
+        if (frame->entries.size() == 1) return;
+        using Registers = std::set<int>;
+        std::map<int, Registers> liveIn;
+        std::map<int, int> continuations;
+        for (size_t i = 1; i < frame->entries.size(); ++i) {
+            continuations.emplace(frame->entries[i], i);
+            liveIn.try_emplace(frame->entries[i]);
+        }
+        for (auto& ins : f.code)
+            if (ins.op == Op::Jump || ins.op == Op::Unless) liveIn.try_emplace(ins.imm);
+
+        bool changed;
+        do {
+            changed = false;
+            Registers live;
+            for (int i = pc() - 1; i >= frame->entries.front(); --i) {
+                const auto& ins = f.code[i];
+                if (ins.op == Op::Return && !continuations.contains(i + 1)) live.clear();
+                if (ins.op == Op::Jump) live.clear();
+                if (ins.op == Op::Jump || ins.op == Op::Unless) {
+                    const auto& target = liveIn.at(ins.imm);
+                    live.insert(target.begin(), target.end());
+                }
+                auto read = [&](int r) {
+                    if (r > 0) live.insert(r);
+                };
+                if (native::writes(ins.op))
+                    live.erase(ins.a);
+                else
+                    read(ins.a);
+                read(ins.b);
+                read(ins.c);
+                for (int r : ins.args)
+                    read(r);
+                if (auto it = liveIn.find(i); it != liveIn.end() && it->second != live) {
+                    it->second = live;
+                    changed = true;
+                }
+            }
+        } while (changed);
+
+        std::vector<Ins> code;
+        code.swap(f.code);
+        std::vector<int> relocated(code.size() + 1);
+        auto previous = loc;
+        for (int i = 0; i < int(code.size()); ++i) {
+            relocated[i] = pc();
+            auto it = continuations.find(i + 1);
+            if (it == continuations.end()) {
+                f.code.push_back(std::move(code[i]));
+                continue;
+            }
+            loc = code[i].loc;
+            auto& saved = liveIn.at(i + 1);
+            for (auto r : saved) {
+                auto [slot, fresh] = frame->spills.emplace(r, -1);
+                if (fresh) slot->second = c.addSpill(owner, type(r), "$save" + std::to_string(r));
+                emit(Op::Push, frameSlot(slot->second), r);
+            }
+            f.code.push_back(std::move(code[i]));
+            frame->entries[it->second] = pc();
+            for (auto r : saved)
+                emit(Op::Pop, r, frameSlot(frame->spills.at(r)));
+        }
+        loc = previous;
+        relocated.back() = pc();
+        for (auto& ins : f.code)
+            if (ins.op == Op::Jump || ins.op == Op::Unless) ins.imm = relocated.at(ins.imm);
     }
     void setState(int state) { emit(Op::Set, 0, literal("Int", Op::Int, state), -1, 0); }
     void rejectIf(int cond, const std::string& reason) {
@@ -1036,17 +1097,20 @@ class Lower {
         if (resumeSlot < 0 || (item != "Void" && valueSlot < 0))
             error("invalid Task interface " + displayType(taskType));
 
-        scopes.emplace_back();
-        auto name = "$await" + std::to_string(awaitCount++);
-        scopes.back().emplace(name, Local{task, false});
+        emit(Op::Builtin, -1, -1, -1, CV_StdTaskAwait, {literal("Bool", Op::Bool, 1)});
         int top = pc();
         int resumed = reg("Bool");
         emit(Op::Dispatch, resumed, -1, -1, p.classes[cls].methods[resumeSlot], {task});
         int done = emit(Op::Unless, resumed);
+        int state = int(frame->entries.size());
         suspendCurrent();
+        frame->children[state] = {task, p.classes[cls].methods[c.method(cls, "cancel")]};
         emit(Op::Jump, -1, -1, -1, top);
         patch(done);
-        scopes.pop_back();
+        emit(Op::Builtin, -1, -1, -1, CV_StdTaskAwait, {literal("Bool", Op::Bool, 0)});
+        int cancelled = reg("Bool");
+        emit(Op::Dispatch, cancelled, -1, -1, p.classes[cls].methods[c.method(cls, "cancelled")], {task});
+        rejectIf(cancelled, "cannot await a cancelled task");
         if (item == "Void") return -1;
         int result = reg(item);
         emit(Op::Dispatch, result, -1, -1, p.classes[cls].methods[valueSlot], {task});
@@ -1073,12 +1137,13 @@ class Lower {
             finish();
         }
 
+        spillContinuations();
         // Emit the dispatch table last, once all continuation PCs are known.
         patch(dispatch);
         int state = frameSlot(0);
         rejectIf(binary("==", state, literal("Int", Op::Int, runningState)),
                  "coroutine already running");
-        int start = emit(Op::Unless, binary("==", state, literal("Int", Op::Int, finishedState)));
+        int start = emit(Op::Unless, binary("<=", state, literal("Int", Op::Int, finishedState)));
         emit(Op::Return, literal("Bool", Op::Bool, 0));
         patch(start);
         setState(runningState);
@@ -1093,9 +1158,36 @@ class Lower {
         auto& name = c.bodies[i].fn->name.text;
         if (name == "resume")
             resume();
-        else if (name == "done") {
-            int result = binary("==", frameSlot(0), literal("Int", Op::Int, finishedState));
+        else if (name == "done" || name == "cancelled") {
+            int state = frameSlot(0);
+            int result =
+                binary("==", state,
+                       literal("Int", Op::Int, name == "done" ? finishedState : cancelledState));
+            if (name == "done" && plan.task) {
+                int check = emit(Op::Unless, result);
+                emit(Op::Return, result);
+                patch(check);
+                result = binary("==", state, literal("Int", Op::Int, cancelledState));
+            }
             emit(Op::Return, result);
+        } else if (name == "cancel") {
+            int state = frameSlot(0);
+            int stop = emit(Op::Unless, binary(">=", state, literal("Int", Op::Int, 0)));
+            setState(cancelledState);
+            emit(Op::Builtin, -1, -1, -1, CV_StdTaskCancel);
+            for (auto& [continuation, child] : plan.children) {
+                int skip =
+                    emit(Op::Unless, binary("==", state, literal("Int", Op::Int, continuation)));
+                int saved = frameSlot(plan.spills.at(child.first));
+                int task = reg(element(type(saved)));
+                emit(Op::Pop, task, saved);
+                emit(Op::Dispatch, -1, -1, -1, child.second, {task});
+                patch(skip);
+            }
+            for (size_t i = 1; i < p.classes[owner].fields.size(); ++i)
+                emit(Op::Clear, frameSlot(int(i)));
+            patch(stop);
+            emit(Op::Return);
         } else {
             int latest = frameSlot(1);
             int size = reg("Int");
