@@ -25,7 +25,7 @@ async function copyBlock(event) {
         <h2>Get the source</h2>
         <figure class="listing">
           <figcaption><span>shell</span><button type="button" @click="copyBlock">Copy</button></figcaption>
-          <pre><code>git clone --recurse-submodules https://github.com/<wbr>Fanorisky/<wbr>RookLang.git
+          <pre><code>git clone --recurse-submodules https://github.com/Fanorisky/RookLang.git
 cd RookLang</code></pre>
         </figure>
 

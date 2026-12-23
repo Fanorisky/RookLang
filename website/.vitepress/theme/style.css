@@ -157,15 +157,18 @@ code, pre { font-family: var(--mono); }
 .host-pair section { background: var(--white); border: 1px solid var(--line); padding: 8px 16px 16px; }
 .host-pair h2 { margin-top: 12px; }
 
-.listing { margin: 12px 0 16px; background: var(--listing); border: 1px solid var(--line); }
+.listing { margin: 12px 0 16px; min-width: 0; max-width: 100%; background: var(--listing); border: 1px solid var(--line); }
 .listing figcaption {
   display: flex; justify-content: space-between; align-items: center;
   padding: 6px 12px; border-bottom: 1px solid var(--line);
   color: var(--graphite); font-size: 14px;
 }
 .listing button { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-.listing pre { margin: 0; padding: 14px 16px; overflow: auto; font-size: 14px; line-height: 1.55; }
-.listing pre code, .doc-body pre code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
+.listing pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.55; white-space: pre; }
+.listing pre code, .doc-body pre code {
+  background: transparent; padding: 0; color: inherit; font-size: inherit;
+  white-space: pre; overflow-wrap: normal; word-break: normal;
+}
 .listing .k { color: #2f5d62; }
 .listing .t { color: #3d5560; }
 .listing .n { color: #6a4e2a; }
@@ -191,10 +194,10 @@ code, pre { font-family: var(--mono); }
 .doc-body p, .doc-body li { line-height: 1.65; }
 .doc-body a { text-underline-offset: 2px; }
 .doc-body div[class*='language-'] {
-  position: relative; margin: 14px 0 20px; max-width: 100%;
+  position: relative; margin: 14px 0 20px; min-width: 0; max-width: 100%;
   background: var(--listing); border: 1px solid var(--line);
 }
-.doc-body div[class*='language-'] pre { margin: 0; padding: 36px 16px 14px; max-width: 100%; overflow: auto; }
+.doc-body div[class*='language-'] pre { margin: 0; padding: 36px 16px 14px; max-width: 100%; overflow-x: auto; white-space: pre; }
 .doc-body div[class*='language-'] code { color: #1b1c20; font-size: 14px; }
 .doc-body .shiki, .doc-body .shiki span { color: var(--shiki-light, #1b1c20); }
 .doc-body .lang { display: none; }
@@ -249,9 +252,5 @@ code, pre { font-family: var(--mono); }
   .manual-shell .manual-nav p, .manual-shell .manual-nav a { display: none; }
   .manual-shell .manual-nav.open a { display: block; }
   .site-wrap, .plain-doc, .manual-shell { width: min(1080px, calc(100% - 28px)); }
-  .listing pre, .listing code, .doc-body pre, .doc-body pre code {
-    white-space: pre-wrap;
-    overflow-wrap: break-word;
-  }
   .footer-row > span { margin-left: 0; }
 }
