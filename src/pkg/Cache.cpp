@@ -577,9 +577,11 @@ void FileLock::unlock() noexcept {
 PackageCache::PackageCache(fs::path cacheRoot, fs::path bundles)
     : root_(fs::absolute(std::move(cacheRoot)).lexically_normal()), bundles_(std::move(bundles)) {}
 
-fs::path PackageCache::bundledCommit(std::string_view sha) const {
+fs::path PackageCache::bundledCommit(std::string_view canonicalId, std::string_view sha) const {
     if (bundles_.empty() || !isCommitSha40(sha)) return {};
-    const auto file = bundles_ / (std::string(sha) + ".bundle");
+    // Match the store's identity scheme. A known commit alone does not
+    // establish that the requested Git repository published the package.
+    const auto file = bundles_ / cacheKeyForId(canonicalId) / (std::string(sha) + ".bundle");
     std::error_code ec;
     return fs::is_regular_file(fs::symlink_status(file, ec)) ? file : fs::path{};
 }
@@ -768,7 +770,8 @@ ResolvedRevision PackageCache::resolveRevision(std::string_view canonicalId,
     if (rev.kind == RevisionKind::CommitSha) {
         std::string sha = normalizeCommitSha40(rev.commitSha);
         if (offline) {
-            if (!bundledCommit(sha).empty() || tryGetCachedCommit(canonicalId, sha).has_value()) {
+            if (!bundledCommit(canonicalId, sha).empty() ||
+                tryGetCachedCommit(canonicalId, sha).has_value()) {
                 return ResolvedRevision{sha, std::nullopt, {}};
             }
             auto lock = lockPackage(canonicalId);
@@ -1009,7 +1012,7 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
 
     // A shipped Git bundle is just another local source of immutable objects.
     // Import under the package lock, then use the usual admission and receipt checks.
-    const auto bundle = bundledCommit(sha);
+    const auto bundle = bundledCommit(canonId, sha);
     if (!bundle.empty()) {
         ensureBareRepoInitialized(bareDir);
         if (!hasCommitInBareRepo(bareDir, sha)) {

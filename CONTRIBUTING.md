@@ -49,6 +49,25 @@ ctest --test-dir build-local --output-on-failure -j 2
 
 To select a committed revision, run `tools/pin-castlevm.sh ../CastleVM HEAD` or replace `HEAD` with a commit ID. Check the revision and archive digest together. Rebuild in a directory without a source override and run the complete test suite before committing the two dependency files.
 
+## Include a registry release offline
+
+An optional SDK bundle contains the Git history for a release. Place it in
+`registry/bundles/<repository key>/<commit>.bundle`. The repository key is the
+SHA-256 of the lowercase canonical package ID, using the same spelling as
+the package cache. To recreate the bundled example from its release branch
+on Linux, run the following commands from the repository root.
+
+```sh
+key=$(printf '%s' 'github:fanorisky/rooklang' | sha256sum | cut -d' ' -f1)
+commit=$(git rev-parse refs/heads/packages/scoreboard)
+mkdir -p "registry/bundles/$key"
+git bundle create "registry/bundles/$key/$commit.bundle" refs/heads/packages/scoreboard
+git bundle verify "registry/bundles/$key/$commit.bundle"
+```
+
+Keep the release commit and verified tree hash in `registry/index.json`.
+The SDK checks both before installing the library.
+
 ## Package a Linux SDK
 
 Run `tools/package.sh build dist` from the repository root. The script writes a source archive, a Linux SDK for the build architecture, and a SHA-256 manifest. Verify the results with `(cd dist && sha256sum -c rook-2.0.0-SHA256SUMS.txt)`. The `sdk_distribution` test extracts the SDK into a new directory, runs its examples, and builds a native application.

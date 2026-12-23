@@ -1275,6 +1275,17 @@ def scenario_23_registry():
         fresh = {"ROOK_PKG_CACHE": str(sb.work / "empty-cache"), "ROOK_REGISTRY": str(index)}
         sb.rook("install", "--frozen", "--offline", cwd=real, env_extra=fresh)
         assert sb.rook("run", "--offline", "--frozen", cwd=real, env_extra=fresh).stdout == "42\n"
+        # A bundle belongs only to its canonical Git source, including on a cold cache.
+        shipped = json.loads((real / "rook.lock").read_text())["packages"][0]
+        sb.rook("new", "other_source")
+        other = sb.work / "other_source"
+        before = (other / "rook.json").read_bytes()
+        err = sb.rook("add", "dev/unrelated@" + shipped["commit"], "--offline",
+                      cwd=other, expect_ok=False)
+        assert_err_code(err, "RPKG010")
+        assert (other / "rook.json").read_bytes() == before and not (other / "rook.lock").exists()
+        sb.rook("add", shipped["source"].lower() + "@" + shipped["commit"], "--offline",
+                cwd=other, env_extra={"ROOK_PKG_CACHE": str(sb.work / "lowercase-cache")})
         result = sb.rook("search", "PLAYER", "--offline", env_extra=env).stdout
         assert result.index("scores@1.10.0") < result.index("scores@1.2.0")
         assert sb.rook("search", "absent", env_extra=env).stdout == ""
