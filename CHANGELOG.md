@@ -1,5 +1,15 @@
 # Changelog
 
+## Native plugin SDK 1.0.0
+
+- Add typed native packages for the interpreter and C11. The compiler records
+  signatures in the RBC 7 external table. Existing bytecode stays compatible.
+- Pin [CastleVM's plugin ABI 1.0](docs/plugins.md), check versioned component
+  dependencies and lock native source trees alongside package commits.
+- Require explicit approval for plugin builds and loading. Support source-first
+  builds, verified prebuilts and static CMake staging for Android and Web.
+- Ship mathx, SQLite and Box2D through the SDK's offline registry.
+
 ## 2.0.0
 
 - Build Rook and CastleVM on Linux, macOS and Windows with Cygwin.

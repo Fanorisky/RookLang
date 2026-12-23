@@ -11,8 +11,8 @@ import tempfile
 rook, vm = map(Path, sys.argv[1:])
 
 
-def run(*args, error=None, cwd=None):
-    p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=120)
+def run(*args, error=None, cwd=None, env=None):
+    p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=120, env=env)
     details = f"{args}: {p.returncode}\n{p.stdout}\n{p.stderr}"
     if error is None:
         assert p.returncode == 0, details
@@ -71,6 +71,8 @@ with tempfile.TemporaryDirectory(prefix="rook plugins ") as tmp:
     run(*staging, *flags)
     assert (target / "components/sample/plugin.c").exists()
     run(*staging, *flags, error="must be empty")
+    (root / "stage-link").symlink_to(root / "unused", target_is_directory=True)
+    run(*staging[:-1], root / "stage-link", *flags, error="must be empty")
     run(rook, "stage-plugins", consumer, "--target", host, "-o", pkg / "native/sub",
         *flags, error="outside native sources")
     run(rook, "run", consumer, "--prebuilt", *flags, error="missing pinned prebuilt")
@@ -85,10 +87,20 @@ with tempfile.TemporaryDirectory(prefix="rook plugins ") as tmp:
     shutil.copyfile(dyn, copy)
     pin = {"path": copy.name, "integrity": "sha256:" + hashlib.sha256(copy.read_bytes()).hexdigest()}
     declare(dict(component, prebuilt={host + "/dynamic": pin}))
-    assert run(rook, "run", consumer, "--trust-plugins", "--prebuilt") == "42"
+    # A pinned dynamic binary can run on a host without a compiler.
+    missing = dict(os.environ, CC="/missing/cc", CXX="/missing/cxx")
+    assert run(rook, "run", consumer, "--trust-plugins", "--prebuilt", env=missing) == "42"
     copy.write_bytes(b"changed")
     run(rook, "check", pkg, error="integrity mismatch")
     copy.unlink()
+    archive = pkg / "native/sample.a"
+    shutil.copyfile(next((cache / "native").glob("*/artifacts/sample.a")), archive)
+    static_pin = {"path": archive.name, "integrity": "sha256:" + hashlib.sha256(archive.read_bytes()).hexdigest()}
+    declare(dict(component, prebuilt={host + "/static": static_pin}))
+    run(rook, "build", consumer, "--native", "--trust-plugins", "--prebuilt",
+        "-o", root / "prebuilt")
+    assert run(root / "prebuilt") == "42"
+    archive.unlink()
     declare(component)
     dyn.write_bytes(b"changed")
     run(rook, "run", consumer, *flags, error="native cache integrity mismatch")
@@ -138,6 +150,18 @@ with tempfile.TemporaryDirectory(prefix="rook plugins ") as tmp:
     assert run(root / "multi") == "42"
     declare(dict(component, requires={"include": "2.0.0"}), other)
     run(rook, "check", pkg, error="requires native plugin include@2.0.0")
+    digest = hashlib.sha256(b"rook-tree-v1\0dep.h\0" + b"1\0x").hexdigest()
+    shared = {"version": "1.0.0", "path": "vendor", "integrity": "sha256:" + digest}
+    for folder in (pkg / "native/vendor", pkg / "other/vendor"):
+        folder.mkdir()
+        (folder / "dep.h").write_bytes(b"x")
+    declare(dict(component, vendor={"dep": shared}),
+            dict(other, vendor={"dep": dict(shared, version="1.0.1")}))
+    run(rook, "check", pkg, error="Native dependency conflict")
+    declare(dict(component, vendor={"dep": shared}))
+    run(rook, "check", pkg)
+    (pkg / "native/vendor/dep.h").write_bytes(b"y")
+    run(rook, "check", pkg, error="integrity mismatch")
     declare(component)
     bad = root / "bad.rook"
     for binding, error in [

@@ -56,6 +56,21 @@ rook build sample --native
 test "$(sample/out/sample)" = 'Hello, Rook!'
 rook new demo_plugin --plugin
 ROOK_PKG_CACHE="$temp/plugins" rook test demo_plugin --offline --trust-plugins
+rook new native_app
+(
+    cd native_app
+    cp "$prefix/tests/registry_plugins.rook" src/main.rook
+    export ROOK_PKG_CACHE="$temp/registry-cache"
+    for package in mathx sqlite box2d; do
+        rook add "registry:$package@1.0.0" --offline
+    done
+    cp rook.lock ../original.lock
+    export ROOK_PKG_CACHE="$temp/new-registry-cache"
+    rook install --offline --frozen
+    rook check --offline --frozen
+    cmp rook.lock ../original.lock
+    test ! -e "$ROOK_PKG_CACHE/native"
+)
 if ldd "$prefix/bin/rook" "$prefix/bin/castlevm" sample/out/sample | grep -Ei 'lib(SDL|png)'; then
     echo "The standalone SDK must not depend on Castrel's graphics stack" >&2
     exit 1
