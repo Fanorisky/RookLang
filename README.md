@@ -2,7 +2,7 @@
 
 Rook is a statically typed language for applications and games. Run a program on [CastleVM](https://github.com/Fanorisky/CastleVM) during development, then compile the same source to a native executable through C11. Both paths share the same type checker, bytecode verifier, and runtime.
 
-[Language guide](docs/language.md) · [CLI and projects](docs/toolchain.md) · [Embedding](docs/embedding.md)
+[Documentation site](https://fanorisky.github.io/RookLang/) · [Language guide](docs/language.md) · [CLI and projects](docs/toolchain.md) · [Embedding](docs/embedding.md)
 
 ```rook
 enum Pickup { Coin(value: Int), Key, Heart }

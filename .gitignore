@@ -1,6 +1,9 @@
 /build*/
 /out/
 /dist/
+/website/node_modules/
+/website/.vitepress/cache/
+/website/.vitepress/dist/
 *.rbc
 *.o
 *.a

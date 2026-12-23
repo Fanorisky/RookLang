@@ -1,0 +1,46 @@
+import { defineConfig } from 'vitepress'
+import rookGrammar from './rook-grammar.mjs'
+import rookTheme from './rook-theme.mjs'
+
+const base = process.env.ROOK_SITE_BASE || '/RookLang/'
+const siteUrl = 'https://fanorisky.github.io/RookLang/'
+
+export default defineConfig({
+  title: 'Rook',
+  titleTemplate: ':title · Rook',
+  description: 'A statically typed language for applications and games',
+  base,
+  lang: 'en-US',
+  appearance: false,
+  markdown: {
+    languages: [rookGrammar],
+    theme: rookTheme
+  },
+  cleanUrls: false,
+  srcExclude: ['README.md'],
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'rook.svg' }],
+    ['meta', { name: 'theme-color', content: '#1b1c20' }],
+    ['style', {}, `
+      @font-face { font-family: "IBM Plex Sans"; src: url("${base}fonts/IBMPlexSans-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+      @font-face { font-family: "IBM Plex Sans"; src: url("${base}fonts/IBMPlexSans-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+      @font-face { font-family: "IBM Plex Sans"; src: url("${base}fonts/IBMPlexSans-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+      @font-face { font-family: "IBM Plex Mono"; src: url("${base}fonts/IBMPlexMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+    `]
+  ],
+  transformHead({ pageData, title, description }) {
+    const pageTitle = pageData.frontmatter.title || title
+    const pageDescription = pageData.frontmatter.description || description
+    const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '.html')
+    const url = siteUrl + path
+    return [
+      ['meta', { name: 'description', content: pageDescription }],
+      ['meta', { property: 'og:title', content: pageTitle }],
+      ['meta', { property: 'og:description', content: pageDescription }],
+      ['meta', { property: 'og:type', content: 'website' }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { property: 'og:image', content: siteUrl + 'rook.svg' }],
+      ['link', { rel: 'canonical', href: url }]
+    ]
+  }
+})
