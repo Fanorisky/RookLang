@@ -84,7 +84,9 @@ including the query. A handler is an `async fn` taking one request and returning
 a response. The listener resumes each in-flight request once per turn, so a
 handler awaiting a process can coexist with other requests. A continuous
 server drops bad connections. A bounded run reports the first error.
-Call `server.close()` to close a listener and its connections.
+Call `server.close()` to close a listener and its connections. The next
+server turn cancels pending handlers. Cancelling the serving task closes
+the listener and cancels pending handlers and their awaited children immediately.
 
 HTTPS checks the requested hostname and certificate chain. The default CA
 bundle comes from `SSL_CERT_FILE` or an installed system bundle. For private

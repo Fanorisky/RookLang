@@ -117,20 +117,19 @@ private async fn exchange(id: String, handler: fn(Request) -> Task<Response>) ->
     return Err("HTTP server stopped")
 }
 
-// Poll each active exchange once per turn. A suspended handler cannot block
-// accepts or another connection. Zero means serve until explicitly closed.
-async fn serveN(server: Server, handler: fn(Request) -> Task<Response>, limit: Int) -> core.Result<Int, String> {
+// Poll each active exchange once per turn, including suspended route handlers.
+private async fn drive(server: Server, handler: fn(Request) -> Task<Response>, limit: Int,
+                       tasks: [Task<core.Result<Int, String>>]) -> core.Result<Int, String> {
     if limit < 0 { return Err("invalid HTTP request limit") }
-    let tasks: [Task<core.Result<Int, String>>] = []
     var completed = 0
     while !server.closed {
         if tasks.length < 128 && (limit == 0 || completed + tasks.length < limit) {
             let accepted = __rook_http_accept(server.handle)
-            if accepted[0] == "error" { server.close(); return Err(accepted[1]) }
+            if accepted[0] == "error" { return Err(accepted[1]) }
             if accepted[0] == "ok" { tasks.push(exchange(accepted[1], handler)) }
         }
         var i = 0
-        while i < tasks.length {
+        while i < tasks.length && !server.closed {
             let work = tasks[i]
             if work.resume() { i += 1; continue }
             tasks.remove(i)
@@ -138,15 +137,47 @@ async fn serveN(server: Server, handler: fn(Request) -> Task<Response>, limit: I
                 Ok(count) => { completed += count }
                 Err(message) => {
                     // A bad peer must not stop a long-running listener.
-                    if limit > 0 { server.close(); return Err(message) }
+                    if limit > 0 { return Err(message) }
                 }
             }
         }
-        if limit > 0 && completed == limit { server.close(); break }
+        if server.closed || (limit > 0 && completed == limit) { break }
         yield
     }
-    for work in tasks { work.cancel() }
     return Ok(completed)
+}
+
+// These tasks are resumed explicitly, so the driver's await chain does not
+// include them. Stop pending handlers and their children before returning.
+private class Serving implements Task<core.Result<Int, String>> {
+    var server: Server
+    var tasks: [Task<core.Result<Int, String>>]
+    var driver: Task<core.Result<Int, String>>
+
+    private fn stop() {
+        this.server.close()
+        for work in this.tasks { work.cancel() }
+        this.tasks.clear()
+    }
+    fn resume() -> Bool {
+        if this.driver.done() { return false }
+        if this.driver.resume() { return true }
+        this.stop()
+        return false
+    }
+    fn cancel() {
+        if this.driver.done() { return }
+        this.driver.cancel()
+        if this.driver.cancelled() { this.stop() }
+    }
+    fn done() -> Bool { return this.driver.done() }
+    fn cancelled() -> Bool { return this.driver.cancelled() }
+    fn value() -> core.Result<Int, String> { return this.driver.value() }
+}
+
+fn serveN(server: Server, handler: fn(Request) -> Task<Response>, limit: Int) -> Task<core.Result<Int, String>> {
+    let tasks: [Task<core.Result<Int, String>>] = []
+    return Serving(server, tasks, drive(server, handler, limit, tasks))
 }
 
 fn serve(server: Server, handler: fn(Request) -> Task<Response>) -> Task<core.Result<Int, String>> {

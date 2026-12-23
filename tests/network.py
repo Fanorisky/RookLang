@@ -59,8 +59,42 @@ async fn roundtrip(server: http.Server, base: String, ca: String) {
     assert(quick.status == 200 && expect(bytes.decodeUtf8(quick.body)) == "fast", "text")
 }
 
+class Routes {
+    var pending: Task<core.Result<process.Completed, String>>
+    var started: Bool = false
+
+    async fn run(request: http.Request) -> http.Response {
+        if request.url == "/fast" { return http.text(200, "ready") }
+        this.started = true
+        let child = expect(await this.pending)
+        return http.text(200, str(child.exitCode))
+    }
+}
+
+async fn cancelDuringRequest(python: String) {
+    let server = expect(http.listen("127.0.0.1", 0))
+    let url = "http://127.0.0.1:" + str(server.port)
+    let pending = process.run(python, ["-c", "import time; time.sleep(30)"])
+    let routes = Routes(pending)
+    let serving = http.serve(server, routes.run)
+    let slow = http.get(url + "/slow")
+    while !routes.started {
+        assert(slow.resume() && serving.resume(), "start the slow route")
+        yield
+    }
+    let fast = http.get(url + "/fast")
+    while fast.resume() { serving.resume(); yield }
+    assert(expect(fast.value()).status == 200 && !pending.done(), "process wait blocked peer")
+    serving.cancel()
+    assert(pending.cancelled() && server.closed, "release handler and process on cancellation")
+    assert(failed(await slow), "client observes closed connection")
+    let reuse = expect(http.listen("127.0.0.1", server.port))
+    reuse.close()
+}
+
 async fn main() {
     let args = env.args()
+    await cancelDuringRequest(args[1])
     let server = expect(http.listen("127.0.0.1", 0))
     let address = "http://127.0.0.1:" + str(server.port)
     await roundtrip(server, address, "")
@@ -77,9 +111,10 @@ async fn main() {
     let handle = http.serve(idle, route)
     assert(handle.resume(), "idle server")
     handle.cancel()
+    assert(handle.cancelled() && idle.closed, "server cancellation updates status")
     let reuse = expect(http.listen("127.0.0.1", idle.port))
     reuse.close()
-    if args.length > 1 {
+    if args.length > 2 {
         let secure = expect(http.listenTLS("127.0.0.1", 0, "cert.pem", "key.pem"))
         let url = "https://localhost:" + str(secure.port)
         await roundtrip(secure, url, "cert.pem")
@@ -119,7 +154,7 @@ def main():
         root = Path(folder)
         source, rbc, exe = root / "app.rook", root / "app.rbc", root / "app"
         source.write_text(APP)
-        args = ["--", f"http://127.0.0.1:{server.server_port}/chunked"]
+        args = ["--", f"http://127.0.0.1:{server.server_port}/chunked", sys.executable]
         if shutil.which("openssl"):
             subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
                             "-keyout", "key.pem", "-out", "cert.pem", "-days", "1",
@@ -136,6 +171,8 @@ def main():
                                   text=True, capture_output=True)
             assert proc.returncode == 0 and proc.stdout == "ok\n", (cmd, proc.stdout, proc.stderr)
             assert "Castle HTTP: completed=" in proc.stderr and "Castle HTTP: completed=0" not in proc.stderr
+            assert "Castle async error: HTTP" in proc.stderr and "at async http::sendWithCA" in proc.stderr
+            assert "at async main (" in proc.stderr
             assert "Castle tasks: resumes=" in proc.stderr and "awaits=0 " not in proc.stderr
             assert "queue_peak=0" not in proc.stderr and "Castle memory: allocations=" in proc.stderr
         subprocess.run([exe, *args], cwd=root, timeout=40, check=True)

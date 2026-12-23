@@ -1,0 +1,9 @@
+// process.runBlocking
+import process
+
+fn main() {
+    match process.run("tool", []) {
+        Ok(completed) => print(completed.exitCode)
+        Err(message) => print(message)
+    }
+}
