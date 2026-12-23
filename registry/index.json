@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "releases": [
+    {
+      "name": "scoreboard",
+      "version": "1.0.0",
+      "description": "Track the highest score submitted by each player.",
+      "source": "github:Fanorisky/RookLang",
+      "commit": "885b027bd32e78a74b9fc6092b53b1c9afbd5e29",
+      "integrity": "sha256:e2cfa7343c5274bb001c812afaf53a6f53dae4d55db9a74c37c55ed89d970173"
+    }
+  ]
+}

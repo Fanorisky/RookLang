@@ -18,7 +18,7 @@ mkdir "$source_tree"
 # Ship only project files from a checkout. The fallback also permits running
 # this script in a freshly extracted source archive without Git installed.
 files=(CMakeLists.txt README.md SDK.md CONTRIBUTING.md CHANGELOG.md LICENSE SECURITY.md .gitignore .editorconfig .clang-format
-       .github benchmarks cmake deps docs examples include lib src tests tools)
+       .github benchmarks cmake deps docs examples include lib registry src tests tools)
 if [[ -e .git ]] && command -v git >/dev/null; then
     git ls-files --cached --others --exclude-standard -z -- "${files[@]}" | tar -cf - --no-recursion --null -T - | tar -C "$source_tree" -xf -
 else

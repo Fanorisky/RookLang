@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
+
+- Build Rook and CastleVM on Linux, macOS and Windows with Cygwin.
+- Search the SDK registry, select versions, and pin verified Git trees for frozen and offline installs. The SDK includes the scoreboard library.
+- For existing synchronous programs, use `process.runBlocking` or call `await process.run(...)` in an async function. Custom task implementations require `cancel()` and `cancelled()`.
 
 - Add HTTP/1.1 clients, concurrent request handlers and TLS with pinned mbedTLS and llhttp source archives.
 - Support cooperative task cancellation, preserve expression values across `await`, and report task, HTTP and GC activity with `--profile`.

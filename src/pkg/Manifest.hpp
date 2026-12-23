@@ -12,7 +12,7 @@
 #include <string_view>
 
 #ifndef ROOK_VERSION
-#define ROOK_VERSION "1.0.0"
+#define ROOK_VERSION "2.0.0"
 #endif
 
 namespace rook::pkg {

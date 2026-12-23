@@ -49,7 +49,8 @@ struct CachedPackage {
 
 class PackageCache {
 public:
-    explicit PackageCache(std::filesystem::path cacheRoot = resolveCacheRoot());
+    explicit PackageCache(std::filesystem::path cacheRoot = resolveCacheRoot(),
+                          std::filesystem::path bundles = {});
 
     static std::filesystem::path resolveCacheRoot();
     static std::string cacheKeyForId(std::string_view canonicalId);
@@ -91,7 +92,8 @@ public:
         std::optional<std::string> expectedIntegrity = std::nullopt) const;
 
 private:
-    std::filesystem::path root_;
+    std::filesystem::path root_, bundles_;
+    std::filesystem::path bundledCommit(std::string_view sha) const;
 };
 
 } // namespace rook::pkg

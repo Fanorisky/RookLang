@@ -2,6 +2,7 @@
 set -euo pipefail
 export PATH=/usr/bin:/bin
 export LANG=C.UTF-8
+export TMPDIR=/tmp
 export CMAKE_GENERATOR=Ninja
 curl -fsSL -o json.tar.xz https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
 echo '42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa  json.tar.xz' | sha256sum -c

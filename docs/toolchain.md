@@ -59,7 +59,52 @@ The game SDK accepts `--renderer NAME` and `--render-stats` at runtime. The link
 
 ## Packages
 
-Rook supports both Git-hosted libraries and relative local directories without a central registry. Every remote package must be a valid Rook library (`"type": "library"`) that passes static compilation and type-checking during admission; no package code or build script runs during installation.
+Rook supports the SDK package registry, direct Git dependencies and local libraries. Every remote package must be a valid Rook library (`"type": "library"`) that passes static compilation and type-checking during admission; no package code or build script runs during installation.
+
+### Registry
+
+The SDK includes a versioned snapshot of the official catalog. Search works
+without a project or a network connection. Try the included scoreboard
+library in a new application.
+
+```sh
+rook search score --offline
+rook new leaderboard
+cd leaderboard
+rook add registry:scoreboard@1.0.0 --offline
+rook install --frozen --offline
+```
+
+Import `scoreboard`, create a board with `let scores = scoreboard.Scores()`,
+then use `scores.submit("Ada", 42)` and `scores.best("Ada")`. The
+[example source](../examples/scoreboard/src/lib.rook) includes a test.
+
+`rook search` lists releases in descending SemVer order per package. The
+optional query matches names and descriptions without regard to ASCII case.
+`rook add registry:NAME` selects the latest stable version. Supply an exact
+version or a range such as `registry:NAME@^1.2.0` to narrow the selection.
+Prereleases require a prerelease comparator. An alias can be given with
+`--as`.
+
+The CLI checks the selected commit's tree hash, manifest name and exact
+version before admitting the package. It writes the Git source and immutable
+commit to `rook.json`. The version, commit, tree SHA-256 and transitive
+dependencies are recorded in `rook.lock`. Builds and frozen installs then
+work independently of the catalog. To switch a registry pin, remove the
+dependency and add the desired release. Offline mode uses the verified Git
+cache or an SDK Git bundle, when supplied. The SDK ships the first scoreboard
+commit so it works offline even with an empty cache.
+
+The catalog lives in `registry/index.json` in the Rook repository and is
+installed under `share/rook/registry`. To try a new catalog, set
+`ROOK_REGISTRY` to its local JSON file. Use only trusted catalogs.
+To submit a library, run `rook package verify` in a clean checkout of the
+published commit. Add a record under `releases` in the schema 1 index
+with the library name, SemVer version, description, canonical
+`github:Owner/Repo` source, 40-character commit and the `sha256:...`
+integrity value from verification. Submit that change for review.
+Each name has one Git source. Versions with equal SemVer precedence are
+rejected. A new SDK includes the approved metadata at build time.
 
 ### Manifest fields (`rook.json`)
 
@@ -69,7 +114,7 @@ Rook supports both Git-hosted libraries and relative local directories without a
   "version": "1.0.0",
   "type": "library",
   "entry": "src/lib.rook",
-  "rook": "^1.0.0",
+  "rook": "^2.0.0",
   "dependencies": {
     "util": "../util",
     "math": "github:Fanorisky/rook-math@^1.2.0"

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(RookLang VERSION 1.0.0 LANGUAGES C CXX)
+project(RookLang VERSION 2.0.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -43,6 +43,7 @@ target_link_libraries(rook_compiler PUBLIC CastleVM::castle)
 add_library(rook_pkg STATIC
     src/pkg/Semver.cpp
     src/pkg/Locator.cpp
+    src/pkg/Registry.cpp
     src/pkg/Hash.cpp
     src/pkg/Cache.cpp
     src/pkg/Manifest.cpp
@@ -87,6 +88,7 @@ install(EXPORT RookTargets NAMESPACE Rook:: DESTINATION "${rook_cmake_dir}")
 install(FILES "${PROJECT_BINARY_DIR}/RookConfig.cmake"
               "${PROJECT_BINARY_DIR}/RookConfigVersion.cmake" DESTINATION "${rook_cmake_dir}")
 install(DIRECTORY include/rook DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY registry/ DESTINATION ${CMAKE_INSTALL_DATADIR}/rook/registry)
 install(DIRECTORY lib/ DESTINATION ${CMAKE_INSTALL_DATADIR}/rook FILES_MATCHING PATTERN "*.rook")
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR AND BUILD_TESTING)
     add_subdirectory(tests)

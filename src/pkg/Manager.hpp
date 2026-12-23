@@ -17,6 +17,7 @@
 #include <vector>
 
 namespace rook::pkg {
+struct Release;
 
 inline constexpr std::size_t kMaxGraphDepth = 64;
 inline constexpr std::size_t kMaxGraphPackages = 256;
@@ -28,6 +29,7 @@ struct ManagerOptions {
     bool cacheOnlyNoFetch = false;
     std::vector<std::filesystem::path> sdkRoots;
     std::optional<std::filesystem::path> cacheRoot;
+    std::filesystem::path bundles;
 };
 
 struct ResolvedNode {
@@ -85,6 +87,9 @@ public:
                        std::string_view spec,
                        std::optional<std::string> aliasOverride = std::nullopt) const;
 
+    void addRelease(const std::filesystem::path& projectRoot, const Release& release,
+                    std::optional<std::string> aliasOverride = std::nullopt) const;
+
     // `rook remove <alias_or_name>`
     void removeDependency(const std::filesystem::path& projectRoot,
                           std::string_view aliasOrName) const;
@@ -109,6 +114,8 @@ public:
                        std::ostream& out) const;
 
 private:
+    void add(const std::filesystem::path&, std::string_view, std::optional<std::string>,
+             const Release*) const;
     ManagerOptions opts_;
     PackageCache cache_;
 };

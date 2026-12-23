@@ -10,7 +10,8 @@ namespace {
 void usage() {
     std::cout << R"(Rook )" << ROOK_VERSION << R"( / CastleVM
   rook new DIR [--game | --lib]        Create a CLI app, game (Castrel SDK) or library
-  rook add SPEC [--as ALIAS] [--offline]   Add a GitHub or local library dependency
+  rook search [QUERY] [--offline]      Search the SDK package registry
+  rook add SPEC [--as ALIAS] [--offline]   Add registry:NAME@VERSION, GitHub or local library
   rook remove ALIAS                    Remove a dependency from rook.json
   rook list                            List direct dependencies
   rook install [--frozen] [--offline]  Fetch and verify locked dependencies
@@ -100,6 +101,17 @@ int execute(int argc, char** argv) {
             (args.size() == 3 && args[2] != "--game" && args[2] != "--lib"))
             throw std::runtime_error("usage: rook new DIR [--game | --lib]");
         init(args[1], args.size() == 3 ? args[2] : "");
+        return 0;
+    }
+    if (cmd == "search") {
+        std::optional<std::string> query;
+        for (size_t i = 1; i < args.size(); ++i) {
+            if (args[i] == "--offline") continue;
+            if (query || args[i].starts_with("-"))
+                throw std::runtime_error("usage: rook search [QUERY] [--offline]");
+            query = args[i];
+        }
+        pkgSearch(query.value_or(""));
         return 0;
     }
     if (cmd == "add") {

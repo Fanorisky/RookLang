@@ -27,7 +27,7 @@ The program prints `Score 65`. Add a variant to `Pickup` and the compiler will i
 
 ## Build on Linux
 
-Use a C++20 compiler, a C11 compiler for native builds, CMake 3.20 or newer, and nlohmann/json 3.9 or newer. The test suite uses Python 3.9 or newer. On Debian or Ubuntu, install the prerequisites with `sudo apt install build-essential cmake ninja-build nlohmann-json3-dev python3`.
+Use a C++20 compiler, a C11 compiler for native builds, CMake 3.20 or newer, and nlohmann/json 3.9 or newer. The test suite uses Python 3.9 or newer. On Debian or Ubuntu, install the prerequisites with `sudo apt install build-essential cmake ninja-build nlohmann-json3-dev python3 git openssl`.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -37,6 +37,15 @@ build/rook run examples/hello.rook
 ```
 
 The example prints `Hello, Rook!` followed by `fib(10) = 55`. The build includes a pinned copy of the CastleVM sources and requires no additional repository checkout.
+
+### macOS and Windows builds
+
+The CI workflow includes macOS with Homebrew GCC,
+Ninja and nlohmann-json, and Windows with Cygwin x86-64 GCC, Ninja, CMake
+and nlohmann-json. On macOS use the matching versioned GCC and G++
+executables as `CC` and `CXX`. On Windows run the build and SDK commands
+inside Cygwin. Executables produced with this toolchain require the Cygwin
+runtime. Use OpenSSL CLI to generate the local certificates in the TLS tests.
 
 ## Create a project
 
@@ -51,7 +60,7 @@ rook build hello --native
 hello/out/hello
 ```
 
-A new project contains a manifest, an entry file, and a test. Add GitHub or local libraries with `rook add Owner/Repo` or `rook add ../util`, pin exact commits and tree hashes in `rook.lock`, and reproduce builds offline or in CI with `rook install --frozen`. Use `rook check hello` for diagnostics or `rook debug hello` to step through the program. See the [toolchain guide](docs/toolchain.md) for package management, publishing, profiling, and editor integration.
+A new project contains a manifest, an entry file, and a test. Use `rook search score` and `rook add registry:scoreboard@1.0.0` to try the [package registry](docs/toolchain.md#registry). Add GitHub or local libraries with `rook add Owner/Repo` or `rook add ../util`, pin exact commits and tree hashes in `rook.lock`, and reproduce builds offline or in CI with `rook install --frozen`. Use `rook check hello` for diagnostics or `rook debug hello` to step through the program. See the [toolchain guide](docs/toolchain.md) for package management, publishing, profiling, and editor integration.
 
 ## Choose an SDK
 
@@ -76,15 +85,8 @@ See the [development guide](CONTRIBUTING.md) for the compiler layout, test comma
 
 ## License and security
 
-Rook and [CastleVM](https://github.com/Fanorisky/CastleVM) (including the pinned `deps/CastleVM.tar.gz` source archive) are licensed under the [MIT license](LICENSE). Linux builds also compile against the system header-only `nlohmann/json` library (MIT license).
+Rook and [CastleVM](https://github.com/Fanorisky/CastleVM) are licensed under the [MIT license](LICENSE). Linux builds also compile against the system header-only `nlohmann/json` library (MIT license).
 
 See [SECURITY.md](SECURITY.md) for vulnerability reporting guidance.
 
-### macOS and Windows builds
-
-The CI workflow includes macOS with Homebrew GCC,
-Ninja and nlohmann-json, and Windows with Cygwin x86-64 GCC, Ninja, CMake
-and nlohmann-json. On macOS use the matching versioned GCC and G++
-executables as `CC` and `CXX`. On Windows run the build and SDK commands
-inside Cygwin. Executables produced with this toolchain require the Cygwin
-runtime. Use OpenSSL CLI to generate the local certificates in the TLS tests.
+The static runtime includes Mbed TLS 3.6.8 (Apache-2.0) and llhttp 9.5.0 (MIT). The SDK installs the license texts in `share/licenses/CastleVM`.
