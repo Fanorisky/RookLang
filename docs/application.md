@@ -57,6 +57,35 @@ fn main() {
 
 `process.run(executable: String, args: [String]) -> Task<core.Result<Completed, String>>` starts an executable directly without a shell. Await the task to receive the result. `process.runBlocking(executable: String, args: [String]) -> core.Result<Completed, String>` is available for synchronous CLI and test code. `process.Completed` contains `exitCode: Int`, `stdout: Bytes`, and `stderr: Bytes`. A launch failure returns `Err`. A process with a nonzero exit status still returns `Ok`. A process terminated by a signal reports `128 + signal number`. The child inherits the parent environment and working directory.
 
+### Updating a process call for Rook 2.0
+
+In a synchronous function, change `process.run(tool, args)` to
+`process.runBlocking(tool, args)` to keep the existing result handling.
+To let other tasks progress while the child runs, mark the caller `async`
+and await the process. This example invokes the `printf` executable on PATH.
+
+```rook
+import bytes
+import process
+
+async fn main() {
+    match await process.run("printf", ["%s", "ready"]) {
+        Ok(child) => {
+            assert(child.exitCode == 0, "printf failed")
+            match bytes.decodeUtf8(child.stdout) {
+                Ok(text) => print(text)
+                Err(message) => assert(false, message)
+            }
+        }
+        Err(message) => assert(false, message)
+    }
+}
+```
+
+Callers of the new async function receive a [task](advanced.md#async-tasks).
+The runtime drives an async entry point until it finishes. Rebuild hosts with
+CastleVM 1.1 to execute the new RBC 7 builtins. The loader still reads RBC 1–6.
+
 ## HTTP and TLS
 
 Run the [score server](../examples/score_server.rook) with `rook run examples/score_server.rook`.
@@ -102,3 +131,33 @@ allows 16 MiB of body, 64 KiB of metadata, 128 header pairs and a 30-second
 transport deadline. A server schedules up to 128 simultaneous exchanges.
 The context limit is 256 active connections. DNS resolution uses up to 16
 background lookups. Rook code runs on the caller thread.
+
+### Run a score service offline
+
+The [score service](../examples/score_service/src/main.rook) uses the
+[`scoreboard` registry package](toolchain.md#registry) to remember the
+highest score for each player in memory. Its manifest and lockfile pin the
+Git commit and tree digest. The SDK includes the matching Git bundle.
+
+With `rook` on PATH, start in the SDK or repository root.
+
+```sh
+cd examples/score_service
+rook install --frozen --offline
+rook test --frozen --offline
+rook run --frozen --offline -- 8080
+```
+
+In another terminal, submit two integer scores and read the record.
+
+```sh
+url=http://127.0.0.1:8080/score
+curl -sS -w '\n' -X PUT -H 'X-Player: Ada' -d 42 "$url"
+curl -sS -w '\n' -X PUT -H 'X-Player: Ada' -d 17 "$url"
+curl -sS -w '\n' -H 'X-Player: Ada' "$url"
+```
+
+Each request returns `42`. A player with no score receives HTTP 404.
+The server listens on loopback and trusts the supplied player name.
+Stopping it clears all scores. For a native build, run
+`rook build --native --frozen --offline` and `out/score_service -- 8080`.

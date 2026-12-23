@@ -1275,6 +1275,13 @@ def scenario_23_registry():
         fresh = {"ROOK_PKG_CACHE": str(sb.work / "empty-cache"), "ROOK_REGISTRY": str(index)}
         sb.rook("install", "--frozen", "--offline", cwd=real, env_extra=fresh)
         assert sb.rook("run", "--offline", "--frozen", cwd=real, env_extra=fresh).stdout == "42\n"
+        service = sb.work / "score_service"
+        fixture = Path(__file__).resolve().parents[1] / "examples" / "score_service"
+        shutil.copytree(fixture, service, ignore=shutil.ignore_patterns("out"))
+        cold = {"ROOK_PKG_CACHE": str(sb.work / "service-cache")}
+        sb.rook("install", "--frozen", "--offline", cwd=service, env_extra=cold)
+        result = sb.rook("test", "--frozen", "--offline", cwd=service, env_extra=cold)
+        assert "1 passed, 0 failed" in result.stdout
         # A bundle belongs only to its canonical Git source, including on a cold cache.
         shipped = json.loads((real / "rook.lock").read_text())["packages"][0]
         sb.rook("new", "other_source")

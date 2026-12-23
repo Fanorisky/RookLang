@@ -78,6 +78,7 @@ Each SDK ships the tools it needs. For games, use the `rook` and `castlevm` exec
 - [Advanced language features](docs/advanced.md) explains pattern matching, generics, traits, closures, coroutines, async tasks, and compile-time evaluation.
 - [Standard library](docs/collections.md) introduces `Option`, `Result`, array operations, queues, and maps.
 - [Application standard library](docs/application.md) covers JSON, text and binary files, paths, environment, clocks, byte sequences, child processes, and HTTP clients and servers with TLS.
+- [Score service](docs/application.md#run-a-score-service-offline) combines an async HTTP handler with a registry package and a frozen offline install.
 - [Embedding guide](docs/embedding.md) includes working C and C++ hosts and an example of native linking.
 - [Performance measurements](benchmarks/README.md) cover native code, CastleVM, C11, C++20, and repeatable game replays.
 
