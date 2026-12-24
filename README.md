@@ -57,7 +57,7 @@ CI builds and tests Rook on Linux and Windows with MinGW-w64. The macOS job runs
 
 ## Installing Rook
 
-Rook 2.3.0 is in development and has no stable release yet. Build it from source, or try a Linux x86_64 pre-release from the [releases page](https://github.com/Fanorisky/RookLang/releases).
+Download the Rook 2.3 SDK for Linux x86_64 from the [releases page](https://github.com/Fanorisky/RookLang/releases), or build it from source.
 
 ### Build on Linux
 

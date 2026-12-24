@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.0 (unreleased)
+## 2.3.0 (2026-12-24)
 
 Existing Rook 2.0 source compiles unchanged.
 
@@ -17,7 +17,7 @@ Existing Rook 2.0 source compiles unchanged.
 - Connect from web builds with `websocket.connect`.
 - Compiled programs use RBC 9 and need CastleVM 1.3. CastleVM still loads RBC 1 through 8.
 
-## 2.2.0 (unreleased)
+## 2.2.0 (part of 2.3.0)
 
 - Group values in tuples such as `(String, Int)`, read elements with `pair.0`, and unpack them with `let (name, score) = pair`, `for (name, score) in scores`, and `match` patterns.
 - Return an error to the caller with `value()?` on `core.Result<T, E>` and `core.Option<T>`. `await task()?` checks the awaited result.
@@ -25,7 +25,7 @@ Existing Rook 2.0 source compiles unchanged.
 - Format source with `rook fmt`, or check it in CI with `rook fmt --check`. The language server supports formatting too.
 - Write HTML documentation from `///` and `//!` comments with `rook doc`.
 
-## 2.1.0 (unreleased)
+## 2.1.0 (part of 2.3.0)
 
 Existing Rook 2.0 source compiles unchanged.
 
