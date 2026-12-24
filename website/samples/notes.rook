@@ -1,0 +1,33 @@
+import bytes
+import core
+import http
+import json
+
+class Notes {
+    private var items: [json.Value] = []
+
+    async fn handle(request: http.Request) -> http.Response {
+        if request.url != "/notes" { return http.text(404, "Not found") }
+        if request.method == "POST" {
+            match bytes.decodeUtf8(request.body) {
+                Ok(text) => this.items.push(json.Value.Text(text))
+                Err(message) => { return http.text(400, message) }
+            }
+        }
+        match json.stringify(json.Value.Array(this.items)) {
+            Ok(text) => { return http.text(200, text) }
+            Err(message) => { return http.text(500, message) }
+        }
+    }
+}
+
+async fn main() {
+    match http.listen("127.0.0.1", 8080) {
+        Ok(server) => {
+            print("Listening on port ${server.port}")
+            let notes = Notes()
+            await http.serve(server, notes.handle)
+        }
+        Err(message) => print(message)
+    }
+}

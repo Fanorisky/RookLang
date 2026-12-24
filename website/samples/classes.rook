@@ -1,16 +1,17 @@
-class Actor {
-    var hp: Int = 10
-    fn damage(n: Int) { this.hp -= n }
+class Account {
+    var balance: Float = 0
+    fn deposit(amount: Float) { this.balance += amount }
 }
 
-class Knight extends Actor {
-    override fn damage(n: Int) { super.damage(n / 2) }
+class Savings extends Account {
+    var bonus: Float = 0.1
+    override fn deposit(amount: Float) { super.deposit(amount + amount * this.bonus) }
 }
 
 fn main() {
-    let party: [Actor] = [Actor(), Knight()]
-    for actor in party {
-        actor.damage(4)
-        print("hp ${actor.hp}")
+    let accounts: [Account] = [Account(), Savings()]
+    for account in accounts {
+        account.deposit(100)
+        print("Balance ${account.balance}")
     }
 }

@@ -1,0 +1,19 @@
+import sqlite
+
+fn main() {
+    let db = sqlite.open("ledger.db")
+    sqlite.exec(db, "CREATE TABLE IF NOT EXISTS entries (item TEXT, amount INTEGER)")
+
+    let add = sqlite.prepare(db, "INSERT INTO entries VALUES (?, ?)")
+    sqlite.bindText(add, 1, "Coffee beans")
+    sqlite.bindInt(add, 2, 85000)
+    sqlite.step(add)
+    sqlite.finalize(add)
+
+    let rows = sqlite.prepare(db, "SELECT item, amount FROM entries")
+    while sqlite.step(rows) {
+        print("${sqlite.columnText(rows, 0)}: ${sqlite.columnInt(rows, 1)}")
+    }
+    sqlite.finalize(rows)
+    sqlite.close(db)
+}

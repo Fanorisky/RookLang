@@ -11,9 +11,9 @@ const groups = [
     ['Windows', 'Available', 'Build with MSYS2 MinGW-w64 and x86-64 GCC. Programs use the MinGW runtime.'],
     ['macOS', 'Available', 'Build with Homebrew GCC, Ninja and nlohmann-json. Set CC and CXX to the versioned GCC tools.']
   ] },
-  { title: 'Phones and browsers', lead: 'Castrel Engine packages games for these systems.', items: [
+  { title: 'Phones and browsers', lead: 'Reached through Castrel Engine, which packages Rook applications for these systems.', items: [
     ['Android', 'Early', 'Castrel builds APKs and stages plugins for NDK API 28. Tests so far used emulators, not physical phones.'],
-    ['Web', 'Early', 'Games run on WebAssembly and WebGL2, tested in Chromium. The Moonkeep demo on this site is one.']
+    ['Web', 'Early', 'Runs on WebAssembly and WebGL2, tested in Chromium.']
   ] },
   { title: 'Not supported', items: [
     ['iOS', 'No', 'Neither Rook nor Castrel has an iOS target.'],

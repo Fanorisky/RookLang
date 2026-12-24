@@ -1,0 +1,44 @@
+import collections as c
+import core
+import env
+import fs
+
+fn words(text: String) -> [String] {
+    let found: [String] = []
+    var word = ""
+    for i in 0..text.length {
+        let letter = substring(text, i, 1)
+        if letter != " " && letter != "\n" { word += letter }
+        else if word != "" {
+            found.push(word)
+            word = ""
+        }
+    }
+    if word != "" { found.push(word) }
+    return found
+}
+
+fn main() -> Int {
+    let args = env.args()
+    if args.length == 0 {
+        print("Usage: words FILE")
+        return 1
+    }
+    match fs.readText(args[0]) {
+        Ok(text) => {
+            let counts = c.Map<String, Int>()
+            for word in words(text) {
+                counts.set(word, core.valueOr(counts.get(word), 0) + 1)
+            }
+            for word in counts.keys() {
+                let count = core.valueOr(counts.get(word), 0)
+                if count > 1 { print("${count} ${word}") }
+            }
+        }
+        Err(message) => {
+            print(message)
+            return 1
+        }
+    }
+    return 0
+}
