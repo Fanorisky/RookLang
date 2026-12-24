@@ -63,6 +63,7 @@ add_executable(rook src/cli/native.cpp src/cli/plugins.cpp src/cli/main.cpp src/
     src/cli/watch.cpp src/cli/platform.cpp)
 target_link_libraries(rook PRIVATE rook_compiler rook_pkg nlohmann_json::nlohmann_json)
 if(WIN32)
+    target_sources(rook PRIVATE src/cli/rook.rc)
     target_link_libraries(rook PRIVATE ws2_32 bcrypt)
     target_link_libraries(rook_pkg PUBLIC ws2_32)
 endif()

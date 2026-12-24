@@ -36,6 +36,14 @@ std::wstring widen(const char* path) {
     return out;
 }
 
+std::string narrow(const std::wstring& path) {
+    int size = WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    if (size <= 0) return {};
+    std::string out(size_t(size - 1), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, out.data(), size, nullptr, nullptr);
+    return out;
+}
+
 void remember(int fd, std::wstring path) {
     std::lock_guard lock(pathsMutex);
     directoryPaths[fd] = std::move(path);
@@ -125,8 +133,7 @@ extern "C" DIR* rook_fdopendir(int fd) {
         errno = EBADF;
         return nullptr;
     }
-    std::string narrow(path.begin(), path.end());
-    DIR* dir = opendir(narrow.c_str());
+    DIR* dir = opendir(narrow(path).c_str());
     if (!dir) return nullptr;
     std::lock_guard lock(pathsMutex);
     directoryFds[dir] = fd;
@@ -160,13 +167,8 @@ extern "C" int rook_fstatat(int dirfd, const char* name, struct stat* st, int fl
     }
     std::wstring child = dir;
     if (!child.empty() && child.back() != L'\\' && child.back() != L'/') child.push_back(L'\\');
-    auto wideName = widen(name);
-    child += wideName;
-    int size = WideCharToMultiByte(CP_UTF8, 0, child.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    std::string narrow(size_t(size), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, child.c_str(), -1, narrow.data(), size, nullptr, nullptr);
-    if (!narrow.empty() && narrow.back() == '\0') narrow.pop_back();
-    return rook_lstat(narrow.c_str(), st);
+    child += widen(name);
+    return rook_lstat(narrow(child).c_str(), st);
 }
 
 extern "C" int rook_link(const char* source, const char* linkPath) {

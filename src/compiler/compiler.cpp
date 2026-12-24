@@ -444,7 +444,7 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
         if (i >= 1024) c.fail({int(i)}, "too many imported modules");
         auto source = opts.overlay ? opts.overlay(file) : std::nullopt;
         if (!source) {
-            std::ifstream s(file, std::ios::binary);
+            std::ifstream s(fs::path(file), std::ios::binary);
             if (!s || !fs::is_regular_file(file)) c.fail({int(i)}, "cannot read source");
             if (fs::file_size(file) > 16 * 1024 * 1024) c.fail({int(i)}, "source exceeds 16 MiB");
             source = std::string(std::istreambuf_iterator<char>(s), {});
