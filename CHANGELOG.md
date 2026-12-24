@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keep every manifest field when `rook add` or `rook remove` edits `rook.json`.
+
 ## Native plugin SDK 1.0.0
 
 - Add typed native packages for the interpreter and C11. The compiler records

@@ -82,4 +82,8 @@ struct Manifest {
     std::string toJsonString() const;
 };
 
+// Set or erase one entry of "dependencies" and keep every other field of the document in order.
+std::string editDependency(std::string_view manifestJson, const std::string& alias,
+                           const std::optional<std::string>& spec);
+
 } // namespace rook::pkg

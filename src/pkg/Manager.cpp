@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <queue>
@@ -69,6 +70,16 @@ struct ChosenCandidate {
 };
 
 } // namespace
+
+static std::string readManifestText(const fs::path& projectRoot) {
+    const auto file = projectRoot / "rook.json";
+    std::ifstream in(file, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (!in)
+        throw PkgError(ErrorCode::RPKG001, "Cannot read package manifest",
+                       {{"path", file.string()}});
+    return text;
+}
 
 void atomicCommitProjectFiles(
     const fs::path& projectRoot,
@@ -1330,10 +1341,11 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
     Manifest candidateManifest = rootManifest;
     candidateManifest.dependencies.emplace(
         alias, DependencyDecl{alias, manifestSpec, std::move(loc)});
+    const std::string manifestText =
+        editDependency(readManifestText(canonicalProjectRoot), alias, manifestSpec);
 
     // Re-validate full candidate manifest schema (including duplicate identity checks)
-    (void)Manifest::parseJson(candidateManifest.toJsonString(), ManifestRole::RootProject,
-                              canonicalProjectRoot);
+    (void)Manifest::parseJson(manifestText, ManifestRole::RootProject, canonicalProjectRoot);
 
     // Solve full graph + run 10-step bottom-up compiler admission BEFORE touching disk!
     GraphSolver solver(cache_, opts_, existingLock, forceUpdateIds, /*updateAll=*/false,
@@ -1350,7 +1362,7 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
 
     // Stage and atomically commit rook.json (and rook.lock when Git packages exist or rook.lock existed)
     std::vector<std::pair<std::string, std::string>> writes;
-    writes.emplace_back("rook.json", candidateManifest.toJsonString());
+    writes.emplace_back("rook.json", manifestText);
     if (solved.needsLock() || existingLock.has_value()) {
         writes.emplace_back("rook.lock", solved.lockfile.toJsonString());
     }
@@ -1402,6 +1414,8 @@ void PackageManager::removeDependency(const fs::path& projectRoot,
 
     Manifest candidateManifest = rootManifest;
     candidateManifest.dependencies.erase(keyToRemove);
+    const std::string manifestText =
+        editDependency(readManifestText(canonicalProjectRoot), keyToRemove, std::nullopt);
 
     GraphSolver solver(cache_, opts_, existingLock, {}, /*updateAll=*/false,
                        /*runAdmission=*/true);
@@ -1410,7 +1424,7 @@ void PackageManager::removeDependency(const fs::path& projectRoot,
 
     std::vector<std::pair<std::string, std::string>> writes;
     std::vector<std::string> removals;
-    writes.emplace_back("rook.json", candidateManifest.toJsonString());
+    writes.emplace_back("rook.json", manifestText);
     if (solved.needsLock()) {
         writes.emplace_back("rook.lock", solved.lockfile.toJsonString());
     } else if (existingLock.has_value()) {
