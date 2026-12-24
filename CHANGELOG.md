@@ -1,11 +1,38 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
-- Keep every manifest field when `rook add` or `rook remove` edits `rook.json`.
+### Upgrading
+
+- From 1.0.0, `String.length` and `substring` count Unicode scalar values instead of bytes. Convert with `bytes.encodeUtf8` to work with byte offsets.
+- From 1.0.0, compiled programs use RBC 7 and need CastleVM 1.1.0 or newer, which still loads RBC versions 1 through 7.
+- From earlier development builds, use `process.runBlocking` in synchronous code or `await process.run(...)` in an async function. Custom task implementations require `cancel()` and `cancelled()`.
+
+### Language and standard library
+
+- Let a `return` expression start on the next line. Infer a parameter type when the body or a call fixes it.
+- Add `async fn`, `await`, typed `Task<T>`, async `main`, and asynchronous `process.run` with `runBlocking` for synchronous callers.
+- Support cooperative task cancellation, preserve expression values across `await`, and report task, HTTP and GC activity with `--profile`.
+- Add HTTP/1.1 clients, concurrent request handlers and TLS with pinned mbedTLS and llhttp source archives.
+- Import `json`, `fs`, `path`, `env`, and `time` for application data and system APIs.
+- Add `bytes` and `process` modules, binary file I/O, UTF-8 conversion, and direct child-process execution.
+
+### Performance
+
+- Compile numeric operations, local records, direct calls, and eligible arrays to typed C11 code. Keep instruction accounting available through `--profile` and `--limit`.
+- Tune native builds and bundles with `-O2`, `-O3`, `--lto`, and `--cpu-native`.
+- Use `Float32` for single-precision calculations and compact native storage. The compiler emits RBC 7 and accepts bytecode versions 1 through 7.
+- Measure runtime, allocations, memory use, and frame times with the [benchmark suite](benchmarks/README.md).
+
+### Toolchain
+
+- Build Rook and CastleVM on Linux, macOS and Windows with MinGW-w64.
+- On Windows, reject symlinks and junctions inside packages, load offline bundles through MSYS2 Git, and serve LSP messages with intact headers and file URIs.
+- Search the SDK registry, select versions, and pin verified Git trees for frozen and offline installs. The SDK includes the scoreboard library.
+- Keep every `rook.json` field when `rook add` or `rook remove` edits dependencies.
 - Under `rook run --watch`, refuse edits that reorder enum variants or lambdas, follow newly imported files, and set `ROOK_WATCH=1`.
 
-## Native plugin SDK 1.0.0
+### Native plugin SDK 1.0.0
 
 - Add typed native packages for the interpreter and C11. The compiler records
   signatures in the RBC 7 external table. Existing bytecode stays compatible.
@@ -14,26 +41,6 @@
 - Require explicit approval for plugin builds and loading. Support source-first
   builds, verified prebuilts and static CMake staging for Android and Web.
 - Ship mathx, SQLite and Box2D through the SDK's offline registry.
-
-## 2.0.0
-
-- Let a `return` expression start on the next line. Count string length and `substring` in Unicode scalar values. Infer a parameter type when the body or a call fixes it.
-- Build Rook and CastleVM on Linux, macOS and Windows with MinGW-w64.
-- On Windows, reject symlinks and junctions inside packages, load offline bundles through MSYS2 Git, and serve LSP messages with intact headers and file URIs.
-- Search the SDK registry, select versions, and pin verified Git trees for frozen and offline installs. The SDK includes the scoreboard library.
-- For existing synchronous programs, use `process.runBlocking` or call `await process.run(...)` in an async function. Custom task implementations require `cancel()` and `cancelled()`.
-
-- Add HTTP/1.1 clients, concurrent request handlers and TLS with pinned mbedTLS and llhttp source archives.
-- Support cooperative task cancellation, preserve expression values across `await`, and report task, HTTP and GC activity with `--profile`.
-
-- Import `json`, `fs`, `path`, `env`, and `time` for application data and system APIs.
-- Add `bytes` and `process` modules, binary file I/O, UTF-8 conversion, and direct child-process execution.
-- Add `async fn`, `await`, typed `Task<T>`, async `main`, and asynchronous `process.run` with `runBlocking` for synchronous callers.
-
-- Compile numeric operations, local records, direct calls, and eligible arrays to typed C11 code. Keep instruction accounting available through `--profile` and `--limit`.
-- Tune native builds and bundles with `-O2`, `-O3`, `--lto`, and `--cpu-native`.
-- Use `Float32` for single-precision calculations and compact native storage. The compiler emits RBC 7 and accepts bytecode versions 1 through 7.
-- Measure runtime, allocations, memory use, and frame times with the [benchmark suite](benchmarks/README.md).
 
 ## 1.0.0
 
