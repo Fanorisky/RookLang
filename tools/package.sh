@@ -43,11 +43,11 @@ cp "$source_tree/SECURITY.md" "$prefix/SECURITY.md"
 cp "$source_tree/deps/CastleVM/LICENSE" "$prefix/share/licenses/CastleVM/LICENSE"
 sed -i 's/(README.md#build-on-linux)/(BUILD.md#build-on-linux)/g' "$prefix/CONTRIBUTING.md"
 
-if [[ -z ${SOURCE_DATE_EPOCH:-} && -e .git ]]; then
+if [[ -z ${SOURCE_DATE_EPOCH:-} && -e .git ]] && command -v git >/dev/null; then
     SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 fi
 archive() {
-    tar -C "$temp" --sort=name --owner=0 --group=0 --numeric-owner \
+    tar -C "$temp" --sort=name --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
         --mtime="@${SOURCE_DATE_EPOCH:-$(date +%s)}" -cf - "$1" | gzip -n > "$2"
 }
 archive "$sdk" "$dest/$sdk.tar.gz"
