@@ -3,9 +3,7 @@
 #include <set>
 
 namespace rook {
-namespace {
-using namespace ast;
-std::vector<std::string> arguments(const std::string& key) {
+std::vector<std::string> typeArguments(const std::string& key) {
     auto start = key.find('<');
     if (start == key.npos || key.back() != '>') return {};
     ++start;
@@ -24,6 +22,11 @@ std::vector<std::string> arguments(const std::string& key) {
 std::string baseName(const std::string& t) {
     return t.substr(0, t.find('<'));
 }
+std::string optionItem(const std::string& t) {
+    return t.starts_with("core::Option<") ? typeArguments(t).at(0) : "";
+}
+namespace {
+using namespace ast;
 void unify(Compilation& c, Loc loc, std::map<std::string, std::string>& bindings,
            const std::string& param, const std::string& actual) {
     if (bindings.contains(param)) {
@@ -39,7 +42,7 @@ void unify(Compilation& c, Loc loc, std::map<std::string, std::string>& bindings
         return;
     }
     if (baseName(param) != baseName(actual)) return;
-    auto formal = arguments(param), given = arguments(actual);
+    auto formal = typeArguments(param), given = typeArguments(actual);
     if (formal.size() == given.size())
         for (size_t j = 0; j < formal.size(); ++j)
             unify(c, loc, bindings, formal[j], given[j]);
@@ -48,7 +51,7 @@ void unify(Compilation& c, Loc loc, std::map<std::string, std::string>& bindings
 std::string displayType(const std::string& type) {
     if (arrayType(type)) return "[" + displayType(element(type)) + "]";
     auto name = baseName(type);
-    auto args = arguments(type);
+    auto args = typeArguments(type);
     if (name.starts_with("$file")) name.erase(0, name.find("::") + 2);
     for (size_t i = 0; (i = name.find("::", i)) != name.npos; ++i)
         name.replace(i, 2, ".");
@@ -122,7 +125,7 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
         generatedTypes.size() + generatedFns.size() >= 2048)
         fail(loc, "generic specialization limit exceeded");
     ++factoryDepth;
-    auto args = arguments(key);
+    auto args = typeArguments(key);
     if (owner < 0 && name == "Coroutine") {
         if (args.size() != 1) fail(loc, "Coroutine expects one yield type");
         auto& handle = generatedTypes.emplace_back();

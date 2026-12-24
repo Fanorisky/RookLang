@@ -1,0 +1,3 @@
+// field 'hp' needs a type or an initial value
+class Actor { var hp }
+fn main() {}

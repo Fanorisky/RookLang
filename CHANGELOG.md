@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0 (unreleased)
+
+Existing Rook 2.0 source compiles unchanged.
+
+- Read a `core.Option<T>` with `option ?? fallback`. The fallback runs only when the option is empty.
+- Add `&`, `|`, `^`, `~`, `<<`, and `>>` for `Int`, their compound assignments, and operator overloads. They bind tighter than comparisons. A shift count outside 0 to 63 raises an error.
+- Infer a field's type from its initial value, as in `var items = Map<String, Int>()`.
+- Compiled programs use RBC 8 and need a CastleVM build that supports it. CastleVM still loads RBC 1 through 7.
+
 ## 2.0.0
 
 ### Upgrading

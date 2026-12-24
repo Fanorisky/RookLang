@@ -79,7 +79,7 @@ fn main() {
 
 [Structs](../tests/cases/structs.rook) copy on initialization, assignment, argument passing, return, and element storage. Nested structs copy recursively. Fields containing arrays or classes keep their references. Direct field updates and method calls change the original receiver. Structs cannot inherit classes or contain a cycle of direct struct fields. Value semantics do not imply stack allocation.
 
-The left operand supplies a binary operator implementation. Rook supports `+`, `-`, `*`, `/`, `%`, `==`, `<`, `<=`, `>`, and `>=`, plus unary `-` and `!`. Comparisons and `!` return `Bool`. The compiler negates `==` for `!=`. Each type has one implementation per symbol and operand count.
+The left operand supplies a binary operator implementation. Rook supports `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, `==`, `<`, `<=`, `>`, and `>=`, plus unary `-`, `~`, and `!`. Comparisons and `!` return `Bool`. The compiler negates `==` for `!=`. Each type has one implementation per symbol and operand count.
 
 ## Interfaces and traits
 

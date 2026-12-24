@@ -1,0 +1,2 @@
+// unsupported operator
+class N { operator ??(x: N) -> N { return this } }
