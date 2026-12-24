@@ -61,3 +61,7 @@ endif()
 add_test(NAME stdlib_http COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/network.py
     $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
 set_tests_properties(stdlib_http PROPERTIES TIMEOUT 240)
+
+add_test(NAME stdlib_streams COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/streams.py
+    $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
+set_tests_properties(stdlib_streams PROPERTIES TIMEOUT 240)
