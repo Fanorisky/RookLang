@@ -32,7 +32,7 @@ endif()
 add_library(rook_compiler STATIC src/compiler/lexer.cpp src/compiler/parser.cpp
     src/compiler/compiler.cpp src/compiler/modules.cpp src/compiler/generics.cpp src/compiler/symbols.cpp
     src/compiler/captures.cpp src/compiler/constants.cpp src/compiler/coroutines.cpp src/compiler/fields.cpp src/compiler/infer.cpp
-    src/compiler/identity.cpp
+    src/compiler/identity.cpp src/compiler/format.cpp src/compiler/document.cpp
     src/compiler/lower.cpp
     src/compiler/emit_c.cpp src/compiler/native.cpp src/compiler/native_analysis.cpp
     src/compiler/native_arrays.cpp src/compiler/native_ranges.cpp src/links.cpp)
@@ -60,7 +60,8 @@ target_link_libraries(rook_pkg PUBLIC rook_compiler nlohmann_json::nlohmann_json
 target_compile_definitions(rook_pkg PUBLIC ROOK_VERSION="${PROJECT_VERSION}")
 
 add_executable(rook src/cli/native.cpp src/cli/plugins.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp
-    src/cli/watch.cpp src/cli/platform.cpp)
+    src/cli/watch.cpp src/cli/platform.cpp
+    src/cli/format.cpp src/cli/document.cpp)
 target_link_libraries(rook PRIVATE rook_compiler rook_pkg nlohmann_json::nlohmann_json)
 if(WIN32)
     target_sources(rook PRIVATE src/cli/rook.rc)
