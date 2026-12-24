@@ -15,6 +15,9 @@ struct Analysis {
         if (pat.kind == E::Call)
             for (size_t j = 1; j < pat.children.size(); ++j)
                 pattern(pat.children[j], locals);
+        if (pat.kind == E::Tuple)
+            for (auto& item : pat.children)
+                pattern(item, locals);
     }
     void expression(const Expr& e, const Scope& locals, Names& free) {
         if (e.kind == E::Name) {

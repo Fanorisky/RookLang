@@ -26,7 +26,7 @@ fn main() {
 
 Write `Action.Idle` or use the short form when the variant is unambiguous. A type annotation can disambiguate generic variants. The read-only `.tag` field starts at zero in declaration order. Equality compares the tag and payload. Recursive payloads are supported.
 
-A match expression requires compatible result types. A match statement may call functions or run blocks. Patterns accept nested enum variants, integer, Boolean and string literals, and the wildcard `_`. Guards and restricted payload patterns still need a fallback. Integer and string subjects require a wildcard. See the [pattern tests](../tests/cases/match.rook).
+A match expression requires compatible result types. A match statement may call functions or run blocks. Patterns accept nested enum variants, [tuples](language.md#tuples) such as `(Some(x), 0)`, integer, Boolean and string literals, and the wildcard `_`. Guards and restricted payload patterns still need a fallback. Integer and string subjects require a wildcard. A tuple subject requires a wildcard or a pattern that accepts every element, such as `(x, y)`. See the [pattern tests](../tests/cases/match.rook).
 
 ## Construction and inheritance
 

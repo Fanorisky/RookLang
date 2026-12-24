@@ -41,8 +41,18 @@ class Infer {
     bool function(Fn& fn, const std::string& owner) {
         bool changed = false;
         std::map<std::string, std::string> locals;
-        for (auto& param : fn.params)
+        size_t first = fn.params.size() - fn.defaults.size();
+        for (size_t i = 0; i < fn.params.size(); ++i) {
+            auto& param = fn.params[i];
+            if (i >= first) {
+                auto type = expression(fn.defaults[i - first], fn, locals, param.type, changed);
+                if (param.type.empty() && !type.empty()) {
+                    param.type = type;
+                    changed = true;
+                }
+            }
             locals[param.name] = param.type;
+        }
         if (!owner.empty()) locals["this"] = owner;
         for (auto& stmt : fn.body)
             changed |= statement(stmt, fn, locals);
@@ -165,8 +175,13 @@ class Infer {
             return sig ? sig->result : expected;
         }
         case E::Member: {
-            expression(e.children[0], fn, locals, {}, changed);
+            auto object = expression(e.children[0], fn, locals, {}, changed);
             if (e.token.text == "length") return "Int";
+            if (tuple(object) && e.token.kind == Kind::Number) {
+                auto items = typeArguments(object);
+                for (size_t i = 0; i < items.size(); ++i)
+                    if (e.token.text == std::to_string(i)) return items[i];
+            }
             return expected;
         }
         case E::Index:
@@ -186,6 +201,23 @@ class Infer {
                     c.fail(e.token.loc, "cannot infer type of parameter '" + param.name + "'");
             return expected;
         }
+        case E::Try: {
+            auto item = successItem(expression(e.children[0], fn, locals, {}, changed));
+            return item.empty() ? expected : item;
+        }
+        case E::Tuple: {
+            auto wanted = tuple(expected) ? typeArguments(expected) : std::vector<std::string>{};
+            wanted.resize(e.children.size());
+            bool known = true;
+            for (size_t i = 0; i < wanted.size(); ++i) {
+                auto item = expression(e.children[i], fn, locals, wanted[i], changed);
+                if (wanted[i].empty()) wanted[i] = item;
+                known = known && !wanted[i].empty();
+            }
+            return known ? tupleType(wanted) : expected;
+        }
+        case E::Unpack:
+            return expression(e.children[0], fn, locals, {}, changed);
         case E::Array:
         case E::Match:
         case E::Arm:

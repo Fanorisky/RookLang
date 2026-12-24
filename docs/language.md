@@ -23,8 +23,27 @@ The compiler infers a local binding's type from its initializer. A parameter typ
 
 - `let` fixes a binding. Use `var` to reassign it. Both need an initializer.
 - Parameters and loop variables have fixed bindings. A fixed binding to an object or array still permits changes to its contents.
+- Parameters can have [default values](#default-values).
 - Identifiers are case-sensitive. They contain ASCII letters, digits, or underscores and cannot start with a digit.
 - A newline or `;` ends a statement. The separator is optional before `}`. Use `//` for a line comment or `/* ... */` for nested block comments.
+
+### Default values
+
+```rook
+fn box(width: Int, height: Int = width, label = "box") -> String {
+    return "${label} ${width}x${height}"
+}
+
+fn main() {
+    assert(box(2) == "box 2x2", "both defaults")
+    assert(box(2, 3) == "box 2x3", "default label")
+    assert(box(2, 3, "tile") == "tile 2x3", "no defaults")
+}
+```
+
+A caller can leave out trailing arguments that have a default value. Every parameter after the first one with a default needs one too. Without a type annotation, the parameter takes the type of its default. The default runs for each call that needs it, in the scope of the function. It can read earlier parameters and, in a method, `this`.
+
+Functions, methods, and constructors accept default values. Extern functions, operators, enum payloads, and lambdas do not. A function stored in a variable takes all its arguments. An override inherits the defaults of the method it replaces. A call through an interface or trait uses the defaults declared there.
 
 ## Built-in types
 
@@ -83,7 +102,7 @@ This prints `12`, `8`, and `4`. The range `a..b` evaluates both bounds once. It 
 
 Operators bind in this order, from highest precedence to lowest.
 
-1. Member access, indexing, and calls
+1. Member access, indexing, calls, and [`?`](collections.md#pass-errors-to-the-caller)
 2. Unary `!`, `-`, and `~`
 3. `*`, `/`, `%`
 4. `+`, `-`
@@ -137,6 +156,31 @@ Arrays are zero-indexed. An empty literal needs a type from its context. Otherwi
 A loop over an array saves its original length and stops early if the array shrinks past the next index. Appending elements cannot extend the loop. Removing elements can shift an item past the current index. Struct elements are copied on iteration. Use an index to modify the stored struct.
 
 A loop can also consume a [coroutine](advanced.md#coroutines) that yields values. Breaking out leaves the coroutine suspended. See the [iteration tests](../tests/cases/iteration.rook).
+
+## Tuples
+
+A tuple groups a fixed number of values without declaring a struct.
+
+```rook
+fn divide(a: Int, b: Int) -> (Int, Int) {
+    return (a / b, a % b)
+}
+
+fn main() {
+    let (quotient, rest) = divide(17, 5)
+    print("${quotient} remainder ${rest}")
+
+    let scores = [("Rani", 4), ("Budi", 7)]
+    for (name, score) in scores { print("${name}: ${score}") }
+
+    let best = scores[1]
+    assert(best.0 == "Budi" && best.1 == 7, "elements by position")
+}
+```
+
+A tuple type such as `(String, Int)` lists at least two element types. Read or assign an element by its position, starting at `.0`. Tuples copy on assignment and compare by contents, like [structs](advanced.md#structs-and-operators).
+
+`let`, `var`, and `for` accept a pattern of names. Use `_` to skip an element and nest parentheses for nested tuples, as in `let (id, (x, _)) = item`. The pattern must match the size of the tuple and bind at least one name. To check the elements, use a tuple pattern in a [match expression](advanced.md#enums-and-pattern-matching).
 
 ## Classes and methods
 

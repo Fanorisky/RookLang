@@ -1,0 +1,2 @@
+// expected a tuple of 3 values, got (Int, Int)
+fn main() { let (a, b, c) = (1, 2) }

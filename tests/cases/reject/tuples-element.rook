@@ -1,0 +1,2 @@
+// (Int, Int) has no field '2'
+fn main() { let p = (1, 2); print(p.2) }
