@@ -32,6 +32,8 @@ void usage() {
   rook package verify [DIR] [--offline]    Verify a publishable Rook library
   rook check [FILE | DIR] [--frozen] [--offline]   Type-check source
   rook test [FILE | DIR] [--filter TEXT] [--limit N] [--frames N] [--frozen] [--offline]
+  rook fmt [FILE | DIR]... [--check]   Format source, or list files that need it
+  rook doc [FILE | DIR] [-o DIR] [--frozen] [--offline]   Write HTML documentation
   rook run [FILE | DIR] [options]      Compile and run (also accepts .rbc)
   rook debug [FILE | DIR] [options]    Open the line debugger
   rook build [FILE | DIR] [-o FILE] [--native] [--frozen] [--offline]
@@ -111,6 +113,7 @@ int execute(int argc, char** argv) {
         return 0;
     }
     if (cmd == "lsp") return lsp();
+    if (cmd == "fmt") return formatFiles({args.begin() + 1, args.end()});
     if (cmd == "host-target" && args.size() == 1) {
         std::cout << hostTarget() << "\n";
         return 0;
@@ -242,7 +245,7 @@ int execute(int argc, char** argv) {
     PluginOptions plugins;
     std::string filter;
     if (!testing && !run && !build && !bundle && cmd != "check" && cmd != "disasm" &&
-        cmd != "emit-c" && !staging)
+        cmd != "emit-c" && cmd != "doc" && !staging)
         throw std::runtime_error("unknown command '" + cmd + "', see rook --help");
     fs::path input, output;
     NativeOptions nativeOptions;
@@ -297,7 +300,7 @@ int execute(int argc, char** argv) {
                 nativeOptions.cpuNative = true;
             else
                 nativeOptions.optimizeMore = s == "-O3";
-        } else if ((build || bundle || cmd == "emit-c" || staging) && s == "-o")
+        } else if ((build || bundle || cmd == "emit-c" || cmd == "doc" || staging) && s == "-o")
             output = next();
         else if ((run && (s == "--profile" || s == "--headless")) ||
                  ((run || testing) && s == "--render-stats"))
@@ -328,6 +331,7 @@ int execute(int argc, char** argv) {
     if (input.empty()) input = ".";
     Project proj = project(input, projOpts);
     if (testing) return runTests(std::move(proj), filter, runtime, plugins);
+    if (cmd == "doc") return writeDocs(proj, output);
     proj.opts.requireMain = cmd != "check";
     Program p;
     std::optional<Watcher> watcher;

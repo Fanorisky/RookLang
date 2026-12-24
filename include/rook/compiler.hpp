@@ -12,6 +12,21 @@ struct Diagnostic : std::runtime_error {
     Diagnostic(std::string path, Loc loc, std::string msg);
 };
 
+// Rewrite source in the standard layout. Tokens and comments stay the same.
+std::string format(const std::string& path, const std::string& source);
+
+struct DocEntry {
+    std::string kind, name, signature, text;
+    Loc loc;
+    std::vector<DocEntry> members;
+};
+struct DocModule {
+    std::string space, text;
+    std::vector<DocEntry> entries;
+};
+// Collect the public and protected declarations with their '///' comments.
+DocModule document(const std::string& path, const std::string& source);
+
 void emitC(const Program& p, std::ostream& out);
 
 struct SourceSymbol {

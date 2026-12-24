@@ -1,12 +1,17 @@
 # Changelog
 
-## 2.1.0 (unreleased)
-
-Existing Rook 2.0 source compiles unchanged.
+## 2.2.0 (unreleased)
 
 - Group values in tuples such as `(String, Int)`, read elements with `pair.0`, and unpack them with `let (name, score) = pair`, `for (name, score) in scores`, and `match` patterns.
 - Return an error to the caller with `value()?` on `core.Result<T, E>` and `core.Option<T>`. `await task()?` checks the awaited result.
 - Give trailing parameters of functions, methods, and constructors a default value, as in `fn box(width: Int, height: Int = width)`.
+- Format source with `rook fmt`, or check it in CI with `rook fmt --check`. The language server supports formatting too.
+- Write HTML documentation from `///` and `//!` comments with `rook doc`.
+
+## 2.1.0 (unreleased)
+
+Existing Rook 2.0 source compiles unchanged.
+
 - Read a `core.Option<T>` with `option ?? fallback`. The fallback runs only when the option is empty.
 - Add `&`, `|`, `^`, `~`, `<<`, and `>>` for `Int`, their compound assignments, and operator overloads. They bind tighter than comparisons. A shift count outside 0 to 63 raises an error.
 - Infer a field's type from its initial value, as in `var items = Map<String, Int>()`.

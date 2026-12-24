@@ -43,6 +43,8 @@ void pkgTree(bool offline);
 void pkgVerify(const fs::path& dir, bool offline);
 
 int lsp();
+int formatFiles(const std::vector<std::string>& args);
+int writeDocs(const Project& proj, const fs::path& output);
 struct NativeOptions {
     std::vector<fs::path> objects;
     fs::path pluginInclude;
