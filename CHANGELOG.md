@@ -13,7 +13,7 @@ Existing Rook 2.0 source compiles unchanged.
 - Build and run on platforms of an SDK with `rook build --target NAME` and `rook run --target NAME`, and check their tools with `rook doctor`. The Castrel SDK provides `android` and `web`.
 - Run bytecode 20 to 25% faster on every platform with the new CastleVM interpreter.
 - Add the `platforms` field to `rook.json` for platform settings.
-- Open projects on Windows in folders with characters outside the system code page, such as `C:\Users\José\日本`. Paths on the command line need Windows 10 version 1903 or newer.
+- Open projects on Windows in folders with characters outside the system code page, such as `C:\Users\José\日本`. Paths on the command line need Windows 10 version 1903 or newer. `--native` builds still fail there, because GCC cannot open such paths.
 
 ## 2.0.0
 
