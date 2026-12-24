@@ -127,7 +127,7 @@ const platforms = [
         <div class="paths">
           <div class="path-source"><strong>main.rook</strong><span>Your program</span></div>
           <div class="path-ends">
-            <div><code>rook run</code><strong>CastleVM</strong><span>Fast to start, with live reload, a debugger and a profiler</span></div>
+            <div><code>rook run</code><strong><img :src="withBase('/castlevm.svg')" width="44" height="44" alt="">CastleVM</strong><span>Fast to start, with live reload, a debugger and a profiler</span></div>
             <div><code>rook build --native</code><strong>Native executable</strong><span>Compiled through C11 and optimized by your C compiler</span></div>
           </div>
         </div>
