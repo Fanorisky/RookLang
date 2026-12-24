@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [CLI and projects](toolchain.md) · [Core and collections](collections.md)
 
-The `json`, `fs`, `path`, `env`, `time`, `bytes`, `process`, and `http` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, bytecode and native executables.
+The `json`, `fs`, `path`, `env`, `time`, `bytes`, `process`, `thread`, and `http` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, bytecode and native executables.
 
 ## JSON
 
@@ -126,6 +126,80 @@ Callers of the new async function receive a [task](advanced.md#async-tasks).
 The runtime drives an async entry point until it finishes. Rebuild hosts with
 CastleVM 1.1 to execute the new RBC 7 builtins. The loader still reads RBC 1–6.
 
+## Worker threads
+
+`thread` runs functions in parallel on separate CPU cores. Each worker has its own memory. Captured values, results and messages are copied between threads, so workers cannot race on shared data and a change made in a worker does not reach the caller.
+
+```rook
+import thread
+
+fn countPrimes(limit: Int) -> Int {
+    var count = 0
+    for n in 2..limit {
+        var prime = true
+        for d in 2..n {
+            if n % d == 0 { prime = false }
+        }
+        if prime { count += 1 }
+    }
+    return count
+}
+
+async fn main() {
+    let worker = thread.spawn(fn() -> Int { return countPrimes(200) })
+    match await worker.join() {
+        Ok(count) => print(count)
+        Err(message) => print(message)
+    }
+    match await thread.map([100, 200, 300], countPrimes) {
+        Ok(counts) => print(counts[2])
+        Err(message) => print(message)
+    }
+}
+```
+
+| Operation | Result |
+| --- | --- |
+| `thread.spawn(work)` | Starts `work` at once and returns a `thread.Worker<T>` |
+| `thread.start(work)` | Same for a function without a result. Returns `thread.Worker<Bool>`. |
+| `worker.join()`, `worker.joinBlocking()` | `core.Result<T, String>`, awaited or blocking the caller. A runtime error in the worker becomes `Err` with its trace. |
+| `worker.done()`, `worker.stop()` | Checks for completion, or asks the worker to stop |
+| `thread.map(items, transform)`, `thread.mapBlocking(items, transform)` | `core.Result<[U], String>` in the order of `items`, using one worker per core |
+| `thread.cores()` | Number of available CPU cores |
+
+Use a `thread.Channel<T>` to exchange messages with a running worker. A copied channel still refers to the same queue, so capture it or send it like any other value.
+
+```rook
+import thread
+
+fn main() {
+    let jobs = thread.Channel<Int>()
+    let results = thread.Channel<String>()
+    for id in 0..2 {
+        thread.start(fn() {
+            var open = true
+            while open {
+                match jobs.receiveBlocking() {
+                    Some(job) => { results.send("job ${job} is ${job * job}") }
+                    None => { open = false }
+                }
+            }
+        })
+    }
+    for job in 0..4 { jobs.send(job) }
+    jobs.close()
+    for i in 0..4 { print(results.receiveBlocking() ?? "") }
+}
+```
+
+- `send(value) -> Bool` never waits. It returns false once the channel is closed. The queue has no size limit.
+- `receive()` returns a task and `receiveBlocking()` blocks the thread. Both give `None` when the channel is closed and empty. `tryReceive()` gives `None` when no message is waiting.
+- `close()` lets receivers read the remaining messages.
+
+The program does not wait for its workers. When `main` returns, running workers are stopped, so join the ones whose work matters. A stop takes effect at the next wait, call, or pass of an outer loop. In a native build, an innermost numeric loop finishes first.
+
+Window, input, audio, plugin and `extern` functions need the main thread. A running worker, a plugin handle and a suspended task or coroutine cannot be copied to another thread. Up to 256 workers can run at a time. Browser builds have no threads. There, `spawn` runs the function before it returns, and a worker that would block gets an error.
+
 ## HTTP and TLS
 
 Run the [score server](../examples/score_server.rook) with `rook run examples/score_server.rook`.
@@ -170,7 +244,7 @@ There is no automatic redirect, connection reuse or streaming. Each side
 allows 16 MiB of body, 64 KiB of metadata, 128 header pairs and a 30-second
 transport deadline. A server schedules up to 128 simultaneous exchanges.
 The context limit is 256 active connections. DNS resolution uses up to 16
-background lookups. Rook code runs on the caller thread.
+background lookups. Rook code runs on the thread that drives the task.
 
 ### Run a score service offline
 

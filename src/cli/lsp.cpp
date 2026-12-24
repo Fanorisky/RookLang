@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <iomanip>
@@ -207,6 +208,7 @@ struct Server {
                       {"hoverProvider", true},
                       {"documentSymbolProvider", true},
                       {"definitionProvider", true},
+                      {"documentFormattingProvider", true},
                       {"completionProvider", J::object()}};
             return reply({{"capabilities", caps},
                           {"serverInfo", {{"name", "rook"}, {"version", ROOK_VERSION}}}});
@@ -240,6 +242,15 @@ struct Server {
             }
             if (method == "textDocument/documentSymbol")
                 return reply(indices.contains(file) ? indices.at(file).document : J::array());
+            if (method == "textDocument/formatting") {
+                auto& text = files.at(file);
+                auto result = format(file.string(), text);
+                if (result == text) return reply(J::array());
+                int lines = int(std::ranges::count(text, '\n')) + 1;
+                J all = {{"start", {{"line", 0}, {"character", 0}}},
+                         {"end", {{"line", lines}, {"character", 0}}}};
+                return reply(J::array({{{"range", all}, {"newText", result}}}));
+            }
             auto names = symbols(file);
             if (method == "textDocument/completion") {
                 J items = J::array();
