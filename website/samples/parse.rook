@@ -1,0 +1,17 @@
+import json
+
+fn main() {
+    match json.parse("{\"player\":\"Ada\",\"score\":42}") {
+        Ok(value) => {
+            match json.stringify(value) {
+                Ok(text) => print(text)
+                Err(error) => print(error)
+            }
+        }
+        Err(error) => print(error)
+    }
+    match json.parse("{\"player\":") {
+        Ok(_) => print("valid")
+        Err(error) => print("Rejected: ${error}")
+    }
+}

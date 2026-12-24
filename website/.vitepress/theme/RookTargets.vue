@@ -1,26 +1,24 @@
 <script setup>
 import { withBase } from 'vitepress'
-import RookIcon from './RookIcon.vue'
 
-const runtimes = [
-  { name: 'CastleVM', icon: 'castlevm', state: 'Available', note: 'Run .rbc bytecode during development. The same type checker, verifier, and runtime are shared with native builds.' },
-  { name: 'Native C11', icon: 'c11', state: 'Available', note: 'rook build --native writes a C11 executable from the same source.' }
-]
-
-const hosts = [
-  { name: 'Linux', icon: 'linux', state: 'Available', note: 'Build and run the compiler, CastleVM, and native programs. CI covers Linux x86_64 with glibc.' },
-  { name: 'macOS', icon: 'macos', state: 'Available', note: 'Build with Homebrew GCC, Ninja, and nlohmann-json. Set CC and CXX to the versioned GCC tools.' },
-  { name: 'Windows', icon: 'windows', state: 'Available', note: 'Build with MSYS2 MinGW-w64 and x86-64 GCC. The resulting programs use the MinGW runtime.' }
-]
-
-const games = [
-  { name: 'Web', icon: 'web', state: 'Castrel', note: 'Castrel hosts games in the browser. Plugin staging uses the wasm32-web-emscripten resolver target. Castrel checked static registration in a Chromium WebGL2 session.' },
-  { name: 'Android', icon: 'android', state: 'Emulator', note: 'Castrel packages Android builds and stages NDK API 28 plugins. Current checks used emulators, including ARM APKs under translation. This is not physical-device evidence.' }
-]
-
-const later = [
-  { name: 'iOS', icon: 'ios', state: 'Later', note: 'The plugin manual states that iOS is unsupported. There is no Rook or Castrel iOS target in this preview.' },
-  { name: 'Other cross-native hosts', icon: 'later', state: 'Later', note: 'Arbitrary cross-native builds are unsupported. Use the named desktop hosts, or stage plugins for a documented Castrel target.' }
+const groups = [
+  { title: 'Run and compile', items: [
+    ['CastleVM', 'Available', 'Runs source and portable .rbc bytecode during development.'],
+    ['Native C11', 'Available', 'rook build --native compiles the same source to an executable.']
+  ] },
+  { title: 'Computers', lead: 'These systems run the compiler, CastleVM and native programs.', items: [
+    ['Linux', 'Available', 'CI covers x86_64 with glibc. A ready-made SDK is on the download page.'],
+    ['Windows', 'Available', 'Build with MSYS2 MinGW-w64 and x86-64 GCC. Programs use the MinGW runtime.'],
+    ['macOS', 'Available', 'Build with Homebrew GCC, Ninja and nlohmann-json. Set CC and CXX to the versioned GCC tools.']
+  ] },
+  { title: 'Phones and browsers', lead: 'Castrel Engine packages games for these systems.', items: [
+    ['Android', 'Early', 'Castrel builds APKs and stages plugins for NDK API 28. Tests so far used emulators, not physical phones.'],
+    ['Web', 'Early', 'Games run on WebAssembly and WebGL2, tested in Chromium. The Moonkeep demo on this site is one.']
+  ] },
+  { title: 'Not supported', items: [
+    ['iOS', 'No', 'Neither Rook nor Castrel has an iOS target.'],
+    ['Other cross-compiling', 'No', 'Build on the system you target, or use a Castrel target above.']
+  ] }
 ]
 
 const tuples = [
@@ -36,99 +34,38 @@ const tuples = [
 <template>
   <main>
     <section class="page-hero">
-      <div class="site-wrap">
+      <div class="wrap">
         <h1>Targets</h1>
-        <p>Rook runs on CastleVM and compiles through C11. The lists below separate the language runtimes, the machines that build the toolchain, the Castrel game hosts, and the platforms that are still later work.</p>
+        <p>Where Rook programs run today, and how far each target has been tested.</p>
       </div>
     </section>
-
     <section class="band">
-      <div class="site-wrap">
-        <h2>Run and compile</h2>
-        <ul class="target-cards">
-          <li v-for="item in runtimes" :key="item.name">
-            <span class="icon-tile"><RookIcon :name="item.icon" /></span>
-            <div>
-              <div class="target-title">
-                <strong>{{ item.name }}</strong>
-                <span class="target-state">{{ item.state }}</span>
-              </div>
-              <p>{{ item.note }}</p>
-            </div>
-          </li>
-        </ul>
+      <div class="wrap targets">
+        <section v-for="group in groups" :key="group.title">
+          <div>
+            <h2>{{ group.title }}</h2>
+            <p v-if="group.lead">{{ group.lead }}</p>
+          </div>
+          <ul>
+            <li v-for="[name, state, text] in group.items" :key="name">
+              <strong><img v-if="name === 'CastleVM'" :src="withBase('/castlevm.svg')" width="36" height="36" alt="">{{ name }}</strong>
+              <span class="state" :class="state.toLowerCase()">{{ state === 'No' ? 'Not available' : state }}</span>
+              <p>{{ text }}</p>
+            </li>
+          </ul>
+        </section>
       </div>
     </section>
-
-    <section class="band band-white">
-      <div class="site-wrap">
-        <h2>Build the toolchain</h2>
-        <p class="band-lead">These are the desktop hosts named by the Rook build notes. Start from <a :href="withBase('/download.html')">Build from source</a>.</p>
-        <ul class="target-cards">
-          <li v-for="item in hosts" :key="item.name">
-            <span class="icon-tile"><RookIcon :name="item.icon" /></span>
-            <div>
-              <div class="target-title">
-                <strong>{{ item.name }}</strong>
-                <span class="target-state">{{ item.state }}</span>
-              </div>
-              <p>{{ item.note }}</p>
-            </div>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="band">
-      <div class="site-wrap">
-        <h2>Game and plugin hosts</h2>
-        <p class="band-lead">Graphics, audio, and mobile or browser packaging come from <a href="https://fanorisky.github.io/CastrelEngine/">Castrel Engine</a>. A CPU name in the plugin resolver is not the same as a verified device.</p>
-        <ul class="target-cards">
-          <li v-for="item in games" :key="item.name">
-            <span class="icon-tile"><RookIcon :name="item.icon" /></span>
-            <div>
-              <div class="target-title">
-                <strong>{{ item.name }}</strong>
-                <span class="target-state">{{ item.state }}</span>
-              </div>
-              <p>{{ item.note }}</p>
-            </div>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="band band-white">
-      <div class="site-wrap">
-        <h2>Later</h2>
-        <p class="band-lead">These names are listed so the target map stays complete. They are not available in the current preview.</p>
-        <ul class="target-cards">
-          <li v-for="item in later" :key="item.name" class="later">
-            <span class="icon-tile"><RookIcon :name="item.icon" /></span>
-            <div>
-              <div class="target-title">
-                <strong>{{ item.name }}</strong>
-                <span class="target-state">{{ item.state }}</span>
-              </div>
-              <p>{{ item.note }}</p>
-            </div>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="band">
-      <div class="site-wrap">
-        <h2>Plugin resolver tuples</h2>
-        <p class="band-lead">Native plugins declare these toolchain tuples. Consult each plugin test matrix before shipping. See the <a :href="withBase('/documentation/plugins.html')">plugin manual</a>.</p>
-        <div class="tuple-table">
+    <section class="band mist">
+      <div class="wrap">
+        <h2>Native plugin targets</h2>
+        <p class="sub">Plugins name the toolchains they support. Check a plugin's own tests before you ship it. The <a :href="withBase('/documentation/plugins.html')">plugin guide</a> has the details.</p>
+        <div class="table">
           <table>
-            <thead>
-              <tr><th>Toolchain tuple</th><th>Registration</th></tr>
-            </thead>
+            <thead><tr><th>Toolchain</th><th>Registration</th></tr></thead>
             <tbody>
               <tr v-for="row in tuples" :key="row[0]">
-                <td><code>{{ row[0] }}</code></td>
+                <td><code v-for="name in row[0].split(', ')" :key="name">{{ name }}</code></td>
                 <td>{{ row[1] }}</td>
               </tr>
             </tbody>
