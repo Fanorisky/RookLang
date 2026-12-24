@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0 (unreleased)
+
+- Format source with `rook fmt`, or check it in CI with `rook fmt --check`. The language server supports formatting too.
+- Write HTML documentation from `///` and `//!` comments with `rook doc`.
+
 ## 2.1.0 (unreleased)
 
 Existing Rook 2.0 source compiles unchanged.
