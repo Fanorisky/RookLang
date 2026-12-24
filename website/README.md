@@ -18,6 +18,7 @@ Run `npm run build` to validate the production site. The default deployment base
 
 - Version labels and download links come from `.vitepress/theme/release.mjs`. Change that file when a release is published.
 - The programs on the home, tour and games pages live in `samples/`. Each `.out` file holds real output. Run `ROOK_BIN=/path/to/rook npm run samples` to check them, and add `-- --update` to record new output. `square.rook` needs the Castrel SDK, so the check skips it.
+- The Packages page reads `registry/index.json`. Preparation also writes that file to `public/registry/` and to `public/registry.git`, a static Git repository that `rook search` and `rook add` fetch.
 - `public/play/moonkeep/` is a Castrel web build of Moonkeep. To rebuild it, run `web/build.sh examples/moonkeep` in CastrelEngine with Emscripten active and copy `index.js`, `index.wasm` and `index.data`. Keep the `index.html` here, which replaces the engine's own page.
 
 ## Publish
