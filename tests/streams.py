@@ -294,7 +294,8 @@ def serve_peer(peer, errors):
             return
         assert path == "/good?room=1" and headers["x-player"] == "rani"
         reply += "Sec-WebSocket-Protocol: chat.v1\r\nX-Mode: test\r\n\r\n"
-        data = reply.encode() + frame(1, b"early")
+        hints = b"HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\n"
+        data = hints + reply.encode() + frame(1, b"early")
         peer.sendall(data[:40])
         peer.sendall(data[40:])
         text = "héllo wörld".encode()

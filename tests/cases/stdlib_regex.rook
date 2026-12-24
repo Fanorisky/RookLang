@@ -75,6 +75,11 @@ fn main() {
     for i in 0..12 { long = long + long }
     assert(!expect(regex.compile("(a*)*b")).test(long), "linear time")
 
+    assert(expect(regex.compile("/a")).test("/a"), "slash")
+    match regex.compileWith("a", "/") {
+        Ok(_) => assert(false, "accepted a flag")
+        Err(message) => assert(message == "unknown flag, use i, m or s", message)
+    }
     rejected("a(b", "missing ) at character 2")
     rejected("a)", "unmatched ) at character 2")
     rejected("[a", "missing ] at character 1")
@@ -85,6 +90,7 @@ fn main() {
     rejected("(?=a)", "lookaround is not supported at character 1")
     rejected("a{1001}", "repeat count exceeds 1000 at character 2")
     rejected("((a{1000}){1000}){1000}", "pattern is too large")
+    rejected("(?:(?:(?:(?:){1000}){1000}){1000}){1000}", "pattern is too large")
     rejected("(?<n>a)(?<n>b)", "duplicate group name n at character 8")
     print("ok")
 }
