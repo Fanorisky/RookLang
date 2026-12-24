@@ -61,13 +61,14 @@ The game SDK accepts `--renderer NAME` and `--render-stats` at runtime. The link
 
 ## Platform targets
 
-An SDK can add platforms beyond the host. The Castrel SDK adds `android`.
+An SDK can add platforms beyond the host. The Castrel SDK adds `android` and `web`.
 
 ```sh
 rook doctor android
 rook build my_game --target android
 rook run my_game --target android
 rook build my_game --target android --release
+rook run my_game --target web
 ```
 
 `rook doctor` without a name checks every platform of the SDK. Arguments after `--` go to the platform tool. Settings come from the `platforms` field of `rook.json`, whose fields each platform defines. Rook 2.0.0 rejects this field.
