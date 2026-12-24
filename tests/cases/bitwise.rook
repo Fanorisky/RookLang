@@ -1,0 +1,83 @@
+import core
+
+const FLAGS = 1 << 4 | 0x3
+const MASK: Int = ~0xff & 0xffff
+
+struct Mask {
+    var bits: Int
+    operator |(other: Mask) -> Mask { return Mask(this.bits | other.bits) }
+    operator &(other: Mask) -> Mask { return Mask(this.bits & other.bits) }
+    operator ^(other: Mask) -> Mask { return Mask(this.bits ^ other.bits) }
+    operator <<(count: Int) -> Mask { return Mask(this.bits << count) }
+    operator >>(count: Int) -> Mask { return Mask(this.bits >> count) }
+    operator ~() -> Mask { return Mask(~this.bits) }
+}
+
+class Pair<A, B> {
+    var first: A
+    var second: B
+}
+
+fn pack(r: Int, g: Int, b: Int) -> Int { return r << 16 | g << 8 | b }
+fn channel(color: Int, shift: Int) -> Int { return color >> shift & 0xff }
+fn low(value, count) { assert(value & (1 << count) - 1 == 5, "inferred operands") }
+
+fn mix(seed: Int) -> Int {
+    var x = seed
+    x ^= x << 13
+    x ^= x >> 7 & 0x1ffffffffffffff
+    x ^= x << 17
+    return x
+}
+
+fn main() {
+    assert(FLAGS == 19 && MASK == 0xff00, "constant operands")
+    let color = pack(0x12, 0xab, 0xff)
+    assert(color == 0x12abff && channel(color, 8) == 0xab, "packed color")
+    assert((12 & 10) == 8 && (12 | 10) == 14 && (12 ^ 10) == 6 && ~5 == -6, "basic operators")
+    assert(-16 >> 2 == -4 && -1 >> 63 == -1, "right shift keeps the sign")
+    assert(1 << 63 == -9223372036854775807 - 1 && 3 << 63 == 1 << 63, "left shift wraps")
+
+    assert(6 & 2 == 2 && 1 | 6 ^ 3 & 2 == 5, "bitwise operators bind tighter than comparisons")
+    assert(1 + 1 << 2 + 1 == 16 && 256 >> 2 >> 1 == 32, "shifts bind looser than addition")
+    assert(-1 & 7 == 7 && ~0 << 4 == -16, "unary operators bind first")
+
+    var flags = 0
+    flags |= 1 << 2
+    flags |= 1
+    flags ^= 1
+    flags <<= 3
+    flags >>= 1
+    flags &= ~0
+    assert(flags == 16, "compound assignment")
+
+    let grid = [1, 2, 4]
+    var next = 0
+    let index = fn() -> Int { next += 1; return next }
+    grid[index()] <<= 3
+    assert(grid[1] == 16 && next == 1, "compound index evaluates once")
+    var sum = 0
+    let ring = [1, 2, 3, 4]
+    for i in 0..10 { sum += ring[i & 3] << (i >> 2) }
+    assert(sum == 42, "masked index")
+
+    let mask = Mask(6) | Mask(1) << 3
+    assert(mask == Mask(14) && (mask & ~Mask(2)) >> 2 == Mask(3), "overloads")
+    var toggled = mask ^ Mask(8)
+    toggled <<= 1
+    assert(toggled.bits == 12, "overloaded compound assignment")
+
+    let nested: Pair<Int, Pair<Int, Int>>= Pair<Int, Pair<Int, Int>>(8, Pair<Int, Int>(1, 2))
+    let a = 1
+    let b = 64
+    let option: core.Option<Pair<Int, Pair<Int, Int>>> = core.Option<Pair<Int, Pair<Int, Int>>>.None
+    assert(nested.first >> nested.second.first == 4 && a < b >> (2) && a << 3 > (b >> 4),
+           "generic brackets stay distinct from shifts")
+    match option {
+        None => {}
+        Some(_) => assert(false, "empty option")
+    }
+    low(0x15, 3)
+    assert(mix(1) == 0x40822041, "xorshift")
+    print("ok")
+}

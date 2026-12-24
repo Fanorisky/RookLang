@@ -1,0 +1,3 @@
+// cannot infer the type of field 'items', add a type annotation
+class Bag { var items = [] }
+fn main() { print(Bag().items.length) }

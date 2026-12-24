@@ -1,0 +1,2 @@
+// expects a core.Option value, got Int
+fn main() { print(1 ?? 2) }
