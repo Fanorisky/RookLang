@@ -70,7 +70,7 @@ int runTests(Project proj, const std::string& filter, const std::vector<std::str
     for (auto& test : tests) {
         auto path = fs::path(program.files.at(test.loc.file)).lexically_relative(root);
         if (test.loc.file != 0 && (path.empty() || *path.begin() == "..")) continue;
-        auto label = path.string() + ":" + std::to_string(test.loc.line) + " " + test.name;
+        auto label = path.generic_string() + ":" + std::to_string(test.loc.line) + " " + test.name;
         program.entry = test.function;
         try {
             VM vm(program, options);

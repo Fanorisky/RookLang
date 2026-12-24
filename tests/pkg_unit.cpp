@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include "pkg/compat.hpp"
+#include "symlink.hpp"
 #if defined(_WIN32)
 #include <process.h>
 #else
@@ -91,7 +92,11 @@ detail::ProjectFileOperations systemProjectFileOperations() {
             return ::link(source.string().c_str(), destination.string().c_str());
         },
         [](const fs::path& source, const fs::path& destination) {
+#if defined(_WIN32)
+            return rook_rename(source.string().c_str(), destination.string().c_str());
+#else
             return ::rename(source.string().c_str(), destination.string().c_str());
+#endif
         },
         [](const fs::path& path) { return ::unlink(path.string().c_str()); },
     };
@@ -348,7 +353,7 @@ void testSha256AndDirectoryTreeHash() {
     check(h1 != h3, "content mutation changes directory tree hash");
 
     // Symlink inside package tree MUST be rejected with RPKG003!
-    fs::create_symlink("../outside.rook", d1.path / "src/bad_link.rook");
+    createSymlink("../outside.rook", d1.path / "src/bad_link.rook");
     expectPkgError([&] { hashDirectoryTree(d1.path); }, ErrorCode::RPKG003,
                    "hashDirectoryTree must reject symlinks with RPKG003");
 }
@@ -444,7 +449,7 @@ void testManifestParsingValidationAndSerialization() {
     TempDir outsideDir("rook_outside_target");
     writeFile(outsideDir.path / "secret.rook", "fn s() -> Int { return 9 }\n");
     fs::create_directories(pkgDir.path / "src");
-    fs::create_symlink(outsideDir.path / "secret.rook", pkgDir.path / "src/lib.rook");
+    createSymlink(outsideDir.path / "secret.rook", pkgDir.path / "src/lib.rook");
     writeFile(pkgDir.path / "rook.json",
               R"({"name":"symlink_entry","version":"1.0.0","type":"library","entry":"src/lib.rook"})");
     expectPkgError([&] { Manifest::loadFromDir(pkgDir.path, ManifestRole::GitLibrary); },

@@ -5,6 +5,10 @@
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <sstream>
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace rook::cli {
 namespace {
@@ -27,11 +31,21 @@ fs::path pathOf(std::string_view uri) {
         } else
             path += uri[i];
     }
+#if defined(_WIN32)
+    if (path.size() > 2 && path[0] == '/' && path[2] == ':') path.erase(0, 1);
+#endif
     return fs::weakly_canonical(fs::absolute(path));
 }
-std::string uriOf(const std::string& path) {
+std::string uriOf(const std::string& file) {
     std::ostringstream out;
     out << "file://";
+    auto path = fs::path(file).generic_string();
+#if defined(_WIN32)
+    if (path.size() > 1 && path[1] == ':') {
+        out << '/' << path.substr(0, 2);
+        path.erase(0, 2);
+    }
+#endif
     for (unsigned char ch : path) {
         if (std::isalnum(ch) || ch == '/' || ch == '.' || ch == '_' || ch == '-')
             out << ch;
@@ -264,6 +278,11 @@ struct Server {
 };
 } // namespace
 int lsp() {
+#if defined(_WIN32)
+    // Text mode would rewrite the CRLF header separator and break Content-Length.
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     Server server;
     std::string line;
     while (std::getline(std::cin, line)) {
