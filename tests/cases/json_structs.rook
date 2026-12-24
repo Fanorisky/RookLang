@@ -1,0 +1,133 @@
+import json
+import core
+import collections
+
+const START = 100
+
+enum Rank { Bronze, Silver, Gold }
+
+struct Point {
+    var x: Float
+    var y: Float32 = float32(0.5)
+}
+
+struct Player {
+    var name: String
+    var level: Int = 1
+    var health = START
+    var online: Bool = false
+    var rank: Rank = Rank.Bronze
+    var at: Point = Point(1.5)
+    var guild: core.Option<String>
+    var tags: [String] = ["new"]
+    var scores: collections.Map<String, [Int]> = collections.Map<String, [Int]>()
+    var extra: json.Value = json.Value.Null
+
+    fn title() -> String { return "${this.name} ${this.level}" }
+}
+
+struct Tree {
+    var value: Int
+    var children: [Tree] = []
+}
+
+struct Page<T> {
+    var items: [T]
+    var next: core.Option<Int> = core.Option<Int>.Some(7)
+}
+
+struct Link { var next: core.Option<Link> }
+
+struct Empty {}
+
+private struct Hidden { var id: Int }
+
+struct Ranged {
+    var from: Int
+    var to: Int
+
+    constructor(size: Int) {
+        this.from = 0
+        this.to = size
+    }
+}
+
+fn text<T>(result: core.Result<T, String>) -> String {
+    return match result { Ok(_) => "ok", Err(problem) => problem }
+}
+
+fn encoded(result: core.Result<String, String>) -> String {
+    return match result { Ok(value) => value, Err(problem) => "error " + problem }
+}
+
+fn need<T>(result: core.Result<T, String>) -> T {
+    match result {
+        Ok(value) => { return value }
+        Err(problem) => assert(false, problem)
+    }
+    return need<T>(result)
+}
+
+fn expect(actual: String, wanted: String) { assert(actual == wanted, "${actual} != ${wanted}") }
+
+fn main() {
+    let player = need(json.decode<Player>("{\"name\":\"Ayu\",\"unknown\":[1]}"))
+    assert(player.name == "Ayu" && player.level == 1 && player.health == 100, "defaults")
+    assert(player.rank == Rank.Bronze && player.at.x == 1.5 && player.tags[0] == "new", "nested defaults")
+    assert(player.title() == "Ayu 1", "methods")
+    assert(match player.guild { None => true, Some(_) => false }, "missing option")
+
+    let full = "{\"name\":\"\\\"é\",\"level\":9223372036854775807,\"health\":-3,\"online\":true," +
+               "\"rank\":\"Gold\",\"at\":{\"x\":-2.25,\"y\":0.1},\"guild\":\"rook\",\"tags\":[]," +
+               "\"scores\":{\"a b\":[1,2],\"c\":[]},\"extra\":{\"k\":[null,1.50]}}"
+    expect(encoded(json.encode(need(json.decode<Player>(full)))), full)
+
+    let other = need(json.decode<Player>("{\"name\":\"B\"}"))
+    other.tags.push("x")
+    assert(player.tags.length == 1, "each value owns its defaults")
+
+    let tree = Tree(1, [Tree(2), Tree(3, [Tree(4)])])
+    let nested = "{\"value\":1,\"children\":[{\"value\":2,\"children\":[]}," +
+                 "{\"value\":3,\"children\":[{\"value\":4,\"children\":[]}]}]}"
+    expect(encoded(json.encode(tree)), nested)
+    assert(need(json.decode<Tree>(nested)).children[1].children[0].value == 4, "recursive")
+
+    expect(encoded(json.encode(need(json.decode<Page<Hidden>>("{\"items\":[{\"id\":5}],\"next\":null}")))),
+           "{\"items\":[{\"id\":5}],\"next\":null}")
+    expect(encoded(json.encode(need(json.decode<Page<Int>>("{\"items\":[]}")))), "{\"items\":[],\"next\":7}")
+    expect(encoded(json.encode(Empty())), "{}")
+    expect(encoded(json.encode(Ranged(4))), "{\"from\":0,\"to\":4}")
+    expect(encoded(json.encode([Rank.Silver, Rank.Gold])), "[\"Silver\",\"Gold\"]")
+    expect(encoded(json.encode(true)), "true")
+    assert(need(json.decode<[Float]>("[1,2.5]"))[0] == 1.0, "integer spelling for Float")
+    let value = need(json.toValue(Point(3.0)))
+    assert(need(json.fromValue<Point>(value)).x == 3.0, "Value round trip")
+
+    expect(text(json.decode<Player>("{}")), "$.name: missing field")
+    expect(text(json.decode<Player>("[]")), "$: expected a JSON object")
+    expect(text(json.decode<Player>("{\"name\":null}")), "$.name: expected a JSON string")
+    expect(text(json.decode<Player>("{\"name\":\"a\",\"at\":{\"x\":true}}")), "$.at.x: expected a JSON number")
+    expect(text(json.decode<Player>("{\"name\":\"a\",\"level\":1.5}")),
+           "$.level: expected a JSON integer in Int range")
+    expect(text(json.decode<Player>("{\"name\":\"a\",\"rank\":\"Iron\"}")), "$.rank: unknown Rank variant 'Iron'")
+    expect(text(json.decode<Player>("{\"name\":\"a\",\"scores\":{\"k\":[1,\"2\"]}}")),
+           "$.scores[\"k\"][1]: expected a JSON number")
+    expect(text(json.decode<Point>("{\"x\":1,\"y\":1e39}")), "$.y: JSON number outside Float32 range")
+    expect(text(json.decode<Player>("{\"name\":")), text(json.parse("{\"name\":")))
+    expect(encoded(json.encode(Point(pow(2.0, 1024.0)))), "error $.x: expected a finite number")
+
+    let sparse = "{\"items\":[1,null],\"next\":null}"
+    expect(encoded(json.encode(need(json.decode<Page<core.Option<Int>>>(sparse)))), sparse)
+    assert(match need(json.decode<core.Option<Int>>("null")) { None => true, Some(_) => false }, "null")
+    expect(encoded(json.encode(core.Option<Int>.Some(3))), "3")
+
+    var chain = "null"
+    for i in 0..128 { chain = "{\"next\":" + chain + "}" }
+    expect(encoded(json.encode(need(json.decode<Link>(chain)))), chain)
+    let cycle = Tree(1)
+    cycle.children.push(cycle)
+    cycle.children[0].children.push(cycle)
+    let problem = encoded(json.encode(cycle))
+    expect(substring(problem, problem.length - 33, 33), ": JSON nesting exceeds 128 levels")
+    print("ok")
+}

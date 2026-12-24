@@ -28,6 +28,46 @@ fn main() {
 - `asInt(Value) -> core.Result<Int, String>` accepts an integer spelling within the signed 64-bit range. `asFloat(Value) -> core.Result<Float, String>` converts to binary64 and reports out-of-range values. Both return `Err` for non-numbers.
 - The parser validates UTF-8 and accepts JSON Unicode escapes, including surrogate pairs. The serializer reports invalid number spellings and invalid UTF-8. Both limit container nesting to 128 levels.
 
+### Structs
+
+`json.decode<T>` reads JSON text into a struct, and `json.encode` writes a value as compact JSON. The compiler generates the conversion from the struct's fields, so the struct needs no extra code.
+
+```rook
+import json
+import core
+
+enum Rank { Bronze, Gold }
+
+struct Player {
+    var name: String
+    var level: Int = 1
+    var rank: Rank = Rank.Bronze
+    var guild: core.Option<String>
+    var scores: [Int] = []
+}
+
+fn main() {
+    match json.decode<Player>("{\"name\":\"Ayu\",\"rank\":\"Gold\"}") {
+        Ok(player) => {
+            match json.encode(player) {
+                Ok(text) => print(text)
+                Err(error) => assert(false, error)
+            }
+        }
+        Err(error) => print(error)
+    }
+}
+```
+
+This prints `{"name":"Ayu","level":1,"rank":"Gold","guild":null,"scores":[]}`.
+
+- Fields can be `Int`, `Float`, `Float32`, `Bool`, `String`, `json.Value`, structs, arrays, `core.Option<T>`, `collections.Map<String, T>`, and enums without payloads. The compiler rejects other types. JSON names match field and variant names exactly.
+- A missing field takes its initial value, or `None` for an option without one. Any other missing field returns `Err`. `null` is valid only for options and `json.Value`. Unknown JSON fields are ignored.
+- An error names the place in the document, as in `$.players[2].level: expected a JSON integer in Int range`.
+- A struct with private fields cannot be converted. A struct with a `constructor` can be encoded but not decoded.
+- `encode<T>(value: T) -> core.Result<String, String>` returns `Err` for a number that is not finite, invalid UTF-8, or more than 128 levels. `decode<T>(text: String)` returns `core.Result<T, String>`.
+- `toValue<T>(value: T) -> core.Result<Value, String>` and `fromValue<T>(value: Value) -> core.Result<T, String>` convert to and from `json.Value`, for documents whose shape is known only in part.
+
 ## Files and paths
 
 `fs` operates on UTF-8 text. Paths resolve from the process's current working directory. A filesystem error returns `Err(message)`.

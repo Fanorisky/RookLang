@@ -1,0 +1,5 @@
+// JSON cannot represent the nested option core.Option<core.Option<Int>>
+import json
+import core
+struct Item { var value: core.Option<core.Option<Int>> }
+fn main() { json.decode<Item>("{}") }
