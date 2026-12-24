@@ -11,6 +11,7 @@ Existing Rook 2.0 source compiles unchanged.
 - Under `rook run --watch`, retry an edit that an active function or suspended coroutine blocks, and name the declaration that requires a restart.
 - Compiled programs use RBC 8 and need a CastleVM build that supports it. CastleVM still loads RBC 1 through 7.
 - Build and run on platforms of an SDK with `rook build --target NAME` and `rook run --target NAME`, and check their tools with `rook doctor`. The Castrel SDK provides `android`.
+- Run bytecode 20 to 25% faster on every platform with the new CastleVM interpreter.
 - Add the `platforms` field to `rook.json` for platform settings.
 
 ## 2.0.0
