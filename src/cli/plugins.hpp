@@ -15,4 +15,6 @@ void stagePlugins(const pkg::NativeComponents&, const fs::path& output, const Pl
                   bool linked);
 void preparePlugins(const Project&, const Program&, const PluginOptions&, Options*, NativeOptions*);
 void runTool(const std::vector<std::string>& args);
+// Share the terminal with the tool and return its exit code.
+int runForeground(const std::vector<std::string>& args);
 } // namespace rook::cli

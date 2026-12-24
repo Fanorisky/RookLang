@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0 (unreleased)
+
+- Build and run on platforms of an SDK with `rook build --target NAME` and `rook run --target NAME`, and check their tools with `rook doctor`. The Castrel SDK provides `android`.
+- Add the `platforms` field to `rook.json` for platform settings.
+
 ## 2.0.0
 
 ### Upgrading

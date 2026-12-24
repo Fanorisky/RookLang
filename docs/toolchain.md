@@ -59,6 +59,21 @@ Generated code keeps scalars in typed locals. Small records can stay local when 
 
 The game SDK accepts `--renderer NAME` and `--render-stats` at runtime. The linked platform handles renderer selection and reports draw statistics. These flags work with `rook run`, `rook test`, `castlevm`, and the native executable.
 
+## Platform targets
+
+An SDK can add platforms beyond the host. The Castrel SDK adds `android`.
+
+```sh
+rook doctor android
+rook build my_game --target android
+rook run my_game --target android
+rook build my_game --target android --release
+```
+
+`rook doctor` without a name checks every platform of the SDK. Arguments after `--` go to the platform tool. Settings come from the `platforms` field of `rook.json`, whose fields each platform defines. Rook 2.0 rejects this field, so add `"rook": "^2.1.0"` to a project that uses it.
+
+A platform is an executable named `rook-platform-NAME` next to `rook`. Rook compiles the project, writes `game.rbc` and `project.json` to a temporary directory and starts the tool with `build DIR` or `run DIR`, followed by the arguments after `--`. `project.json` holds `format` (1), `rook`, `name`, `version`, `root`, `assets`, `output`, `release`, `plugins` and the platform's `config`. The tool's exit code becomes the exit code of `rook`. Set `ROOK_PLATFORM_TOOLS` to load tools from another directory.
+
 ## Packages
 
 Rook supports the SDK package registry, direct Git dependencies and local libraries. Every remote package must be a valid Rook library (`"type": "library"`) that passes static compilation and type-checking during admission; no package code or build script runs during installation.
@@ -134,6 +149,7 @@ rejected. A new SDK includes the approved metadata at build time.
 | `type` | `"library"` (required for Git packages), `"application"`, or `"game"` |
 | `rook` | Optional SemVer toolchain constraint checked against `rook --version` |
 | `dependencies` | Map of import alias to a local relative path or canonical Git specifier |
+| `platforms` | Optional settings for each [platform target](#platform-targets), as JSON objects |
 
 ### Publishing a Git library
 

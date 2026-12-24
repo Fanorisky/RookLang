@@ -16,38 +16,43 @@
 #include <chrono>
 #include <thread>
 #else
+#include <csignal>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
 
 namespace rook::cli {
+#if defined(_WIN32)
+namespace {
+std::string quote(const std::string& argument) {
+    if (!argument.empty() && argument.find_first_of(" \t\"") == std::string::npos) return argument;
+    std::string out = "\"";
+    for (size_t i = 0; i < argument.size(); ++i) {
+        size_t slashes = 0;
+        while (i < argument.size() && argument[i] == '\\') {
+            ++slashes;
+            ++i;
+        }
+        if (i == argument.size()) {
+            out.append(slashes * 2, '\\');
+            break;
+        }
+        if (argument[i] == '"') {
+            out.append(slashes * 2 + 1, '\\');
+            out.push_back('"');
+        } else {
+            out.append(slashes, '\\');
+            out.push_back(argument[i]);
+        }
+    }
+    out.push_back('"');
+    return out;
+}
+} // namespace
+#endif
 void runTool(const std::vector<std::string>& args) {
 #if defined(_WIN32)
-    auto quote = [](const std::string& argument) {
-        if (!argument.empty() && argument.find_first_of(" \t\"") == std::string::npos) return argument;
-        std::string out = "\"";
-        for (size_t i = 0; i < argument.size(); ++i) {
-            size_t slashes = 0;
-            while (i < argument.size() && argument[i] == '\\') {
-                ++slashes;
-                ++i;
-            }
-            if (i == argument.size()) {
-                out.append(slashes * 2, '\\');
-                break;
-            }
-            if (argument[i] == '"') {
-                out.append(slashes * 2 + 1, '\\');
-                out.push_back('"');
-            } else {
-                out.append(slashes, '\\');
-                out.push_back(argument[i]);
-            }
-        }
-        out.push_back('"');
-        return out;
-    };
     auto wine = GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version") != nullptr;
     auto unixTool = wine || (!args.empty() && args[0].starts_with('/'));
     auto toolPath = [&](std::string argument) {
@@ -165,6 +170,63 @@ void runTool(const std::vector<std::string>& args) {
         if (errno != EINTR) throw std::runtime_error("cannot wait for compiler");
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
         throw std::runtime_error("native tool failed: " + args[0]);
+#endif
+}
+int runForeground(const std::vector<std::string>& args) {
+    // Ctrl+C stops the tool. Rook stays to clean up and report its result.
+#if defined(_WIN32)
+    std::string line;
+    for (auto& argument : args)
+        line += (line.empty() ? "" : " ") + quote(argument);
+    std::vector<char> mutableLine(line.begin(), line.end());
+    mutableLine.push_back('\0');
+    STARTUPINFOA startup{};
+    startup.cb = sizeof startup;
+    PROCESS_INFORMATION info{};
+    const PHANDLER_ROUTINE ignore = [](DWORD) -> BOOL { return TRUE; };
+    SetConsoleCtrlHandler(ignore, TRUE);
+    if (!CreateProcessA(nullptr, mutableLine.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr,
+                        &startup, &info)) {
+        SetConsoleCtrlHandler(ignore, FALSE);
+        throw std::runtime_error(args[0] + ": cannot start tool");
+    }
+    CloseHandle(info.hThread);
+    WaitForSingleObject(info.hProcess, INFINITE);
+    DWORD status = 1;
+    GetExitCodeProcess(info.hProcess, &status);
+    CloseHandle(info.hProcess);
+    SetConsoleCtrlHandler(ignore, FALSE);
+    return int(status);
+#else
+    std::vector<char*> argv;
+    for (auto& s : args)
+        argv.push_back(const_cast<char*>(s.c_str()));
+    argv.push_back(nullptr);
+    struct sigaction ignore{}, previous{};
+    ignore.sa_handler = SIG_IGN;
+    sigaction(SIGINT, &ignore, &previous);
+    posix_spawnattr_t attributes;
+    int error = posix_spawnattr_init(&attributes);
+    pid_t pid = 0;
+    if (!error) {
+        sigset_t defaults;
+        sigemptyset(&defaults);
+        sigaddset(&defaults, SIGINT);
+        posix_spawnattr_setsigdefault(&attributes, &defaults);
+        posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGDEF);
+        error = posix_spawnp(&pid, argv[0], nullptr, &attributes, argv.data(), host::environment());
+        posix_spawnattr_destroy(&attributes);
+    }
+    int status = 0;
+    if (!error)
+        while (waitpid(pid, &status, 0) == -1)
+            if (errno != EINTR) {
+                error = errno;
+                break;
+            }
+    sigaction(SIGINT, &previous, nullptr);
+    if (error) throw std::runtime_error(args[0] + ": " + std::strerror(error));
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 #endif
 }
 namespace {

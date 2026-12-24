@@ -46,6 +46,8 @@ struct Manifest {
     std::optional<Constraint> rookConstraint;
     std::map<std::string, DependencyDecl> dependencies;
     NativeComponents native;
+    // Settings for each platform tool of the SDK, as JSON objects.
+    std::map<std::string, std::string> platforms;
 
     bool hasGitDependencies() const noexcept;
 
