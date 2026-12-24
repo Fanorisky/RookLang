@@ -288,7 +288,8 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
 }
 
 Manifest Manifest::loadFromFile(const fs::path& manifestFile, ManifestRole role,
-                                std::string_view repoContext, bool checkEntryOnDisk) {
+                                std::string_view repoContext, bool checkEntryOnDisk,
+                                std::string* source) {
     struct stat st {};
     if (::lstat(manifestFile.string().c_str(), &st) != 0) {
         if (role == ManifestRole::GitLibrary || !repoContext.empty()) {
@@ -328,17 +329,19 @@ Manifest Manifest::loadFromFile(const fs::path& manifestFile, ManifestRole role,
     if (checkEntryOnDisk) {
         m.validateEntryOnDisk(pkgRoot, repoContext);
     }
+    if (source) *source = std::move(content);
     return m;
 }
 
 Manifest Manifest::loadFromDir(const fs::path& packageRoot, ManifestRole role,
-                               std::string_view repoContext, bool checkEntryOnDisk) {
+                               std::string_view repoContext, bool checkEntryOnDisk,
+                               std::string* source) {
     std::error_code ec;
     if (!fs::exists(packageRoot, ec) || !fs::is_directory(packageRoot, ec)) {
         throw makeManifestError(ErrorCode::RPKG001, "Package directory not found", repoContext,
                                 "directory does not exist: " + packageRoot.string());
     }
-    return loadFromFile(packageRoot / "rook.json", role, repoContext, checkEntryOnDisk);
+    return loadFromFile(packageRoot / "rook.json", role, repoContext, checkEntryOnDisk, source);
 }
 
 fs::path Manifest::validateEntryOnDisk(const fs::path& packageRoot,
