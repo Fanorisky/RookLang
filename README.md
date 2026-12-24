@@ -1,100 +1,117 @@
-# Rook
+<p align="center">
+  <a href="https://fanorisky.github.io/RookLang/"><img src="https://raw.githubusercontent.com/Fanorisky/RookLang/main/website/public/rook.svg" alt="Rook logo" width="140" height="140"></a>
+</p>
 
-Rook is a statically typed language for applications and games. Run a program on [CastleVM](https://github.com/Fanorisky/CastleVM) during development, then compile the same source to a native executable through C11. Both paths share the same type checker, bytecode verifier, and runtime.
+<h1 align="center">Rook</h1>
 
-[Documentation site](https://fanorisky.github.io/RookLang/) · [Language guide](docs/language.md) · [CLI and projects](docs/toolchain.md) · [Embedding](docs/embedding.md)
+<p align="center">
+  <a href="https://github.com/Fanorisky/RookLang/actions/workflows/ci.yml"><img src="https://github.com/Fanorisky/RookLang/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="https://fanorisky.github.io/RookLang/">Website</a> ·
+  <a href="docs/language.md">Language guide</a> ·
+  <a href="docs/collections.md">Standard library</a> ·
+  <a href="docs/toolchain.md">Toolchain</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+Rook is an open source, general-purpose programming language with static types. Run a program on a virtual machine while you develop, then compile the same source to a native executable. The Rook toolkit includes:
+
+- **The Rook programming language**, with type inference, enums and exhaustive pattern matching, generics, traits, closures, and `async`/`await`
+- **The Rook compiler**, which produces portable bytecode and native executables through C11
+- **The Rook standard library**, with collections, JSON, files, processes, and HTTP clients and servers with TLS
+- **The `rook` command**, which creates projects, manages packages, runs tests, debugs, profiles, and serves editors over LSP
 
 ```rook
-enum Pickup { Coin(value: Int), Key, Heart }
+enum Shape {
+    Circle(radius: Float)
+    Rect(width: Float, height: Float)
+}
 
-fn points(item: Pickup) -> Int {
-    return match item {
-        Coin(n) => n
-        Key => 50
-        Heart => 0
+fn area(shape: Shape) -> Float {
+    return match shape {
+        Circle(r) => 3.14 * r * r
+        Rect(w, h) => w * h
     }
 }
 
 fn main() {
-    let items = [Coin(10), Key, Heart, Coin(5)]
-    var score = 0
-    for item in items { score += points(item) }
-    print("Score ${score}")
+    let shapes = [Circle(2.0), Rect(3.0, 4.5)]
+    for shape in shapes { print("Area: ${area(shape)}") }
 }
 ```
 
-The program prints `Score 65`. Add a variant to `Pickup` and the compiler will identify the missing case in `points`.
+If you add a variant to `Shape`, the compiler reports every `match` that does not handle it.
 
-## Build on Linux
+## Targets
 
-Clone with `git clone --recurse-submodules https://github.com/Fanorisky/RookLang.git`.
-In an existing checkout, run `git submodule update --init --recursive` after
-pulling updates. The source package produced by `tools/package.sh` includes
-CastleVM and builds offline after you install the system dependencies.
+| Target | Command | Output |
+| --- | --- | --- |
+| [CastleVM](https://github.com/Fanorisky/CastleVM) | `rook build` | Portable `.rbc` bytecode |
+| Native | `rook build --native` | Executable compiled through C11 |
+| C source | `rook emit-c` | C11 code that calls the CastleVM runtime |
 
-Use a C++20 compiler, a C11 compiler for native builds, CMake 3.20 or newer, and nlohmann/json 3.9 or newer. The test suite uses Python 3.9 or newer. On Debian or Ubuntu, install the prerequisites with `sudo apt install build-essential cmake ninja-build nlohmann-json3-dev python3 git openssl`.
+CI builds and tests Rook on Linux, macOS, and Windows with MinGW-w64.
+
+## Installing Rook
+
+Rook 2.0.0 is in development and has no stable release yet. Build it from source, or try a Linux x86_64 pre-release from the [releases page](https://github.com/Fanorisky/RookLang/releases).
+
+### Build on Linux
+
+You need a C11 and C++20 compiler, CMake 3.20 or newer, Ninja, and nlohmann/json 3.9 or newer. The tests also use Python 3.9 or newer, Git, and OpenSSL. On Debian or Ubuntu:
 
 ```sh
+sudo apt install build-essential cmake ninja-build nlohmann-json3-dev python3 git openssl
+git clone --recurse-submodules https://github.com/Fanorisky/RookLang.git
+cd RookLang
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j 2
-ctest --test-dir build --output-on-failure -j 2
-build/rook run examples/hello.rook
+export PATH="$PWD/build:$PATH"
+rook run examples/hello.rook
 ```
 
-The example prints `Hello, Rook!` followed by `fib(10) = 55`. The compiler and native executables use the same CastleVM runtime.
+Run the test suite with `ctest --test-dir build --output-on-failure -j 2`. After pulling updates, run `git submodule update --init --recursive`.
 
-### macOS and Windows builds
+### Build on macOS and Windows
 
-The CI workflow includes macOS with Homebrew GCC,
-Ninja and nlohmann-json, and Windows with MinGW-w64 GCC, Ninja, CMake
-and nlohmann-json. On macOS use the matching versioned GCC and G++
-executables as `CC` and `CXX`. On Windows run the build and SDK commands
-in an MSYS2 MinGW-w64 shell. Executables produced with this toolchain use
-the MinGW runtime. Use OpenSSL CLI to generate the local certificates in the TLS tests.
+- **macOS:** install `gcc`, `ninja`, `nlohmann-json`, and `openssl@3` with Homebrew. Set `CC` and `CXX` to the versioned Homebrew GCC and G++, then use the same CMake commands.
+- **Windows:** use an MSYS2 MinGW-w64 shell with the GCC, CMake, Ninja, and nlohmann-json packages. Executables built this way use the MinGW runtime.
 
-## Create a project
+## Getting started
 
 ```sh
-export PATH="$PWD/build:$PATH"
 rook new hello
-rook test hello
 rook run hello
-rook build hello
-castlevm hello/out/hello.rbc
+rook test hello
 rook build hello --native
 hello/out/hello
 ```
 
-A new project contains a manifest, an entry file, and a test. Use `rook search score` and `rook add registry:scoreboard@1.0.0` to try the [package registry](docs/toolchain.md#registry). Add GitHub or local libraries with `rook add Owner/Repo` or `rook add ../util`, pin exact commits and tree hashes in `rook.lock`, and reproduce builds offline or in CI with `rook install --frozen`. Use `rook check hello` for diagnostics or `rook debug hello` to step through the program. See the [toolchain guide](docs/toolchain.md) for package management, publishing, profiling, and editor integration.
+A new project contains a manifest, an entry file, and a test. Run `rook --help` to list every command.
 
-Use `rook new sample --plugin` for a [native plugin](docs/plugins.md) with typed Rook bindings, a C implementation and a test. Review the native sources before granting `--trust-plugins`.
+## Documentation
 
-## Choose an SDK
+- [Language guide](docs/language.md): types, functions, control flow, classes, and imports
+- [Advanced features](docs/advanced.md): pattern matching, generics, traits, coroutines, async tasks, and compile-time evaluation
+- [Standard library](docs/collections.md): `Option`, `Result`, arrays, queues, and maps
+- [Application library](docs/application.md): JSON, files, processes, and HTTP
+- [Projects and command-line tools](docs/toolchain.md): packages, tests, debugging, native builds, and editor setup
+- [Native plugins](docs/plugins.md): typed Rook bindings for C and C++ code
+- [Embedding](docs/embedding.md): host the compiler or CastleVM in a C or C++ application
+- [Benchmarks](benchmarks/README.md): how performance is measured against C and C++
 
-| Project | Use it for |
-| --- | --- |
-| **Rook** | Compile source, run tests, use the language server, or embed the compiler in a C++ host |
-| [CastleVM](https://github.com/Fanorisky/CastleVM) | Execute `.rbc` files and host bytecode in C or C++ applications |
-| [Castrel Engine](https://github.com/Fanorisky/CastrelEngine) | Create a game with `rook new demo --game` and use graphics, audio, input, and replay tools |
+## Ecosystem
 
-Each SDK ships the tools it needs. For games, use the `rook` and `castlevm` executables from Castrel Engine together. The standalone compiler and VM have no SDL or PNG dependency.
+- [Castrel Engine](https://github.com/Fanorisky/CastrelEngine) is a 2D and 3D game engine for Rook and the language's flagship application. Its SDK includes `rook` and adds the `rook new --game` template.
+- [CastleVM](https://github.com/Fanorisky/CastleVM) is the virtual machine and runtime behind Rook bytecode and native executables. It can also be embedded on its own.
 
-## Learn more
+## Contributing
 
-- [Language basics](docs/language.md) covers types, control flow, arrays, classes, and imports.
-- [Advanced language features](docs/advanced.md) explains pattern matching, generics, traits, closures, coroutines, async tasks, and compile-time evaluation.
-- [Standard library](docs/collections.md) introduces `Option`, `Result`, array operations, queues, and maps.
-- [Application standard library](docs/application.md) covers JSON, text and binary files, paths, environment, clocks, byte sequences, child processes, and HTTP clients and servers with TLS.
-- [Score service](docs/application.md#run-a-score-service-offline) combines an async HTTP handler with a registry package and a frozen offline install.
-- [Embedding guide](docs/embedding.md) includes working C and C++ hosts and an example of native linking.
-- [Performance measurements](benchmarks/README.md) cover native code, CastleVM, C11, C++20, and repeatable game replays.
+See the [development guide](CONTRIBUTING.md) for the compiler layout, test commands, and dependency updates. Report bugs through [GitHub issues](https://github.com/Fanorisky/RookLang/issues) and vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
-See the [development guide](CONTRIBUTING.md) for the compiler layout, test commands, and dependency updates. See the [changelog](CHANGELOG.md) for release details.
+## License
 
-## License and security
-
-Rook and [CastleVM](https://github.com/Fanorisky/CastleVM) are licensed under the [MIT license](LICENSE). Linux builds also compile against the system header-only `nlohmann/json` library (MIT license).
-
-See [SECURITY.md](SECURITY.md) for vulnerability reporting guidance.
-
-The static runtime includes Mbed TLS 3.6.8 (Apache-2.0) and llhttp 9.5.0 (MIT). The SDK installs the license texts in `share/licenses/CastleVM`.
+Rook and CastleVM are released under the [MIT license](LICENSE). Rook builds against `nlohmann/json` (MIT), and the static runtime includes Mbed TLS 3.6.8 (Apache-2.0) and llhttp 9.5.0 (MIT). The SDK installs the runtime license texts in `share/licenses/CastleVM`.
