@@ -162,6 +162,7 @@ void emit(const native::Body& body, size_t pc, bool fast) {
         out << dst << "cv_bool(!" << b << ".i)";
         break;
     case Op::Jump:
+        if (body.plan.stopPoint(f, pc)) out << "rook_check_stop(stop);\n    ";
         out << "goto L" << k;
         break;
     case Op::Unless:
@@ -287,6 +288,7 @@ void functions(const Program& p, std::ostream& out, const native::Plan& plan, bo
         bool fast = optimize;
         native::Body body{p, f, out, plan, info};
         if (fast) body.declareLocals();
+        plan.declareStop(f, out);
         std::set<size_t> targets;
         size_t maxArgs = 0;
         for (auto& ins : f.code) {
@@ -351,6 +353,13 @@ static inline CvValue rook_float32(uint32_t bits) {
     out << "    {NULL, NULL, NULL}\n};\n";
     // Profiling and instruction limits retain the exact original instruction stream.
     native::Plan plan(p);
+    for (auto& f : p.functions)
+        for (auto& ins : f.code)
+            if (ins.op == Op::Builtin && ins.imm == CV_StdThreadStart) plan.threaded = true;
+    if (plan.threaded)
+        out << "static inline void rook_check_stop(const int* flag) {\n"
+               "    if (__builtin_expect(__atomic_load_n(flag, __ATOMIC_RELAXED), 0)) cv_stop();\n"
+               "}\n";
     plan.declarations(p, out);
     functions(p, out, plan, false);
     functions(p, out, plan, true);
@@ -369,6 +378,7 @@ static inline CvValue rook_float32(uint32_t bits) {
         else
             out << "    cv_bind(ctx, " << quote(fn.name) << ", rook_" << fn.name << ", NULL);\n";
     }
+    if (plan.threaded) out << "    cv_threads(ctx, code, optimized);\n";
     out << "#ifdef ROOK_STATIC_PLUGINS\n    rook_register_plugins(ctx);\n#endif\n"
            "}\n#ifdef ROOK_EMBEDDED\n#define main rook_game_main\n#endif\n"
            "int main(int argc, char** argv) {\n    static const CvModule m = {files, functions, "

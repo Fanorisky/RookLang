@@ -1,0 +1,193 @@
+import core
+import thread
+import time
+
+class Node {
+    var value: Int
+    var next: [Node]
+}
+
+struct Point { var x: Int; var y: Int }
+enum Shape { Dot(at: Point), Empty }
+interface Named { fn name() -> String }
+class Dog implements Named { fn name() -> String { return "dog" } }
+
+fn sum(limit: Int) -> Int {
+    var total = 0
+    for i in 0..limit { total += i }
+    return total
+}
+
+fn value<T>(result: core.Result<T, String>) -> T {
+    match result {
+        Ok(item) => { return item }
+        Err(message) => { assert(false, message) }
+    }
+    return value(result)
+}
+
+fn failure<T>(result: core.Result<T, String>) -> String {
+    return match result { Ok(_) => "", Err(message) => message }
+}
+
+fn contains(text: String, part: String) -> Bool {
+    for i in 0..text.length - part.length + 1 {
+        if substring(text, i, part.length) == part { return true }
+    }
+    return false
+}
+
+fn isolated() {
+    var count = 1
+    let list = [1, 2]
+    let worker = thread.spawn(fn() -> [Int] {
+        count += 10
+        list.push(count)
+        return list
+    })
+    let copy = value(worker.joinBlocking())
+    assert(copy.length == 3 && copy[2] == 11, "worker result")
+    assert(count == 1 && list.length == 2, "worker changed the caller")
+    assert(value(worker.joinBlocking()).length == 3 && worker.done(), "second join")
+}
+
+fn graphs() {
+    let first = Node(1, [])
+    first.next.push(Node(2, [first]))
+    let back = value(thread.spawn(fn() -> Node { return first }).joinBlocking())
+    assert(back != first && back.next[0].next[0] == back, "cycle")
+    let shape = value(thread.spawn(fn() -> Shape { return Shape.Dot(Point(3, 4)) }).joinBlocking())
+    assert(shape == Shape.Dot(Point(3, 4)), "enum")
+    let named = value(thread.spawn(fn() -> Named { return Dog() }).joinBlocking())
+    assert(named.name() == "dog", "interface")
+}
+
+fn failures() {
+    let values = [1]
+    let message = failure(thread.spawn(fn() -> Int { return values[5] }).joinBlocking())
+    assert(contains(message, "index 5 out of bounds") && contains(message, "stdlib_thread.rook"), message)
+
+    let sleeping = thread.start(fn() { while true { time.sleepMillis(60000) } })
+    assert(!sleeping.done(), "still running")
+    sleeping.stop()
+    assert(contains(failure(sleeping.joinBlocking()), "worker stopped"), "stop a sleep")
+
+    // With --limit, the worker can reach its own instruction limit first.
+    let forever = thread.start(fn() { while true { sum(3) } })
+    forever.stop()
+    assert(failure(forever.joinBlocking()) != "", "stop a loop")
+
+    let empty = thread.Channel<Int>()
+    let blocked = thread.start(fn() { empty.receiveBlocking() })
+    blocked.stop()
+    assert(contains(failure(blocked.joinBlocking()), "worker stopped"), "stop a wait")
+}
+
+fn pipeline() {
+    let jobs = thread.Channel<Int>()
+    let results = thread.Channel<Point>()
+    let workers: [thread.Worker<Bool>] = []
+    for i in 0..3 {
+        workers.push(thread.start(fn() {
+            var open = true
+            while open {
+                match jobs.receiveBlocking() {
+                    Some(job) => { results.send(Point(job, sum(job))) }
+                    None => { open = false }
+                }
+            }
+        }))
+    }
+    for i in 0..200 { assert(jobs.send(i), "send") }
+    jobs.close()
+    assert(!jobs.send(1), "closed channel")
+    var total = 0
+    var expected = 0
+    for i in 0..200 {
+        expected += sum(i)
+        match results.receiveBlocking() {
+            Some(point) => { total += point.y }
+            None => { assert(false, "missing result") }
+        }
+    }
+    assert(total == expected, "pipeline")
+    for worker in workers { value(worker.joinBlocking()) }
+    assert(results.tryReceive() == core.Option<Point>.None, "drained")
+}
+
+fn nested() {
+    let replies = thread.Channel<thread.Channel<String>>()
+    let worker = thread.spawn(fn() -> Int {
+        let reply = thread.Channel<String>()
+        replies.send(reply)
+        let inner = thread.spawn(fn() -> Int { return sum(10) })
+        let text = reply.receiveBlocking() ?? ""
+        return text.length + value(inner.joinBlocking())
+    })
+    match replies.receiveBlocking() {
+        Some(reply) => { reply.send("héllo") }
+        None => { assert(false, "no reply channel") }
+    }
+    assert(value(worker.joinBlocking()) == 50, "nested worker")
+    // A channel can hold itself.
+    replies.send(thread.Channel<String>())
+}
+
+fn collected() {
+    let keep = thread.Channel<[String]>()
+    for round in 0..40 {
+        thread.start(fn() { keep.send(["round", str(round)]) })
+        thread.Channel<Int>().send(round)
+        collect()
+    }
+    var seen = 0
+    for round in 0..40 {
+        let item = keep.receiveBlocking() ?? []
+        collect()
+        assert(item.length == 2 && item[0] == "round", "message after collection")
+        seen += 1
+    }
+    assert(seen == 40, "abandoned workers finish")
+}
+
+async fn asynchronous() {
+    let slow = thread.spawn(fn() -> Int { return sum(20000) })
+    let fast = thread.spawn(fn() -> Int { return sum(10) })
+    assert(value(await fast.join()) == 45, "fast worker")
+    assert(value(await slow.join()) == 199990000, "slow worker")
+
+    let channel = thread.Channel<Int>()
+    thread.start(fn() { for i in 0..5 { channel.send(i) } channel.close() })
+    var total = 0
+    var open = true
+    while open {
+        match await channel.receive() {
+            Some(item) => { total += item }
+            None => { open = false }
+        }
+    }
+    assert(total == 10, "async receive")
+
+    let items: [Int] = []
+    for i in 0..100 { items.push(i) }
+    let squares = value(await thread.map(items, fn(n: Int) -> Int { return n * n }))
+    assert(squares.length == 100 && squares[99] == 9801, "map keeps order")
+    let none: [Int] = []
+    assert(value(thread.mapBlocking(none, sum)).length == 0, "empty map")
+    let failed = thread.mapBlocking(items, fn(n: Int) -> Int { return 1 / (n - 50) })
+    assert(contains(failure(failed), "division by zero"), "map error")
+}
+
+async fn main() {
+    assert(thread.cores() >= 1, "cores")
+    isolated()
+    graphs()
+    failures()
+    pipeline()
+    nested()
+    collected()
+    await asynchronous()
+    // The program ends without waiting for this worker.
+    thread.start(fn() { while true { sum(2) } })
+    print("ok")
+}
