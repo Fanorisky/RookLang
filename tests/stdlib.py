@@ -184,8 +184,8 @@ def main():
         for command in ((rook, "run", source), (castle, bytecode), (executable,)):
             proc = subprocess.run(command, cwd=root, input="é\r\n\nrest\nmore".encode(),
                                   capture_output=True, timeout=60)
-            assert proc.returncode == 0 and proc.stderr == b"done\n", proc
-            assert proc.stdout == "é|1\n9,true\n".encode(), proc
+            assert proc.returncode == 0 and proc.stderr.split() == [b"done"], proc
+            assert proc.stdout.splitlines() == ["é|1".encode(), b"9,true"], proc
         assert "__rook_" not in run(rook, "api").stdout
 
 

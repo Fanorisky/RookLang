@@ -13,6 +13,7 @@ Existing Rook 2.0 source compiles unchanged.
 - Pause a task with `await time.sleep(ms)`, and convert dates with `time.DateTime` and ISO 8601 text.
 - Allow 4,096 nested calls instead of 256 in the VM and native builds. Stack traces of deep recursion are shortened.
 - Shorten garbage collection pauses, and collect sooner when a program creates many large texts.
+- Connect from web builds with `websocket.connect`.
 - Compiled programs use RBC 9 and need CastleVM 1.3. CastleVM still loads RBC 1 through 8.
 
 ## 2.2.0 (unreleased)
