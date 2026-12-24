@@ -16,9 +16,8 @@ std::string folded(std::string text) {
         if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
     return text;
 }
-} // namespace
 
-Registry::Registry(const std::filesystem::path& index) {
+std::string readCatalog(const std::filesystem::path& index) {
     std::error_code error;
     const auto size = std::filesystem::file_size(index, error);
     if (error || size > 8 * 1024 * 1024) invalid("missing or oversized catalog " + index.string());
@@ -26,7 +25,13 @@ Registry::Registry(const std::filesystem::path& index) {
     std::string text(size, '\0');
     if (!input.read(text.data(), std::streamsize(size)) || input.peek() != EOF)
         invalid("cannot read catalog " + index.string());
+    return text;
+}
+} // namespace
 
+Registry::Registry(const std::filesystem::path& index) : Registry(readCatalog(index)) {}
+
+Registry::Registry(const std::string& text) {
     auto doc = nlohmann::json::parse(text, nullptr, false);
     if (!doc.is_object() || !doc.contains("schema") || !doc["schema"].is_number_integer() ||
         doc["schema"] != 1 || !doc.contains("releases") || !doc["releases"].is_array())
