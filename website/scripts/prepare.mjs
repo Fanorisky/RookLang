@@ -83,9 +83,9 @@ await mkdir(path.join(site, 'public/generated'), { recursive: true })
 const releases = await publishRegistry()
 
 const index = [
-  { title: 'Rook', url: '/', summary: 'A typed language for applications and games.', haystack: 'rook language castlevm c11' },
+  { title: 'Rook', url: '/', summary: 'A general-purpose language with static types.', haystack: 'rook language castlevm c11' },
   { title: 'Language tour', url: '/tour.html', summary: 'Short Rook programs with their output.', haystack: 'tour learn examples enum match struct class generics closure coroutine async json comptime test http server' },
-  { title: 'Games', url: '/games.html', summary: 'Play Moonkeep and see games made with Castrel Engine.', haystack: 'games castrel moonkeep neon relay citadel cloudstep workshop play demo' },
+  { title: 'Playground', url: '/playground.html', summary: 'Edit and run Rook in your browser.', haystack: 'playground try online editor run browser example' },
   { title: 'Packages', url: '/packages.html', summary: 'Find Rook packages and publish your own.', haystack: ('packages registry library publish add ' + releases.map((item) => item.name + ' ' + item.description).join(' ')).toLowerCase() },
   { title: 'Download', url: '/download.html', summary: 'Get the Linux SDK or build Rook from source.', haystack: 'install build download source sdk linux macos windows' },
   { title: 'Targets', url: '/targets.html', summary: 'CastleVM, C11, desktop hosts, Castrel game targets, and later platforms.', haystack: 'targets castlevm c11 linux macos windows cygwin web android emulator ios later wasm' },

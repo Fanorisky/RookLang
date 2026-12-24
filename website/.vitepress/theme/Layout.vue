@@ -6,7 +6,7 @@ import RookDownload from './RookDownload.vue'
 import RookDocs from './RookDocs.vue'
 import RookTargets from './RookTargets.vue'
 import RookTour from './RookTour.vue'
-import RookGames from './RookGames.vue'
+import RookPlayground from './RookPlayground.vue'
 import RookPackages from './RookPackages.vue'
 import { release } from './release.mjs'
 
@@ -20,16 +20,16 @@ const searchInput = ref(null)
 const outline = ref([])
 
 const nav = [
+  { text: 'Playground', href: '/playground.html' },
   { text: 'Tour', href: '/tour.html' },
-  { text: 'Games', href: '/games.html' },
-  { text: 'Packages', href: '/packages.html' },
   { text: 'Docs', href: '/documentation/' },
-  { text: 'Targets', href: '/targets.html' },
+  { text: 'Packages', href: '/packages.html' },
   { text: 'Download', href: '/download.html' }
 ]
 
 const footer = [
   { title: 'Learn', links: [
+    ['Playground', '/playground.html'],
     ['Language tour', '/tour.html'],
     ['Language guide', '/documentation/language.html'],
     ['Projects and tools', '/documentation/toolchain.html'],
@@ -39,7 +39,6 @@ const footer = [
     ['Download', '/download.html'],
     ['Packages', '/packages.html'],
     ['Targets', '/targets.html'],
-    ['Games', '/games.html'],
     ['Changelog', '/changelog.html']
   ] },
   { title: 'Project', links: [
@@ -64,7 +63,7 @@ const manuals = [
 
 const path = computed(() => page.value.relativePath)
 const isTour = computed(() => path.value === 'tour.md')
-const isGames = computed(() => path.value === 'games.md')
+const isPlayground = computed(() => path.value === 'playground.md')
 const isPackages = computed(() => path.value === 'packages.md')
 const isHome = computed(() => path.value === 'index.md')
 const isDownload = computed(() => path.value === 'download.md')
@@ -106,7 +105,7 @@ function shortcut(event) {
   if (event.key === 'Escape') {
     searchOpen.value = false
     menuOpen.value = false
-  } else if (event.key === '/' && !searchOpen.value && !event.target.closest?.('input, textarea, iframe')) {
+  } else if (event.key === '/' && !searchOpen.value && !event.target.closest?.('input, textarea, select')) {
     event.preventDefault()
     toggleSearch()
   }
@@ -156,7 +155,7 @@ function manualActive(item) {
     <header class="site-header">
       <div class="wrap header-row">
         <a class="brand" :href="withBase('/')">
-          <img :src="withBase('/rook-light.svg')" width="32" height="32" alt="">
+          <img :src="withBase('/rook.svg')" width="40" height="40" alt="">
           <span>Rook</span>
         </a>
         <nav class="site-nav" :class="{ open: menuOpen }" aria-label="Main">
@@ -195,7 +194,7 @@ function manualActive(item) {
     <div id="content">
       <RookHome v-if="isHome && !isMissing" />
       <RookTour v-else-if="isTour && !isMissing" />
-      <RookGames v-else-if="isGames && !isMissing" />
+      <RookPlayground v-else-if="isPlayground && !isMissing" />
       <RookPackages v-else-if="isPackages && !isMissing" />
       <RookDownload v-else-if="isDownload && !isMissing" />
       <RookTargets v-else-if="isTargets && !isMissing" />

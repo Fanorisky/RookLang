@@ -1,0 +1,24 @@
+import bytes
+import process
+
+async fn step(name: String, tool: String, args: [String]) -> Bool {
+    match await process.run(tool, args) {
+        Ok(result) => {
+            let passed = result.exitCode == 0
+            if passed { print("ok   ${name}") } else { print("FAIL ${name}") }
+            return passed
+        }
+        Err(message) => {
+            print("FAIL ${name}: ${message}")
+            return false
+        }
+    }
+}
+
+async fn main() -> Int {
+    if !await step("format", "git", ["diff", "--check"]) { return 1 }
+    if !await step("tests", "rook", ["test"]) { return 1 }
+    if !await step("build", "rook", ["build", "--native"]) { return 1 }
+    print("Ready to ship")
+    return 0
+}

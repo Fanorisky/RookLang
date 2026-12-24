@@ -36,7 +36,7 @@ void usage() {
   rook debug [FILE | DIR] [options]    Open the line debugger
   rook build [FILE | DIR] [-o FILE] [--native] [--frozen] [--offline]
   rook build [DIR] --target PLATFORM [--release] [-o FILE] [-- ARG...]
-  rook run [DIR] --target PLATFORM [--release] [-- ARG...]   Install and run on a device
+  rook run [DIR] --target PLATFORM [--release] [-- ARG...]   Run on a device or in a browser
   rook doctor [PLATFORM]               Check the tools a platform needs
   rook bundle [FILE | DIR] -o DIR [--frozen] [--offline]
   rook emit-c [FILE | DIR] [-o FILE] [--frozen] [--offline]
