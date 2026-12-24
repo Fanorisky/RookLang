@@ -43,7 +43,14 @@ cp "$source_tree/SECURITY.md" "$prefix/SECURITY.md"
 cp "$source_tree/deps/CastleVM/LICENSE" "$prefix/share/licenses/CastleVM/LICENSE"
 sed -i 's/(README.md#build-on-linux)/(BUILD.md#build-on-linux)/g' "$prefix/CONTRIBUTING.md"
 
-tar -C "$temp" -czf "$dest/$sdk.tar.gz" "$sdk"
-tar -C "$temp" -czf "$dest/$name-source.tar.gz" "$name"
+if [[ -z ${SOURCE_DATE_EPOCH:-} && -e .git ]]; then
+    SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+fi
+archive() {
+    tar -C "$temp" --sort=name --owner=0 --group=0 --numeric-owner \
+        --mtime="@${SOURCE_DATE_EPOCH:-$(date +%s)}" -cf - "$1" | gzip -n > "$2"
+}
+archive "$sdk" "$dest/$sdk.tar.gz"
+archive "$name" "$dest/$name-source.tar.gz"
 (cd "$dest" && sha256sum "$sdk.tar.gz" "$name-source.tar.gz" > "$name-SHA256SUMS.txt")
 echo "Created $dest/$sdk.tar.gz and $dest/$name-source.tar.gz"
