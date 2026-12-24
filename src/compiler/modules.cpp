@@ -136,6 +136,8 @@ struct Resolver {
             child.type(param.type);
         for (auto& p : fn.params) {
             if (!p.type.empty()) child.type(p.type);
+            size_t index = size_t(&p - fn.params.data()), first = fn.params.size() - fn.defaults.size();
+            if (index >= first) child.expression(fn.defaults[index - first], scope);
             scope.insert(p.name);
         }
         child.type(fn.result);

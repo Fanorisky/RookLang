@@ -65,6 +65,8 @@ struct Fn {
     Token name;
     std::vector<Slot> generics;
     std::vector<Slot> params;
+    // Default values of the trailing parameters.
+    std::vector<Expr> defaults;
     std::string result = "Void";
     std::vector<Stmt> body;
     Access access = Access::Public;
@@ -72,6 +74,10 @@ struct Fn {
     std::string plugin;
     bool coroutine = false, async = false, compileOnly = false;
     bool overrideMethod = false, external = false, required = false;
+    const Expr* fallback(size_t param) const {
+        size_t first = params.size() - defaults.size();
+        return param < first ? nullptr : &defaults[param - first];
+    }
 };
 struct Field {
     Token name;

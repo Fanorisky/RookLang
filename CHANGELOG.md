@@ -4,6 +4,7 @@
 
 Existing Rook 2.0 source compiles unchanged.
 
+- Give trailing parameters of functions, methods, and constructors a default value, as in `fn box(width: Int, height: Int = width)`.
 - Read a `core.Option<T>` with `option ?? fallback`. The fallback runs only when the option is empty.
 - Add `&`, `|`, `^`, `~`, `<<`, and `>>` for `Int`, their compound assignments, and operator overloads. They bind tighter than comparisons. A shift count outside 0 to 63 raises an error.
 - Infer a field's type from its initial value, as in `var items = Map<String, Int>()`.
