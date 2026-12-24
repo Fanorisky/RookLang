@@ -48,7 +48,7 @@ const tuples = [
           </div>
           <ul>
             <li v-for="[name, state, text] in group.items" :key="name">
-              <strong>{{ name }}</strong>
+              <strong><img v-if="name === 'CastleVM'" :src="withBase('/castlevm.svg')" width="36" height="36" alt="">{{ name }}</strong>
               <span class="state" :class="state.toLowerCase()">{{ state === 'No' ? 'Not available' : state }}</span>
               <p>{{ text }}</p>
             </li>

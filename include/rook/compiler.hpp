@@ -31,6 +31,15 @@ struct PackageContext {
     std::string declaredName;
     std::map<std::string, std::string> imports;
 };
+// What a program's numbered enum tags and closure classes stand for in source.
+// It is never serialized. Compare two versions with reloadConflict().
+struct SourceIdentity {
+    struct Closure {
+        std::string scope, code;
+    };
+    std::map<std::string, std::vector<std::string>> enums;
+    std::map<std::string, Closure> closures;
+};
 struct CompileOptions {
     std::vector<fs::path> roots;
     std::map<std::string, fs::path> packages;
@@ -45,6 +54,11 @@ struct CompileOptions {
     // When building a manifest graph, only the owning package may declare a
     // component's exports. Standalone embedding hosts may supply their own.
     std::optional<std::map<std::string, std::string>> nativeOwners;
+    // Filled on success.
+    SourceIdentity* identity = nullptr;
 };
 Program compile(const fs::path& input, const CompileOptions& opts = {});
+// Explain why live objects of the running program would change meaning under the
+// next one, or return an empty string. VM layout checks cover everything else.
+std::string reloadConflict(const SourceIdentity& running, const SourceIdentity& next);
 } // namespace rook

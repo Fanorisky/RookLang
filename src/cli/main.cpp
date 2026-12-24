@@ -1,5 +1,6 @@
 #include "plugins.hpp"
-#include "rook/vm.hpp"
+#include "watch.hpp"
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <optional>
@@ -7,6 +8,14 @@
 
 namespace rook::cli {
 namespace {
+// Platforms can read this variable to adapt to live reloading.
+void announceWatch() {
+#if defined(_WIN32)
+    _putenv_s("ROOK_WATCH", "1");
+#else
+    setenv("ROOK_WATCH", "1", 1);
+#endif
+}
 void usage() {
     std::cout << R"(Rook )" << ROOK_VERSION << R"( / CastleVM
   rook new DIR [--game | --lib | --plugin]  Create an app, game, library or native plugin
@@ -300,11 +309,15 @@ int execute(int argc, char** argv) {
     if (testing) return runTests(std::move(proj), filter, runtime, plugins);
     proj.opts.requireMain = cmd != "check";
     Program p;
+    std::optional<Watcher> watcher;
     bool bytecode = proj.entry.extension() == ".rbc";
     if (bytecode) {
         std::ifstream in(proj.entry, std::ios::binary);
         if (!in) throw std::runtime_error("cannot open " + proj.entry.string());
         p = load(in);
+    } else if (watch) {
+        watcher.emplace(proj.entry, proj.opts);
+        p = watcher->start();
     } else
         p = compile(proj.entry, proj.opts);
     if (staging) {
@@ -328,29 +341,9 @@ int execute(int argc, char** argv) {
         parseOptions(opts, runtime);
         preparePlugins(proj, p, plugins, &opts, nullptr);
         if (watch && bytecode) throw std::runtime_error("--watch requires Rook source");
-        std::map<fs::path, fs::file_time_type> timestamps;
-        if (watch)
-            for (auto& file : p.files)
-                timestamps.emplace(file, fs::last_write_time(file));
+        if (watch) announceWatch();
         VM vm(std::move(p), opts);
-        if (watch)
-            vm.watch(
-                [&, next = std::chrono::steady_clock::now()]() mutable -> std::optional<Program> {
-                    auto now = std::chrono::steady_clock::now();
-                    if (now < next) return std::nullopt;
-                    next = now + std::chrono::milliseconds(150);
-                    bool changed = false;
-                    for (auto& [file, stamp] : timestamps) {
-                        std::error_code ec;
-                        auto current = fs::last_write_time(file, ec);
-                        if (stamp != current) {
-                            stamp = current;
-                            changed = true;
-                        }
-                    }
-                    if (!changed) return std::nullopt;
-                    return compile(proj.entry, proj.opts);
-                });
+        if (watch) vm.watch([&] { return watcher->poll(vm); });
         return vm.run();
     }
     if (native) preparePlugins(proj, p, plugins, nullptr, &nativeOptions);

@@ -1,0 +1,35 @@
+#pragma once
+#include "rook/compiler.hpp"
+#include "rook/vm.hpp"
+#include <chrono>
+#include <optional>
+#include <set>
+
+namespace rook::cli {
+// Recompile a running program after its sources change.
+class Watcher {
+    using Stamp = std::optional<fs::file_time_type>;
+    struct Version {
+        SourceIdentity identity;
+        std::set<fs::path> files;
+        // Address of the first file name. It survives moving the program into the VM.
+        const char* mark = nullptr;
+    };
+    fs::path entry;
+    CompileOptions opts;
+    std::chrono::milliseconds interval;
+    std::chrono::steady_clock::time_point next{};
+    std::map<fs::path, Stamp> stamps;
+    std::set<fs::path> reached;
+    Version running, candidate;
+    std::pair<Version, Program> build();
+
+  public:
+    Watcher(fs::path entry, CompileOptions opts,
+            std::chrono::milliseconds interval = std::chrono::milliseconds(150));
+    Watcher(const Watcher&) = delete;
+    Watcher& operator=(const Watcher&) = delete;
+    Program start();
+    std::optional<Program> poll(const VM& vm);
+};
+} // namespace rook::cli
