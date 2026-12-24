@@ -58,7 +58,7 @@ fn main() {
 
 A `Match` has `text`, `start`, and `end`. Positions count Unicode scalar values, like `substring`. `group(index)` and `named(name)` return `core.Option<String>`, which is `None` for a group that did not take part. `regex.escape(text)` returns a pattern that matches the text literally.
 
-Patterns support alternatives, groups `(...)`, `(?:...)` and `(?<name>...)`, classes such as `[a-z]` and `[^,]`, the shorthands `\d \w \s \D \W \S`, the anchors `^ $ \A \z \b \B`, and the quantifiers `* + ? {n} {n,} {n,m}` with a lazy form such as `*?`. `\d` and `\w` match ASCII only. Write a character by code as `\x41`, `\u00e9` or `\u{1F600}`. Matching time grows linearly with the text, so an untrusted pattern or input cannot cause exponential backtracking. Backreferences and lookaround are rejected for that reason.
+Patterns support alternatives, groups `(...)`, `(?:...)` and `(?<name>...)`, classes such as `[a-z]` and `[^,]`, the shorthands `\d \w \s \D \W \S`, the anchors `^ $ \A \z \b \B`, and the quantifiers `* + ? {n} {n,} {n,m}` with a lazy form such as `*?`. `\d` and `\w` match ASCII only. Write a character by code as `\x41`, `\u00e9` or `\u{1F600}`. The time for one search grows linearly with the text, so an untrusted pattern or input cannot cause exponential backtracking. `findAll`, `split` and `replace` search again after every match, which takes quadratic time in the worst case, such as `a*b|a` on a long run of `a`. `--limit` does not count this work, so bound the length of untrusted text. Backreferences and lookaround are rejected for that reason.
 
 ## Files and paths
 
