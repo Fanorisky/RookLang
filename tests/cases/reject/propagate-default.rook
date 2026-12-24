@@ -1,0 +1,5 @@
+// operator '?' requires a function that can return the failure
+import core
+fn parse() -> core.Result<Int, String> { return core.Result<Int, String>.Ok(1) }
+fn f(n: Int = parse()?) {}
+fn main() {}

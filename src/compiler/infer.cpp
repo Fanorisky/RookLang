@@ -196,6 +196,10 @@ class Infer {
                     c.fail(e.token.loc, "cannot infer type of parameter '" + param.name + "'");
             return expected;
         }
+        case E::Try: {
+            auto item = successItem(expression(e.children[0], fn, locals, {}, changed));
+            return item.empty() ? expected : item;
+        }
         case E::Array:
         case E::Match:
         case E::Arm:

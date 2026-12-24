@@ -1,0 +1,132 @@
+import core
+
+struct Point { var x: Int; var y: Int }
+class Failure { fn text() -> String { return "failure" } }
+class Missing extends Failure { override fn text() -> String { return "missing" } }
+
+fn parse(text: String) -> core.Result<Int, String> {
+    if text == "one" { return core.Result<Int, String>.Ok(1) }
+    if text == "two" { return core.Result<Int, String>.Ok(2) }
+    return core.Result<Int, String>.Err("bad number '${text}'")
+}
+fn add(a: String, b: String) -> core.Result<Int, String> {
+    let total = parse(a)? + parse(b)?
+    return core.Result<Int, String>.Ok(total)
+}
+fn describe(text: String) -> core.Result<String, String> {
+    return core.Result<String, String>.Ok("n=${parse(text)?}")
+}
+fn find(name: String) -> core.Result<Point, Missing> {
+    if name == "home" { return core.Result<Point, Missing>.Ok(Point(3, 4)) }
+    return core.Result<Point, Missing>.Err(Missing())
+}
+fn width(name: String) -> core.Result<Int, Failure> {
+    return core.Result<Int, Failure>.Ok(find(name)?.x)
+}
+fn first<T>(items: [T]) -> core.Option<T> {
+    if items.length == 0 { return core.Option<T>.None }
+    return core.Option<T>.Some(items[0])
+}
+fn corner(items: [[Int]]) -> core.Option<String> {
+    return core.Option<String>.Some(str(first(first(items)?)?))
+}
+fn sum(items: [String], seen: [String]) -> core.Result<Int, String> {
+    var total = 0
+    for item in items {
+        total += parse(item)?
+        seen.push(item)
+    }
+    return core.Result<Int, String>.Ok(total)
+}
+fn check(text: String) -> core.Result<Bool, String> {
+    parse(text)?
+    match text {
+        "one" => parse("three")?
+        _ => parse(text)?
+    }
+    return core.Result<Bool, String>.Ok(true)
+}
+fn nested(ok: Bool) -> core.Result<core.Result<Int, String>, String> {
+    if ok { return core.Result<core.Result<Int, String>, String>.Ok(parse("two")) }
+    return core.Result<core.Result<Int, String>, String>.Err("outer")
+}
+fn flatten(ok: Bool) -> core.Result<Int, String> {
+    return core.Result<Int, String>.Ok((nested(ok)?)? + 1)
+}
+fn chain(text: String) -> core.Option<Int> {
+    let value = core.Option<Int>.Some(4)? * 2
+    return core.Option<Int>.Some(value)
+}
+macro fn number(text) => parse(text)?
+fn expanded(text: String) -> core.Result<Int, String> {
+    return core.Result<Int, String>.Ok(number(text) * 10)
+}
+
+class Reader {
+    var closed = 0
+    fn read(text: String) -> core.Result<Int, String> {
+        let value = parse(text)?
+        this.closed += 1
+        return core.Result<Int, String>.Ok(value)
+    }
+}
+
+async fn fetch(text: String) -> core.Result<Int, String> {
+    yield
+    return parse(text)
+}
+async fn load(a: String, b: String) -> core.Result<Point, String> {
+    let x = await fetch(a)?
+    let point = Point(x, 10 + await fetch(b)?)
+    return core.Result<Point, String>.Ok(point)
+}
+async fn relay(text: String) -> core.Result<Int, String> {
+    let doubled = (await load(text, "one")?).x * 2
+    return core.Result<Int, String>.Ok(doubled)
+}
+
+fn show(result: core.Result<Int, String>) -> String {
+    return match result { Ok(value) => str(value), Err(error) => error }
+}
+
+async fn main() {
+    assert(show(add("one", "two")) == "3", "success")
+    assert(show(add("x", "y")) == "bad number 'x'", "first failure")
+    assert(show(add("one", "y")) == "bad number 'y'", "second failure")
+    match describe("two") { Ok(value) => assert(value == "n=2", "value"), Err(_) => assert(false, "") }
+    match describe("z") { Ok(_) => assert(false, ""), Err(error) => assert(error == "bad number 'z'", "converted") }
+    match width("home") { Ok(value) => assert(value == 3, "member"), Err(_) => assert(false, "") }
+    match width("away") { Ok(_) => assert(false, ""), Err(error) => assert(error.text() == "missing", "base error") }
+
+    assert(corner([[7, 8]]) ?? "" == "7" && corner([]) ?? "none" == "none", "option")
+    let empty: [Int] = []
+    assert(corner([empty]) ?? "none" == "none" && chain("") ?? 0 == 8, "nested option")
+
+    let seen: [String] = []
+    assert(show(sum(["one", "bad", "two"], seen)) == "bad number 'bad'" && seen.length == 1, "loop")
+    assert(show(sum(["one", "two"], seen)) == "3", "whole loop")
+    match check("one") { Ok(_) => assert(false, ""), Err(error) => assert(error == "bad number 'three'", "arm") }
+    match check("two") { Ok(value) => assert(value, "statement"), Err(_) => assert(false, "") }
+    assert(show(flatten(true)) == "3" && show(flatten(false)) == "outer", "nested result")
+    assert(show(expanded("two")) == "20" && show(expanded("q")) == "bad number 'q'", "macro")
+
+    let reader = Reader()
+    reader.read("one")
+    reader.read("none")
+    assert(reader.closed == 1, "method")
+    let twice = fn(text: String) -> core.Result<Int, String> {
+        return core.Result<Int, String>.Ok(parse(text)? * 2)
+    }
+    assert(show(twice("two")) == "4" && show(twice("w")) == "bad number 'w'", "lambda")
+
+    match await load("one", "two") {
+        Ok(point) => assert(point == Point(1, 12), "await")
+        Err(_) => assert(false, "")
+    }
+    match await load("one", "k") {
+        Ok(_) => assert(false, "")
+        Err(error) => assert(error == "bad number 'k'", "async failure")
+    }
+    assert(show(await relay("two")) == "4" && show(await relay("v")) == "bad number 'v'", "relay")
+    print("ok")
+}

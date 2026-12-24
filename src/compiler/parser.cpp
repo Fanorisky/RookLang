@@ -191,7 +191,8 @@ class Parser {
     }
     Expr primary() {
         Token t = cur();
-        if (eat("await")) return {E::Await, t, {expression(unaryLevel)}};
+        // In 'await task?' the operator applies to the awaited result.
+        if (eat("await")) return {E::Await, t, {expression(unaryLevel, false)}};
         if (eat("match")) return match(t);
         if (eat("comptime")) {
             want("(");
@@ -234,7 +235,7 @@ class Parser {
         if (t.kind == Kind::Id) return {E::Name, id(), {}};
         error("expected expression, got '" + t.text + "'");
     }
-    Expr expression(int min = 1) {
+    Expr expression(int min = 1, bool propagate = true) {
         Nest n(*this);
         Expr e = primary();
         int chain = 0;
@@ -242,6 +243,11 @@ class Parser {
             if (++chain > 256) error("expression too long");
             if ((e.kind == E::Name || e.kind == E::Member) && explicitArgs()) {
                 e.token.text += typeArgs();
+                continue;
+            }
+            if (is("?")) {
+                if (!propagate) break;
+                e = Expr{E::Try, ts[at++], {std::move(e)}};
                 continue;
             }
             Token t = symbol();
