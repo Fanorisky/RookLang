@@ -12,7 +12,7 @@ repo = Path(__file__).resolve().parents[1]
 
 def run(*args, code=0, stdin=None):
     p = subprocess.run(list(map(str, args)), capture_output=True, input=stdin,
-                       text=True, timeout=120)
+                       encoding="utf-8", timeout=120)
     if p.returncode != code:
         raise AssertionError(f"{args} returned {p.returncode}, expected {code}\n{p.stdout}\n{p.stderr}")
     return p
@@ -322,4 +322,8 @@ CvValue rook_half(CvContext* ctx, const CvValue* args, int count, void* data) {
 
 with tempfile.TemporaryDirectory(prefix="rook test ") as tmp:
     os.chdir(tmp)
-    globals()[suite]()
+    try:
+        globals()[suite]()
+    finally:
+        # Windows cannot delete the current directory of a running process.
+        os.chdir(repo)

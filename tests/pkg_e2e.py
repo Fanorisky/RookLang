@@ -20,6 +20,14 @@ GIT_IDENTITY_ENV = {
 }
 
 
+def remove_tree(path):
+    # Git objects are read-only, and Windows refuses to delete read-only files.
+    for folder, _, files in os.walk(path):
+        for name in files:
+            os.chmod(os.path.join(folder, name), 0o600)
+    shutil.rmtree(path)
+
+
 def git_cmd(args, cwd, env_extra=None):
     env = os.environ.copy()
     env.update(GIT_IDENTITY_ENV)
@@ -27,7 +35,7 @@ def git_cmd(args, cwd, env_extra=None):
         env.update(env_extra)
     cmd = ["git", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false",
            "-c", "init.defaultBranch=main", *map(str, args)]
-    p = subprocess.run(cmd, cwd=str(cwd), env=env, capture_output=True, text=True, timeout=30)
+    p = subprocess.run(cmd, cwd=str(cwd), env=env, capture_output=True, encoding="utf-8", timeout=30)
     if p.returncode != 0:
         raise AssertionError(f"git {args} failed ({p.returncode}):\n{p.stdout}\n{p.stderr}")
     return p.stdout.strip()
@@ -45,7 +53,7 @@ class GitHost:
 
     @property
     def base_url(self) -> str:
-        return f"file://{self.root}"
+        return self.root.as_uri()
 
     def bare_path(self, owner: str, repo: str) -> Path:
         bare = self.root / owner / f"{repo}.git"
@@ -61,7 +69,7 @@ class GitHost:
         work = self._scratch / f"stage_{self._counter}"
         shutil.copytree(src_dir, work)
         if (work / ".git").exists():
-            shutil.rmtree(work / ".git")
+            remove_tree(work / ".git")
         git_cmd(["init"], cwd=work)
         git_cmd(["add", "-A"], cwd=work)
         git_cmd(["commit", "-m", f"Publish {owner}/{repo} {tag or branch}"], cwd=work)
@@ -107,7 +115,7 @@ class GitHost:
             if item.name == ".git":
                 continue
             if item.is_dir():
-                shutil.rmtree(item)
+                remove_tree(item)
             else:
                 item.unlink()
         for rel, content in files.items():
@@ -186,7 +194,7 @@ class Sandbox:
             cwd=str(run_cwd),
             env=self.env(env_extra),
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=timeout,
         )
         if expect_ok and p.returncode != 0:
@@ -208,7 +216,7 @@ class Sandbox:
             cwd=str(run_cwd),
             env=self.env(),
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=60,
         )
         if expect_ok and p.returncode != 0:
@@ -819,7 +827,7 @@ def scenario_12_mutable_git_tag_protection_and_update():
         clone_dir = sb.work / "app_clone"
         shutil.copytree(app_dir, clone_dir)
         if (clone_dir / "out").exists():
-            shutil.rmtree(clone_dir / "out")
+            remove_tree(clone_dir / "out")
 
         sb.rook("install", "--frozen", cwd=clone_dir, env_extra={"ROOK_PKG_CACHE": str(cold_cache)})
         out_frozen = sb.rook("run", cwd=clone_dir, env_extra={"ROOK_PKG_CACHE": str(cold_cache)}).stdout
@@ -916,12 +924,12 @@ def scenario_14_and_15_offline_hit_and_miss():
         assert sb.rook("run", cwd=app_dir).stdout == "250\n"
 
         # Scenario 14: Destroy upstream Git host completely -> offline install + build succeed!
-        shutil.rmtree(sb.host.root)
-        dead_env = {"ROOK_GITHUB_BASE": f"file://{sb.tmp / 'deleted_upstream'}"}
+        remove_tree(sb.host.root)
+        dead_env = {"ROOK_GITHUB_BASE": (sb.tmp / 'deleted_upstream').as_uri()}
         offline_copy = sb.work / "offline_copy"
         shutil.copytree(app_dir, offline_copy)
         if (offline_copy / "out").exists():
-            shutil.rmtree(offline_copy / "out")
+            remove_tree(offline_copy / "out")
 
         sb.rook("install", "--offline", cwd=offline_copy, env_extra=dead_env)
         sb.rook("check", "--offline", cwd=offline_copy, env_extra=dead_env)
@@ -937,7 +945,7 @@ def scenario_14_and_15_offline_hit_and_miss():
         empty_cache.mkdir()
         miss_env = {
             "ROOK_PKG_CACHE": str(empty_cache),
-            "ROOK_GITHUB_BASE": f"file://{sb.tmp / 'deleted_upstream'}",
+            "ROOK_GITHUB_BASE": (sb.tmp / 'deleted_upstream').as_uri(),
         }
         p_miss1 = sb.rook("install", "--offline", cwd=offline_copy, env_extra=miss_env, expect_ok=False)
         assert_err_code(p_miss1, "RPKG010")
@@ -978,7 +986,7 @@ def scenario_16_corrupt_cached_package():
         offline_cache = sb.tmp / "corrupt_offline_cache"
         shutil.copytree(sb.cache, offline_cache)
         if (offline_cache / "git").exists():
-            shutil.rmtree(offline_cache / "git")
+            remove_tree(offline_cache / "git")
         for f in (offline_cache / "store").rglob("lib.rook"):
             f.write_text(malicious, encoding="utf-8")
 
@@ -996,7 +1004,7 @@ def scenario_16_corrupt_cached_package():
             f.write_text(malicious, encoding="utf-8")
         dead_upstream_env = {
             "ROOK_PKG_CACHE": str(offline_with_git_cache),
-            "ROOK_GITHUB_BASE": f"file://{sb.tmp / 'no_such_upstream'}",
+            "ROOK_GITHUB_BASE": (sb.tmp / 'no_such_upstream').as_uri(),
         }
         sb.rook("install", "--offline", cwd=app_dir, env_extra=dead_upstream_env)
         assert sb.rook("run", "--offline", cwd=app_dir, env_extra=dead_upstream_env).stdout == "42\n"
@@ -1039,7 +1047,7 @@ def scenario_17_concurrent_cold_cache_installations():
                 env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                text=True,
+                encoding="utf-8",
             )
             for d in copies
         ]

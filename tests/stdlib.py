@@ -133,15 +133,18 @@ def main():
         finally:
             os.chdir(before)
 
+        # Python for MSYS2 joins paths with forward slashes, unlike the runtime.
+        directory = str(root).replace("/", "\\") if os.name == "nt" else str(root)
+
         def run(*args, status=0):
-            proc = subprocess.run(args, cwd=root, env=environment, text=True,
+            proc = subprocess.run(args, cwd=root, env=environment, encoding="utf-8",
                                   capture_output=True, timeout=60)
             assert proc.returncode == status, (args, proc.returncode, proc.stdout, proc.stderr)
             return proc
 
         source = root / "app.rook"
         process_script = ("import os,sys;sys.stdout.buffer.write(bytes([0,255])+sys.argv[1].encode()"
-                          "+b'|'+os.getcwd().encode()+b'|'+os.environ['ROOK_STDLIB_TEST'].encode());"
+                          "+b'|'+(os.getcwd().replace('/',chr(92)) if os.name=='nt' else os.getcwd()).encode()+b'|'+os.environ['ROOK_STDLIB_TEST'].encode());"
                           "sys.stderr.buffer.write(bytes([0])+b'ERR');import time;time.sleep(0.03);sys.exit(7)")
         source.write_text(APP.replace("__PYTHON__", json.dumps(sys.executable))
                           .replace("__SCRIPT__", json.dumps(process_script)),
@@ -154,11 +157,11 @@ def main():
         for command in ((rook, "run", source), (rook, "run", bytecode), (castle, bytecode),
                         (executable,), (executable, "--limit", "500000")):
             assert run(*command).stdout == "no args\n"
-            proc = run(*command, "--", str(root), "--profile", "--debug", "--limit", "--", "")
+            proc = run(*command, "--", directory, "--profile", "--debug", "--limit", "--", "")
             assert proc.stdout == "ok\n" and proc.stderr == "", (proc.stdout, proc.stderr)
             negative = run(*command, "--", "negative sleep", status=1)
             assert "sleep duration must not be negative" in negative.stderr, negative.stderr
-        profiled = run(executable, "--profile", "--", str(root), "--profile", "--debug",
+        profiled = run(executable, "--profile", "--", directory, "--profile", "--debug",
                        "--limit", "--", "")
         assert profiled.stdout == "ok\n" and "Castle profile" in profiled.stderr
         assert "Castle async error: process" in profiled.stderr
