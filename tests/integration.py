@@ -263,6 +263,42 @@ def packages():
     assert "not found" in run(rook, "run", code=1).stderr
 
 
+def folders():
+    # Create the projects first, so that a command that cannot open the folder fails on its own.
+    run(rook, "new", "hello", "--lib")
+    run(rook, "new", "app")
+    base = Path("José 日本").resolve()
+    base.mkdir()
+    for name in ("hello", "app"):
+        Path(name).rename(base / name)
+    app = base / "app"
+    (app / "src/rules.rook").write_text("namespace rules\nfn price() -> Int { return 42 }\n")
+    main = app / "src/main.rook"
+    main.write_text('import rules\nfn main() { print(rules.price()) }\ntest "price" { assert(rules.price() == 42, "") }\n')
+    failures = []
+
+    def expect(output, *args):
+        try:
+            p = run(*args)
+            assert output in p.stdout, (args, p.stdout)
+        except (AssertionError, OSError) as error:
+            failures.append(str(error))
+
+    os.chdir(app)
+    expect("42\n", rook, "run", ".")
+    expect("42\n", rook, "run", app)
+    expect("42\n", rook, "run", main)
+    expect("1 passed", rook, "test", ".")
+    expect("app.rbc", rook, "build", ".")
+    expect("42\n", rook, "run", app / "out/app.rbc")
+    expect("", rook, "add", "../hello")
+    main.write_text("import hello\nfn main() { print(greeting()) }")
+    expect("Hello from hello!", rook, "run", ".")
+    os.chdir(base.parent)
+    if failures:
+        raise AssertionError("\n".join(failures))
+
+
 def lsp():
     uri = (Path.cwd() / "new file.rook").as_uri()
     doc = {"uri": uri, "version": 1, "languageId": "rook"}
