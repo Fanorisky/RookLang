@@ -10,7 +10,13 @@ struct Token {
     std::string text;
     Loc loc;
 };
-std::vector<Token> lex(const std::string& path, int file, const std::string& source);
+// The source text of a token or comment. An interpolated string is one span.
+struct Span {
+    size_t begin, end;
+    Loc loc;
+};
+std::vector<Token> lex(const std::string& path, int file, const std::string& source,
+                       std::vector<Span>* spans = nullptr);
 
 inline std::string functionType(const std::string& result, const std::vector<Slot>& params) {
     std::string t = "$Fn<" + result;
@@ -122,5 +128,9 @@ struct Module {
     std::vector<Fn> functions;
     std::vector<Object> objects;
 };
-Module parse(const std::string& path, int file, const std::string& source, bool includeTests);
+// How the parser read a symbol whose spelling is ambiguous, by line and column.
+enum class Role { None, Angle, Unary, Binary, Postfix, Operator };
+using Roles = std::map<std::pair<int, int>, Role>;
+Module parse(const std::string& path, int file, const std::string& source, bool includeTests,
+             Roles* roles = nullptr);
 } // namespace rook::ast
