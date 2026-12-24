@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.3.0 (unreleased)
+
+Existing Rook 2.0 source compiles unchanged.
+
+- Look up `collections.Map` entries in constant time. The insertion order and the matching rules stay the same. Add `values()` and `items()`.
+- Add `collections.Set`, stable `sorted` and `sort`, and the array helpers `any`, `all`, `indexOf`, `contains`, `slice`, `concat`, `reversed`, and `insert`.
+- Add the `strings` module for searching, splitting, joining, trimming, and converting text.
+- Add the `math` module with logarithms, inverse trigonometry, rounding, and integer helpers.
+- Add `io` for standard input and error, `encoding` for Base64 and hexadecimal, and `crypto` for SHA-256, HMAC, and secure random bytes.
+- List, describe, append to, rename, and copy files with `fs`.
+- Pause a task with `await time.sleep(ms)`, and convert dates with `time.DateTime` and ISO 8601 text.
+- Compiled programs use RBC 9 and need CastleVM 1.3. CastleVM still loads RBC 1 through 8.
+
 ## 2.2.0 (unreleased)
 
 - Group values in tuples such as `(String, Int)`, read elements with `pair.0`, and unpack them with `let (name, score) = pair`, `for (name, score) in scores`, and `match` patterns.

@@ -1,0 +1,20 @@
+//! Standard input and output.
+namespace io
+
+import core
+
+/// Read the next line without its line break. Returns `None` at the end of the input.
+fn readLine() -> core.Option<String> {
+    let reply = __rook_io_read_line()
+    if reply.length == 0 { return None }
+    return Some(reply[0])
+}
+
+/// Read the remaining input.
+fn readAll() -> Bytes { return __rook_io_read_all() }
+
+/// Write text without a line break.
+fn write(text: String) { __rook_io_write(text, false) }
+
+/// Write a line to standard error.
+fn printError(text: String) { __rook_io_write(text + "\n", true) }

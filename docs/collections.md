@@ -84,7 +84,29 @@ fn main() {
 
 `filter` and `map` return new arrays in input order. `fold` applies the callback from left to right, starting with the second argument. `find` stops at the first match and returns an option.
 
-## Queues and ordered maps
+| Function | Result |
+| --- | --- |
+| `any(items, test)`, `all(items, test)` | Whether some or every element passes the test |
+| `indexOf(items, value)`, `contains(items, value)` | Search with `==`. `indexOf` returns `-1` without a match. |
+| `slice(items, start, count)`, `concat(left, right)`, `reversed(items)` | A new array |
+| `insert(items, index, value)` | Insert in place and shift later elements right |
+| `sorted(items, before)`, `sort(items, before)` | A sorted copy, or a sort in place. Both keep the order of equal elements. |
+
+`before(a, b)` returns true when `a` belongs in front of `b`.
+
+```rook
+import collections as c
+import strings
+
+fn main() {
+    let names = c.sorted(["rook", "bishop", "pawn"], fn(a: String, b: String) -> Bool {
+        return strings.compare(a, b) < 0
+    })
+    assert(names[0] == "bishop" && names[2] == "rook", "alphabetical order")
+}
+```
+
+## Queues, maps, and sets
 
 ```rook
 import collections as c
@@ -105,6 +127,10 @@ fn main() {
 
 `Queue<T>` uses two stacks. Enqueue with `push` and dequeue with `pop` in amortized constant time. `peek` reads the next value. Both `pop` and `peek` return `None` on an empty queue.
 
-`Map<K, V>` searches linearly using `==`, which suits small sets such as input bindings. `set` updates an existing value in place. `keys()` returns a new array in insertion order. `get` returns an option. `contains` and `remove` return Booleans.
+`Map<K, V>` is a hash map that remembers the insertion order. `set`, `get`, `contains`, and `remove` take constant time on average. `set` updates an existing value in place. `keys()`, `values()`, and `items()` return new arrays in insertion order, and `items()` holds `(key, value)` tuples. `get` returns an option. `contains` and `remove` return Booleans.
 
-Both collections provide `size()` and `clear()`. The usual [copy rules](advanced.md#structs-and-operators) apply to their elements.
+Keys match by `==`. Numbers, Booleans, strings, tuples, enums, and structs of these types are hashed. Keys that are class instances, arrays, `Bytes`, or types with their own `operator ==` work too, but the map compares them one by one, so keep such maps small.
+
+`Set<T>` stores unique values under the same rules. `add` returns false for a value that is already present. `addAll` takes an array, and `union`, `intersection`, and `difference` return a new set.
+
+All three collections provide `size()` and `clear()`. The usual [copy rules](advanced.md#structs-and-operators) apply to their elements.

@@ -297,6 +297,17 @@ void Compilation::structHelpers(int id, int depth) {
         {cls.name + ".$equal", "Bool", 2, {{cls.name, "left"}, {cls.name, "right"}}, {}, loc});
     bodies.push_back({nullptr, nullptr, id});
 }
+// Hash functions are only generated for the key types of a collection.
+int Compilation::hashHelper(int id) {
+    if (hashes[id] < 0) {
+        hashes[id] = int(p.functions.size());
+        auto& name = p.classes[id].name;
+        p.functions.push_back(
+            {name + ".$hash", "Int", 1, {{name, "self"}}, {}, objects[id]->name.loc});
+        bodies.push_back({nullptr, nullptr, id});
+    }
+    return hashes[id];
+}
 int Compilation::registerObject(const ast::Object& obj) {
     auto name = obj.name.text;
     if (reserved(name) || p.classId(name) >= 0 || globals.contains(name) ||
@@ -310,6 +321,7 @@ int Compilation::registerObject(const ast::Object& obj) {
     objects.push_back(&obj);
     copies.push_back(-1);
     equals.push_back(-1);
+    hashes.push_back(-1);
     constructors.push_back(-1);
     state.push_back(0);
     defaults.emplace_back();

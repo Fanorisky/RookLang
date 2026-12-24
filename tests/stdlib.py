@@ -118,6 +118,18 @@ async fn main() -> Int {
 """
 
 
+ECHO = """import io
+fn main() {
+    let first = io.readLine() ?? "none"
+    let second = io.readLine() ?? "none"
+    io.write("${first}|")
+    print(second.length + 1)
+    print("${io.readAll().length},${match io.readLine() { Some(_) => false, None => true }}")
+    io.printError("done")
+}
+"""
+
+
 def main():
     rook, castle = sys.argv[1:]
     environment = dict(os.environ, ROOK_STDLIB_TEST="λ", ROOK_STDLIB_EMPTY="")
@@ -152,7 +164,7 @@ def main():
         (root / "invalid.txt").write_bytes(b"\xff")
         bytecode, executable = root / "app.rbc", root / "app"
         run(rook, "build", source, "-o", bytecode)
-        assert bytecode.read_bytes()[:8] == b"RBC\0\x08\0\0\0"
+        assert bytecode.read_bytes()[:8] == b"RBC\0\x09\0\0\0"
         run(rook, "build", bytecode, "--native", "-o", executable)
         for command in ((rook, "run", source), (rook, "run", bytecode), (castle, bytecode),
                         (executable,), (executable, "--limit", "500000")):
@@ -166,6 +178,14 @@ def main():
         assert profiled.stdout == "ok\n" and "Castle profile" in profiled.stderr
         assert "Castle async error: process" in profiled.stderr
         assert "at async process::run (" in profiled.stderr and "at async main (" in profiled.stderr
+        source.write_text(ECHO, encoding="utf-8")
+        run(rook, "build", source, "-o", bytecode)
+        run(rook, "build", bytecode, "--native", "-o", executable)
+        for command in ((rook, "run", source), (castle, bytecode), (executable,)):
+            proc = subprocess.run(command, cwd=root, input="é\r\n\nrest\nmore".encode(),
+                                  capture_output=True, timeout=60)
+            assert proc.returncode == 0 and proc.stderr == b"done\n", proc
+            assert proc.stdout == "é|1\n9,true\n".encode(), proc
         assert "__rook_" not in run(rook, "api").stdout
 
 

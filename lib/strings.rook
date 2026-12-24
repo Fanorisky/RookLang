@@ -1,0 +1,99 @@
+//! Text functions. Positions count Unicode scalar values, like `String.length`.
+namespace strings
+
+import core
+
+/// The position of the first match, or `None`.
+fn indexOf(text: String, part: String, from: Int = 0) -> core.Option<Int> {
+    let at = __rook_text_find(text, part, from)
+    if at < 0 { return None }
+    return Some(at)
+}
+
+/// The position of the last match, or `None`.
+fn lastIndexOf(text: String, part: String) -> core.Option<Int> {
+    let at = __rook_text_find_last(text, part)
+    if at < 0 { return None }
+    return Some(at)
+}
+
+fn contains(text: String, part: String) -> Bool { return __rook_text_matches(text, part, 2) }
+fn startsWith(text: String, prefix: String) -> Bool { return __rook_text_matches(text, prefix, 0) }
+fn endsWith(text: String, suffix: String) -> Bool { return __rook_text_matches(text, suffix, 1) }
+
+/// Split at every separator and keep empty parts. An empty separator splits
+/// the text into its characters.
+fn split(text: String, separator: String) -> [String] { return __rook_text_split(text, separator) }
+
+/// Split into lines that end with `\n` or `\r\n`. A final line break adds no line.
+fn lines(text: String) -> [String] {
+    let parts = __rook_text_split(text, "\n")
+    if parts[parts.length - 1] == "" { parts.pop() }
+    for i in 0..parts.length {
+        if endsWith(parts[i], "\r") { parts[i] = substring(parts[i], 0, parts[i].length - 1) }
+    }
+    return parts
+}
+
+fn join(parts: [String], separator: String = "") -> String {
+    return __rook_text_join(parts, separator)
+}
+
+/// Replace every match from left to right. An empty `part` changes nothing.
+fn replace(text: String, part: String, replacement: String) -> String {
+    return __rook_text_replace(text, part, replacement)
+}
+
+/// Remove ASCII spaces, tabs, and line breaks from both ends.
+fn trim(text: String) -> String { return __rook_text_trim(text, 3) }
+fn trimStart(text: String) -> String { return __rook_text_trim(text, 1) }
+fn trimEnd(text: String) -> String { return __rook_text_trim(text, 2) }
+
+/// Change the ASCII letters. Other characters keep their case.
+fn upper(text: String) -> String { return __rook_text_case(text, true) }
+fn lower(text: String) -> String { return __rook_text_case(text, false) }
+
+fn repeat(text: String, count: Int) -> String { return __rook_text_repeat(text, count) }
+
+/// Fill up to `width` characters in front of the text.
+fn padStart(text: String, width: Int, fill: String = " ") -> String {
+    return padding(text, width, fill) + text
+}
+/// Fill up to `width` characters after the text.
+fn padEnd(text: String, width: Int, fill: String = " ") -> String {
+    return text + padding(text, width, fill)
+}
+private fn padding(text: String, width: Int, fill: String) -> String {
+    assert(fill.length == 1, "padding needs one fill character")
+    let missing = width - text.length
+    if missing <= 0 { return "" }
+    return __rook_text_repeat(fill, missing)
+}
+
+/// Order by Unicode scalar values: -1, 0, or 1.
+fn compare(left: String, right: String) -> Int { return __rook_text_compare(left, right) }
+
+fn chars(text: String) -> [String] { return __rook_text_split(text, "") }
+fn codePoints(text: String) -> [Int] { return __rook_text_points(text) }
+fn fromCodePoints(points: [Int]) -> core.Result<String, String> {
+    let reply = __rook_text_from_points(points)
+    if reply.length == 0 { return Err("invalid Unicode scalar value") }
+    return Ok(reply[0])
+}
+
+/// Read a decimal integer. The whole text must match.
+fn parseInt(text: String) -> core.Option<Int> {
+    let reply = __rook_parse_int(text)
+    if reply.length == 0 { return None }
+    return Some(reply[0])
+}
+
+/// Read a finite decimal number such as `-2`, `0.5`, or `1e3`. The whole text must match.
+fn parseFloat(text: String) -> core.Option<Float> {
+    let reply = __rook_json_float(text)
+    if reply.length == 0 { return None }
+    return Some(reply[0])
+}
+
+/// Write a number with a fixed count of decimal places.
+fn fixed(value: Float, places: Int) -> String { return __rook_text_fixed(value, places) }

@@ -2,7 +2,35 @@
 
 [Overview](../README.md) · [CLI and projects](toolchain.md) · [Core and collections](collections.md)
 
-The `json`, `regex`, `fs`, `path`, `env`, `time`, `bytes`, `process`, `thread`, `http`, `tcp`, and `websocket` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, bytecode and native executables.
+The `strings`, `math`, `json`, `regex`, `fs`, `io`, `path`, `env`, `time`, `bytes`, `encoding`, `crypto`, `process`, `thread`, `http`, `tcp`, and `websocket` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, bytecode and native executables.
+
+## Text and numbers
+
+```rook
+import math
+import strings
+
+fn main() {
+    let fields = strings.split("rook, castle ,pawn", ",")
+    for i in 0..fields.length { fields[i] = strings.trim(fields[i]) }
+    assert(strings.join(fields, "/") == "rook/castle/pawn", "clean fields")
+    assert((strings.parseInt("42") ?? 0) == 42 && strings.fixed(math.PI, 2) == "3.14", "numbers")
+}
+```
+
+| `strings` | Purpose |
+| --- | --- |
+| `indexOf(text, part, from)`, `lastIndexOf(text, part)` | Position as `core.Option<Int>`. `from` is optional. |
+| `contains`, `startsWith`, `endsWith` | Test for a part, prefix, or suffix |
+| `split(text, separator)`, `lines(text)`, `join(parts, separator)` | Convert between text and arrays |
+| `replace(text, part, replacement)` | Replace every match. Use [`regex`](#regular-expressions) for patterns. |
+| `trim`, `trimStart`, `trimEnd`, `padStart`, `padEnd`, `repeat` | Adjust the ends of a text |
+| `upper`, `lower` | Change ASCII letters only |
+| `compare(left, right)` | `-1`, `0`, or `1` by Unicode scalar value, not by the rules of a language |
+| `chars`, `codePoints`, `fromCodePoints` | Work with single characters |
+| `parseInt`, `parseFloat`, `fixed(value, places)` | Convert numbers |
+
+Positions count Unicode scalar values. `math` adds `tan`, `asin`, `acos`, `atan`, `exp`, `log`, `log2`, `log10`, `round`, `trunc`, `hypot`, `remainder`, `isNaN`, `isFinite`, and `sign`, with the constants `PI`, `TAU`, and `E`. For `Int` it provides `minInt`, `maxInt`, `absInt`, `clampInt`, `floorDiv`, `floorMod`, `MIN_INT`, and `MAX_INT`.
 
 ## JSON
 
@@ -111,6 +139,12 @@ Patterns support alternatives, groups `(...)`, `(?:...)` and `(?<name>...)`, cla
 | `exists(path: String)` | `Bool` indicating whether the path exists |
 | `createDirs(path: String)` | `Bool` indicating whether a directory was created. Creates missing parents. |
 | `remove(path: String)` | `Bool` indicating whether a file, symlink, or empty directory was removed |
+| `list(path: String)` | Names in a directory as a sorted `[String]` |
+| `info(path: String)` | `fs.Info` with `kind`, `size`, and `modified` in milliseconds since 1970 |
+| `appendText(path: String, text: String)` | Number of bytes added as `Int`. Creates a missing file. |
+| `rename(path: String, target: String)`, `copy(path: String, target: String)` | `true`. Both replace an existing target file. `copy` takes one file. |
+
+`io.readLine()` returns `None` at the end of standard input, and `io.readAll()` returns the rest as `Bytes`. `io.write(text)` prints without a line break. `io.printError(text)` writes a line to standard error.
 
 `path.join(base, child)` joins two paths and normalizes `.` and `..` lexically. An absolute child replaces the base on Linux. `path.parent(value)`, `path.name(value)`, and `path.extension(value)` return the parent path, final component, and final extension including the dot. These functions take and return strings and perform no filesystem I/O.
 
@@ -120,6 +154,29 @@ Patterns support alternatives, groups `(...)`, `(?:...)` and `(?<name>...)`, cla
 - `env.get(name: String) -> core.Option<String>` reads the process environment and distinguishes a missing variable from an empty string. `env.currentDir() -> core.Result<String, String>` returns the current working directory.
 - `time.unixMillis() -> Int` returns milliseconds since the Unix epoch. `time.monotonicMillis() -> Int` returns a monotonic clock reading with an unspecified epoch and is suitable for elapsed time.
 - `time.sleepMillis(ms: Int)` blocks the current thread. A negative duration raises a runtime error.
+- `await time.sleep(ms)` pauses one task while others continue.
+- `time.now() -> time.DateTime` returns the current date and time in UTC. `time.fromUnixMillis` and `time.toUnixMillis` convert between the two forms, `time.format` writes ISO 8601 text, and `time.parse` reads it as `core.Result<time.DateTime, String>`. `time.weekday(date)` returns 0 for Sunday. Local time zones are not available.
+
+## Digests and encodings
+
+```rook
+import bytes
+import core
+import crypto
+import encoding
+
+fn main() {
+    match bytes.encodeUtf8("abc") {
+        Ok(data) => {
+            assert(encoding.base64(data) == "YWJj", "Base64")
+            assert(encoding.hex(crypto.sha256(data)).length == 64, "digest")
+        }
+        Err(message) => assert(false, message)
+    }
+}
+```
+
+`crypto` provides `sha256(data)`, `hmacSha256(key, message)`, `randomBytes(count)`, and `secureEqual(left, right)`. Use `randomBytes` for tokens and keys, because `random()` is predictable. SHA-256 alone is too fast to protect stored passwords. `encoding` converts `Bytes` with `base64`, `base64Url`, and `hex`. The matching `fromBase64`, `fromBase64Url`, and `fromHex` return a result.
 
 ## Bytes and processes
 
@@ -156,7 +213,7 @@ async fn main() {
 
 Callers of the new async function receive a [task](advanced.md#async-tasks).
 The runtime drives an async entry point until it finishes. Rebuild hosts with
-CastleVM 1.2 to run the RBC 8 programs that Rook writes. The loader still reads RBC 1–7.
+CastleVM 1.3 to run the RBC 9 programs that Rook writes. The loader still reads RBC 1–8.
 
 ## Worker threads
 

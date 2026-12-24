@@ -1,0 +1,18 @@
+//! Digests, message authentication, and secure random data.
+namespace crypto
+
+fn sha256(data: Bytes) -> Bytes { return __rook_sha256(data) }
+fn hmacSha256(key: Bytes, message: Bytes) -> Bytes { return __rook_hmac_sha256(key, message) }
+
+/// Unpredictable bytes from the operating system's entropy, for tokens and keys.
+fn randomBytes(count: Int) -> Bytes { return __rook_random_bytes(count) }
+
+/// Compare secrets without revealing the position of the first difference.
+fn secureEqual(left: Bytes, right: Bytes) -> Bool {
+    if left.length != right.length { return false }
+    var difference = 0
+    for i in 0..left.length {
+        difference |= __rook_bytes_get(left, i) ^ __rook_bytes_get(right, i)
+    }
+    return difference == 0
+}

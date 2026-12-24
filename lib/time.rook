@@ -1,5 +1,152 @@
 namespace time
 
+import core
+
 fn unixMillis() -> Int { return __rook_unix_millis() }
 fn monotonicMillis() -> Int { return __rook_monotonic_millis() }
+
+/// Block the whole thread. Use `await sleep(ms)` in async functions.
 fn sleepMillis(ms: Int) { __rook_sleep_millis(ms) }
+
+/// Wait while other tasks continue.
+async fn sleep(ms: Int) {
+    assert(ms >= 0, "sleep duration must not be negative")
+    let deadline = __rook_monotonic_millis() + ms
+    while !__rook_timer_poll(deadline) { yield }
+}
+
+/// A date and time in UTC. Months and days start at one.
+struct DateTime {
+    var year: Int
+    var month: Int
+    var day: Int
+    var hour: Int = 0
+    var minute: Int = 0
+    var second: Int = 0
+    var millisecond: Int = 0
+}
+
+const DAY = 86400000
+
+private fn floorDiv(value: Int, divisor: Int) -> Int {
+    let quotient = value / divisor
+    if value % divisor < 0 { return quotient - 1 }
+    return quotient
+}
+
+// Count days in 400-year eras that start on March 1.
+private fn daysFromDate(year: Int, month: Int, day: Int) -> Int {
+    var y = year
+    var m = month - 3
+    if m < 0 { y -= 1; m += 12 }
+    let era = floorDiv(y, 400)
+    let yearOfEra = y - era * 400
+    let dayOfYear = (153 * m + 2) / 5 + day - 1
+    return era * 146097 + yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear - 719468
+}
+
+/// Split milliseconds since 1970 into calendar fields.
+fn fromUnixMillis(ms: Int) -> DateTime {
+    let days = floorDiv(ms, DAY)
+    let rest = ms - days * DAY
+    let shifted = days + 719468
+    let era = floorDiv(shifted, 146097)
+    let dayOfEra = shifted - era * 146097
+    let yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365
+    let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+    let m = (5 * dayOfYear + 2) / 153
+    var year = yearOfEra + era * 400
+    var month = m + 3
+    if month > 12 { month -= 12; year += 1 }
+    return DateTime(year, month, dayOfYear - (153 * m + 2) / 5 + 1, rest / 3600000,
+                    rest / 60000 % 60, rest / 1000 % 60, rest % 1000)
+}
+
+fn toUnixMillis(date: DateTime) -> Int {
+    return daysFromDate(date.year, date.month, date.day) * DAY + date.hour * 3600000 +
+           date.minute * 60000 + date.second * 1000 + date.millisecond
+}
+
+fn now() -> DateTime { return fromUnixMillis(__rook_unix_millis()) }
+
+/// 0 is Sunday and 6 is Saturday.
+fn weekday(date: DateTime) -> Int {
+    return (daysFromDate(date.year, date.month, date.day) % 7 + 11) % 7
+}
+
+fn daysInMonth(year: Int, month: Int) -> Int {
+    if month == 2 {
+        if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) { return 29 }
+        return 28
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 { return 30 }
+    return 31
+}
+
+private fn padded(value: Int, width: Int) -> String {
+    let text = str(value)
+    if text.length >= width { return text }
+    return __rook_text_repeat("0", width - text.length) + text
+}
+
+/// Write ISO 8601 text such as `2026-01-31T09:05:00.000Z`.
+fn format(date: DateTime) -> String {
+    return "${padded(date.year, 4)}-${padded(date.month, 2)}-${padded(date.day, 2)}T" +
+           "${padded(date.hour, 2)}:${padded(date.minute, 2)}:${padded(date.second, 2)}." +
+           "${padded(date.millisecond, 3)}Z"
+}
+
+/// Read ISO 8601 text and convert it to UTC. Accepts `YYYY-MM-DD`, or a date and
+/// time with optional seconds, fraction, and offset. A time without an offset is UTC.
+fn parse(text: String) -> core.Result<DateTime, String> {
+    let failure = "invalid ISO 8601 time '${text}'"
+    let points = __rook_text_points(text)
+    // Read `count` digits at `start`, or return -1.
+    let digits = fn(start: Int, count: Int) -> Int {
+        if start + count > points.length { return -1 }
+        var value = 0
+        for i in start..start + count {
+            if points[i] < 48 || points[i] > 57 { return -1 }
+            value = value * 10 + points[i] - 48
+        }
+        return value
+    }
+    let at = fn(index: Int) -> Int {
+        if index < points.length { return points[index] }
+        return 0
+    }
+    var date = DateTime(digits(0, 4), digits(5, 2), digits(8, 2))
+    if at(4) != 45 || at(7) != 45 || date.year < 0 || date.month < 1 || date.month > 12 ||
+        date.day < 1 || date.day > daysInMonth(date.year, date.month) { return Err(failure) }
+    if points.length == 10 { return Ok(date) }
+    date.hour = digits(11, 2)
+    date.minute = digits(14, 2)
+    if (at(10) != 84 && at(10) != 32) || at(13) != 58 || date.hour < 0 || date.hour > 23 ||
+        date.minute < 0 || date.minute > 59 { return Err(failure) }
+    var next = 16
+    if at(next) == 58 {
+        date.second = digits(17, 2)
+        if date.second < 0 || date.second > 59 { return Err(failure) }
+        next = 19
+        if at(next) == 46 {
+            next += 1
+            let start = next
+            var scale = 100
+            while digits(next, 1) >= 0 {
+                date.millisecond += digits(next, 1) * scale
+                scale /= 10
+                next += 1
+            }
+            if next == start { return Err(failure) }
+        }
+    }
+    if next == points.length { return Ok(date) }
+    if at(next) == 90 && next + 1 == points.length { return Ok(date) }
+    let hours = digits(next + 1, 2)
+    let minutes = digits(next + 4, 2)
+    if (at(next) != 43 && at(next) != 45) || at(next + 3) != 58 || next + 6 != points.length ||
+        hours < 0 || hours > 23 || minutes < 0 || minutes > 59 { return Err(failure) }
+    let offset = (hours * 60 + minutes) * 60000
+    if at(next) == 43 { return Ok(fromUnixMillis(toUnixMillis(date) - offset)) }
+    return Ok(fromUnixMillis(toUnixMillis(date) + offset))
+}
