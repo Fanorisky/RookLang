@@ -310,6 +310,27 @@ def scenario_01_valid_library_lifecycle():
             out = sb.rook("run", cwd=app_dir).stdout
             assert out == "38\n", f"{app_name}: got {out!r}"
 
+        # Dependency edits must leave all other manifest fields alone
+        meta_dir = sb.work / "app_metadata"
+        sb.rook("new", "app_metadata")
+        meta_path = meta_dir / "rook.json"
+        original = {
+            "homepage": "https://example.com", "license": "MIT",
+            **json.loads(meta_path.read_text(encoding="utf-8")),
+            "version": "0.1.0", "type": "application", "rook": ">=1.0.0",
+            "description": "Suara — demo", "authors": ["Ana", "Budi"],
+            "repository": "https://example.com/app",
+        }
+        text = json.dumps(original, indent=2, ensure_ascii=False) + "\n"
+        meta_path.write_bytes(text.encode("utf-8"))
+        sb.rook("add", "Fanorisky/rook-noise", cwd=meta_dir)
+        added = json.loads(meta_path.read_text(encoding="utf-8"))
+        assert list(added) == list(original), added
+        assert added.pop("dependencies").keys() == {"noise"}
+        assert added == {k: v for k, v in original.items() if k != "dependencies"}
+        sb.rook("remove", "noise", cwd=meta_dir)
+        assert meta_path.read_bytes() == text.encode("utf-8")
+
         # Also test `rook remove` removing a Git dependency cleanly
         rm_dir = sb.work / "app_alias"
         sb.rook("remove", "sfx", cwd=rm_dir)

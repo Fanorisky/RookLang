@@ -24,6 +24,7 @@ struct Captures {
     std::map<const ast::Expr*, std::set<std::string>> names;
 };
 Captures analyzeCaptures(const ast::Fn*, const ast::Expr*);
+std::string closureCode(const ast::Object&);
 
 struct Compilation {
     struct PackageImport {
@@ -79,6 +80,9 @@ struct Compilation {
         std::vector<std::pair<std::string, bool>> bindings;
     };
     std::map<int, Environment> environments;
+    bool recordClosures = false;
+    std::map<std::string, SourceIdentity::Closure> closures;
+    void identify(SourceIdentity& identity) const;
     struct Bound {
         std::string type, required;
         Loc loc;

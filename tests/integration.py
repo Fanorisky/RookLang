@@ -143,6 +143,10 @@ def cli():
     assert "window" in run(rook, "api").stdout
     run(rook, "new", "demo")
     run(rook, "new", "demo", code=1)
+    path = source('import core\nimport env\n'
+                  'fn main() { print(core.valueOr(env.get("ROOK_WATCH"), "off")) }')
+    assert run(rook, "run", path).stdout == "off\n"
+    assert run(rook, "run", path, "--watch").stdout == "1\n"
     assert "/out/" in Path("demo/.gitignore").read_text()
     assert "1 passed, 0 failed" in run(rook, "test", "demo").stdout
     assert run(rook, "run", "demo").stdout == "Hello, Rook!\n"

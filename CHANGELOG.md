@@ -29,6 +29,8 @@
 - Build Rook and CastleVM on Linux, macOS and Windows with MinGW-w64.
 - On Windows, reject symlinks and junctions inside packages, load offline bundles through MSYS2 Git, and serve LSP messages with intact headers and file URIs.
 - Search the SDK registry, select versions, and pin verified Git trees for frozen and offline installs. The SDK includes the scoreboard library.
+- Keep every `rook.json` field when `rook add` or `rook remove` edits dependencies.
+- Under `rook run --watch`, refuse edits that reorder enum variants or lambdas, follow newly imported files, and set `ROOK_WATCH=1`.
 
 ### Native plugin SDK 1.0.0
 

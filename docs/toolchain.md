@@ -32,6 +32,8 @@ The run, build, disassembly, and bundle commands also accept bytecode. When bund
 
 Pass application arguments after `--`, for example `rook run hello -- input.txt --verbose`. This also works with `rook debug`, `rook test`, `castlevm hello/out/hello.rbc`, and the native executable. The program reads the arguments with [`env.args()`](application.md#environment-and-time). Put toolchain and runtime flags before the separator.
 
+`rook run --watch` reloads changed sources between frames. It sets the environment variable `ROOK_WATCH=1` so that a platform can detect live reloading.
+
 ## Optimizing native builds
 
 Use the default native build for a portable release within the target platform. Test additional compiler options on representative scenes before shipping a tuned build.
