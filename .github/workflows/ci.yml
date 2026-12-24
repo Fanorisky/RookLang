@@ -1,5 +1,5 @@
 name: Rook
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -36,7 +36,9 @@ jobs:
           python3 benchmarks/run.py --sdk build/perf-sdk --vm --check-allocations --samples 1 --warmup 0 --out build/smoke.json
           python3 benchmarks/apps.py --bin build/perf-sdk/bin --samples 2 --out build/apps.json
           python3 benchmarks/run.py --sdk build/perf-sdk --cases matrix vector --check-allocations --native-flag=-O3 --native-flag=--lto --native-flag=--cpu-native --samples 1 --warmup 0 --out build/tuned.json
+  # Hosted macOS runners are scarce, so start this job by hand.
   macos:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4

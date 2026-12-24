@@ -156,7 +156,7 @@ async fn main() {
 
 Callers of the new async function receive a [task](advanced.md#async-tasks).
 The runtime drives an async entry point until it finishes. Rebuild hosts with
-CastleVM 1.1 to execute the new RBC 7 builtins. The loader still reads RBC 1–6.
+CastleVM 1.2 to run the RBC 8 programs that Rook writes. The loader still reads RBC 1–7.
 
 ## Worker threads
 
