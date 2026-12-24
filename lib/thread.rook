@@ -1,0 +1,194 @@
+namespace thread
+
+import core
+
+private class Job<T> {
+    var outcome: [T]
+    var work: fn() -> T
+
+    fn run() { this.outcome.push(this.work()) }
+}
+
+class Worker<T> {
+    private var job: Job<T>
+    private var failure: String
+    private var finished: Bool
+
+    constructor(job: Job<T>, failure: String, finished: Bool) {
+        this.job = job
+        this.failure = failure
+        this.finished = finished
+    }
+
+    async fn join() -> core.Result<T, String> {
+        while !this.poll(false) { yield }
+        return this.result()
+    }
+
+    fn joinBlocking() -> core.Result<T, String> {
+        this.poll(true)
+        return this.result()
+    }
+
+    fn done() -> Bool { return this.poll(false) }
+
+    fn stop() {
+        if !this.finished { __rook_thread_stop(this.job) }
+    }
+
+    private fn poll(block: Bool) -> Bool {
+        if this.finished { return true }
+        let reply = __rook_thread_poll(this.job, block)
+        if reply[0] == "pending" { return false }
+        this.finished = true
+        if reply[0] == "error" { this.failure = reply[1] }
+        return true
+    }
+
+    private fn result() -> core.Result<T, String> {
+        if this.job.outcome.length == 0 { return Err(this.failure) }
+        return Ok(this.job.outcome[0])
+    }
+}
+
+private class Envelope<T> {
+    var items: [T]
+}
+
+class Channel<T> {
+    private var opened: Bool
+
+    constructor() {
+        this.opened = true
+        __rook_channel_open(this)
+    }
+
+    fn send(value: T) -> Bool { return __rook_channel_send(this, Envelope<T>([value])) }
+
+    async fn receive() -> core.Option<T> {
+        let envelope = Envelope<T>([])
+        while __rook_channel_receive(this, envelope, false) == 0 { yield }
+        return this.unwrap(envelope)
+    }
+
+    fn receiveBlocking() -> core.Option<T> {
+        let envelope = Envelope<T>([])
+        __rook_channel_receive(this, envelope, true)
+        return this.unwrap(envelope)
+    }
+
+    fn tryReceive() -> core.Option<T> {
+        let envelope = Envelope<T>([])
+        __rook_channel_receive(this, envelope, false)
+        return this.unwrap(envelope)
+    }
+
+    fn close() { __rook_channel_close(this) }
+
+    private fn unwrap(envelope: Envelope<T>) -> core.Option<T> {
+        if envelope.items.length == 0 { return None }
+        return Some(envelope.items[0])
+    }
+}
+
+fn cores() -> Int { return __rook_thread_cores() }
+
+fn spawn<T>(work: fn() -> T) -> Worker<T> {
+    let job = Job<T>([], work)
+    let reply = __rook_thread_start(job)
+    if reply[0] == "error" { return Worker<T>(job, reply[1], true) }
+    return Worker<T>(job, "", false)
+}
+
+fn start(work: fn()) -> Worker<Bool> {
+    return spawn<Bool>(fn() -> Bool {
+        work()
+        return true
+    })
+}
+
+private class Batch<T> {
+    var index: Int
+    var items: [T]
+}
+
+// Workers take batches from a queue, so uneven items still keep every core busy.
+private fn distribute<T, U>(items: [T], transform: fn(T) -> U) -> [Worker<[Batch<U>]>] {
+    let workers: [Worker<[Batch<U>]>] = []
+    var count = cores()
+    if count > items.length { count = items.length }
+    if count == 0 { return workers }
+    var batches = count * 8
+    if batches > items.length { batches = items.length }
+    let queue = Channel<Batch<T>>()
+    for index in 0..batches {
+        let batch = Batch<T>(index, [])
+        for i in items.length * index / batches..items.length * (index + 1) / batches {
+            batch.items.push(items[i])
+        }
+        queue.send(batch)
+    }
+    queue.close()
+    for _i in 0..count {
+        workers.push(spawn<[Batch<U>]>(fn() -> [Batch<U>] {
+            let finished: [Batch<U>] = []
+            while true {
+                match queue.receiveBlocking() {
+                    Some(batch) => {
+                        let result = Batch<U>(batch.index, [])
+                        for item in batch.items { result.items.push(transform(item)) }
+                        finished.push(result)
+                    }
+                    None => { return finished }
+                }
+            }
+            return finished
+        }))
+    }
+    return workers
+}
+
+private fn arrange<U>(batches: [Batch<U>]) -> [U] {
+    let ordered: [[U]] = []
+    for _batch in batches { ordered.push([]) }
+    for batch in batches { ordered[batch.index] = batch.items }
+    let results: [U] = []
+    for part in ordered {
+        for item in part { results.push(item) }
+    }
+    return results
+}
+
+private fn stopAll<T>(workers: [Worker<T>]) {
+    for worker in workers { worker.stop() }
+}
+
+async fn map<T, U>(items: [T], transform: fn(T) -> U) -> core.Result<[U], String> {
+    let workers = distribute<T, U>(items, transform)
+    let batches: [Batch<U>] = []
+    for i in 0..workers.length {
+        match await workers[i].join() {
+            Ok(finished) => { for batch in finished { batches.push(batch) } }
+            Err(message) => {
+                stopAll<[Batch<U>]>(workers)
+                return Err(message)
+            }
+        }
+    }
+    return Ok(arrange<U>(batches))
+}
+
+fn mapBlocking<T, U>(items: [T], transform: fn(T) -> U) -> core.Result<[U], String> {
+    let workers = distribute<T, U>(items, transform)
+    let batches: [Batch<U>] = []
+    for worker in workers {
+        match worker.joinBlocking() {
+            Ok(finished) => { for batch in finished { batches.push(batch) } }
+            Err(message) => {
+                stopAll<[Batch<U>]>(workers)
+                return Err(message)
+            }
+        }
+    }
+    return Ok(arrange<U>(batches))
+}
