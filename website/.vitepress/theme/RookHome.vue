@@ -3,25 +3,44 @@ import { computed, ref } from 'vue'
 import { withBase } from 'vitepress'
 import RookCode from './RookCode.vue'
 import RookShell from './RookShell.vue'
-import RookPlayer from './RookPlayer.vue'
-import { sample } from './samples.mjs'
+import RookRunner from './RookRunner.vue'
+import { examples, ledger, sample } from './samples.mjs'
+import { data as registry } from './packages.data.mjs'
 import { release } from './release.mjs'
 
-const tabs = [
-  { name: 'Types', ...sample('shapes') },
-  { name: 'Server', ...sample('server'), output: '', note: 'Serves http://127.0.0.1:8080/score' },
-  { name: 'Game', ...sample('square'), output: '', note: 'Opens a window. Needs the Castrel SDK.' },
-  { name: 'Tests', ...sample('score', 'test') }
+const live = examples.slice(0, 3)
+const packages = ['sqlite', 'mathx', 'scoreboard'].map((name) => registry.find((item) => item.name === name)).filter(Boolean)
+
+const uses = [
+  {
+    title: 'Command-line tools',
+    text: 'Read arguments and files, print results and return an exit code. This one counts repeated words.',
+    code: { ...sample('words'), command: 'rook run words.rook -- notes.txt' },
+    link: ['/playground.html#words', 'Run it in the playground']
+  },
+  {
+    title: 'HTTP services',
+    text: 'Handle requests with ordinary async functions. The http module serves and fetches over HTTP and HTTPS.',
+    code: { ...sample('notes'), command: 'curl -d "Call Rani" localhost:8080/notes' },
+    link: ['/documentation/application.html#http-and-tls', 'Read about HTTP and TLS']
+  },
+  {
+    title: 'Automation',
+    text: 'Start other programs and wait for them without blocking. This script stops at the first step that fails.',
+    code: sample('release'),
+    link: ['/documentation/application.html#bytes-and-processes', 'Read about processes']
+  },
+  {
+    title: 'Databases',
+    text: 'Add the SQLite package and query it with typed functions. Packages can wrap any C or C++ library this way.',
+    code: ledger,
+    link: ['/packages.html', 'Browse packages']
+  }
 ]
-const active = ref(0)
-const tab = computed(() => tabs[active.value])
+const use = ref(0)
+const current = computed(() => uses[use.value])
 
-function moveTab(event, step) {
-  active.value = (active.value + step + tabs.length) % tabs.length
-  event.currentTarget.parentElement.children[active.value].focus()
-}
-
-const missing = sample('missing')
+const overdue = sample('overdue')
 
 const kernels = [
   ['Particles', 0.4551, 0.3955],
@@ -30,14 +49,28 @@ const kernels = [
   ['3D vectors', 0.1095, 0.1099],
   ['Function calls', 1.0118, 1.0279],
   ['Growing arrays', 0.2115, 0.2418],
-  ['Game replay', 0.6782, 0.8429],
+  ['Input replay', 0.6782, 0.8429],
   ['Matrices', 0.1216, 0.1668],
   ['Retained objects', 1.8899, 5.4808]
 ].map(([name, c, rook]) => ({ name, c, rook, ratio: rook / c }))
 const scale = 3
 
+const app = '/documentation/application.html'
+const modules = [
+  ['core', 'Option and Result, for values that may be missing or fail', '/documentation/collections.html#optional-values-and-results'],
+  ['collections', 'Maps, queues, and map, filter, fold and find', '/documentation/collections.html'],
+  ['json', 'Parse and write JSON, with exact numbers', app + '#json'],
+  ['http', 'HTTP clients and servers, with TLS', app + '#http-and-tls'],
+  ['fs', 'Read, write and remove files', app + '#files-and-paths'],
+  ['path', 'Join and split file paths', app + '#files-and-paths'],
+  ['process', 'Run programs and collect their output', app + '#bytes-and-processes'],
+  ['bytes', 'Binary data and UTF-8 conversion', app + '#bytes-and-processes'],
+  ['env', 'Arguments and environment variables', app + '#environment-and-time'],
+  ['time', 'Clocks and delays', app + '#environment-and-time']
+]
+
 const commands = [
-  ['rook new', 'Start an app, a library, a game or a native plugin'],
+  ['rook new', 'Start an application, a library or a native plugin'],
   ['rook run --watch', 'Run the source and reload when it changes'],
   ['rook test', 'Run each test in its own virtual machine'],
   ['rook debug', 'Step through source lines'],
@@ -46,79 +79,57 @@ const commands = [
   ['rook build --native', 'Compile to an executable through C11'],
   ['rook lsp', 'Give your editor completions and errors']
 ]
-
-const platforms = [
-  ['Linux', 'Ready-made SDK for x86_64, or build from source'],
-  ['Windows', 'Build from source with MinGW-w64'],
-  ['Android', 'Games through Castrel. Tested on emulators so far'],
-  ['Web', 'Games through Castrel, on WebAssembly and WebGL2']
-]
 </script>
 
 <template>
   <main>
-    <section class="hero">
+    <section class="hero board">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <h1>A typed language for games and applications</h1>
-          <p>Rook runs your program on a virtual machine while you work. When it is ready, the same source compiles to a native executable.</p>
+          <h1>A general-purpose language for tools, services and native apps</h1>
+          <p>Rook checks your types, runs your program on a virtual machine while you work, and compiles the same source to a native executable.</p>
           <div class="actions">
             <a class="btn" :href="withBase('/download.html')">Get Rook</a>
-            <a class="btn btn-quiet" href="#play">Play a Rook game</a>
+            <a class="btn btn-quiet" :href="withBase('/tour.html')">Take the tour</a>
           </div>
           <p class="hero-note">{{ release.label }}. Free and open source under the MIT license.</p>
         </div>
-        <div class="hero-code">
-          <div class="tabs" role="tablist" aria-label="Example programs">
-            <button
-              v-for="(item, n) in tabs"
-              :id="'tab-' + n"
-              :key="item.name"
-              type="button"
-              role="tab"
-              aria-controls="hero-panel"
-              :aria-selected="n === active"
-              :tabindex="n === active ? 0 : -1"
-              @click="active = n"
-              @keydown.right.prevent="moveTab($event, 1)"
-              @keydown.left.prevent="moveTab($event, -1)"
-            >{{ item.name }}</button>
-          </div>
-          <div id="hero-panel" role="tabpanel" :aria-labelledby="'tab-' + active">
-            <RookCode :key="tab.file" :title="tab.file" :source="tab.source" :command="tab.command" :output="tab.output || tab.note" />
-          </div>
-        </div>
+        <RookRunner :items="live" />
       </div>
-      <div class="skyline" aria-hidden="true" :style="{ backgroundImage: `url(${withBase('/media/skyline.png')})` }">
-        <i class="knight" :style="{ backgroundImage: `url(${withBase('/media/knight.png')})` }"></i>
-        <i class="shard" :style="{ backgroundImage: `url(${withBase('/media/shard.png')})` }"></i>
-      </div>
-    </section>
-
-    <section id="play" class="band night">
-      <div class="wrap">
-        <div class="lead">
-          <h2>This game is written in Rook</h2>
-          <p>Moonkeep is a platformer built with <a href="https://fanorisky.github.io/CastrelEngine/">Castrel Engine</a>. Here its Rook bytecode runs in your browser, on the same virtual machine that runs it on a desktop.</p>
-        </div>
-        <RookPlayer />
-        <p class="after"><a :href="withBase('/games.html')">See more games made with Rook</a></p>
-      </div>
+      <div class="march" aria-hidden="true"><div class="wrap"><i></i><img :src="withBase('/rook-light.svg')" width="80" height="84" alt=""></div></div>
     </section>
 
     <section class="band">
-      <div class="wrap split">
-        <div>
-          <h2>Add a case and the compiler finds what you missed</h2>
-          <p>Here <code>Shape</code> gains a <code>Triangle</code>, but <code>area</code> still handles only two shapes. Rook stops the build and names the missing one, with its file and line.</p>
-          <p>Types are checked before anything runs. Most of the time you don't write them, because Rook infers them from the code.</p>
-          <p><a :href="withBase('/tour.html')">Take the language tour</a></p>
+      <div class="wrap">
+        <h2>What you can write with it</h2>
+        <div class="uses">
+          <div class="use-list" role="tablist" aria-label="Kinds of programs">
+            <button v-for="(entry, n) in uses" :key="entry.title" type="button" role="tab" :aria-selected="n === use" aria-controls="use-panel" @click="use = n">{{ entry.title }}</button>
+          </div>
+          <div id="use-panel" role="tabpanel" class="use-panel">
+            <div class="use-text">
+              <p>{{ current.text }}</p>
+              <p><a :href="withBase(current.link[0])">{{ current.link[1] }}</a></p>
+            </div>
+            <RookCode :key="current.title" :title="current.code.file" :source="current.code.source" :command="current.code.command" :output="current.code.output" />
+          </div>
         </div>
-        <RookCode title="missing.rook" :source="missing.source.split('\n\n').slice(0, 2).join('\n\n')" mark="Triangle" :command="missing.command" :output="missing.output" error />
       </div>
     </section>
 
     <section class="band mist">
+      <div class="wrap split">
+        <div>
+          <h2>Add a case and the compiler finds what you missed</h2>
+          <p>Here <code>Status</code> gains <code>Overdue</code>, but <code>describe</code> still handles only two cases. Rook stops the build and names the missing one, with its file and line.</p>
+          <p>Types are checked before anything runs. Most of the time you don't write them, because Rook infers them from the code. There is no null, so a missing value is always visible in the type.</p>
+          <p><a :href="withBase('/playground.html#overdue')">Fix it in the playground</a></p>
+        </div>
+        <RookCode title="overdue.rook" :source="overdue.source.split('\n\n').slice(0, 2).join('\n\n')" mark="Overdue" :command="overdue.command" :output="overdue.output" error />
+      </div>
+    </section>
+
+    <section class="band">
       <div class="wrap">
         <div class="lead">
           <h2>One source, two ways to run it</h2>
@@ -150,11 +161,32 @@ const platforms = [
       </div>
     </section>
 
+    <section class="band mist">
+      <div class="wrap library">
+        <div>
+          <h2>In the standard library</h2>
+          <p>These modules come with Rook and work the same from source, bytecode and native builds.</p>
+          <ul class="index">
+            <li v-for="[name, text, url] in modules" :key="name"><a :href="withBase(url)"><code>{{ name }}</code></a><span>{{ text }}</span></li>
+          </ul>
+        </div>
+        <div>
+          <h2>Ready to add</h2>
+          <p>Packages install with <code>rook add</code>, fixed to an exact commit and hash.</p>
+          <ul class="index">
+            <li v-for="item in packages" :key="item.name"><a :href="withBase('/packages.html#' + item.name)"><code>{{ item.name }}</code></a><span>{{ item.description }}</span></li>
+          </ul>
+          <p class="after"><a :href="withBase('/packages.html')">Search or publish packages</a></p>
+          <p>Making a game? <a href="https://fanorisky.github.io/CastrelEngine/">Castrel Engine</a> is built on Rook.</p>
+        </div>
+      </div>
+    </section>
+
     <section class="band">
       <div class="wrap">
         <div class="lead">
           <h2>One command does the whole job</h2>
-          <p>Projects, packages, tests, debugging and builds all go through <code>rook</code>. The standard library covers collections, JSON, files, processes, and HTTP with TLS.</p>
+          <p>Projects, packages, tests, debugging and builds all go through <code>rook</code>.</p>
         </div>
         <dl class="commands">
           <div v-for="[name, text] in commands" :key="name"><dt><code>{{ name }}</code></dt><dd>{{ text }}</dd></div>
@@ -163,19 +195,17 @@ const platforms = [
       </div>
     </section>
 
-    <section class="band night start">
+    <section class="band board start">
       <div class="wrap split">
         <div>
-          <h2>Make something with it</h2>
-          <dl class="platforms">
-            <div v-for="[name, text] in platforms" :key="name"><dt>{{ name }}</dt><dd>{{ text }}</dd></div>
-          </dl>
+          <h2>Start your first project</h2>
+          <p>Rook runs on Linux, Windows and macOS. There is a ready-made SDK for Linux x86_64, and the other systems build from source.</p>
           <div class="actions">
             <a class="btn" :href="withBase('/download.html')">Get Rook</a>
             <a class="btn btn-quiet" :href="withBase('/documentation/language.html')">Read the language guide</a>
           </div>
         </div>
-        <RookShell title="Your first project" text="rook new hello
+        <RookShell title="Terminal" text="rook new hello
 rook run hello
 rook test hello
 rook build hello --native

@@ -4,6 +4,7 @@ import { withBase } from 'vitepress'
 const groups = [
   { title: 'Learn the language', pages: [
     ['/tour.html', 'Language tour', 'Short programs with their output'],
+    ['/playground.html', 'Playground', 'Edit and run Rook in your browser'],
     ['/documentation/language.html', 'Language guide', 'Types, functions, control flow, classes and imports'],
     ['/documentation/advanced.html', 'Advanced features', 'Matching, generics, traits, coroutines, async and macros']
   ] },

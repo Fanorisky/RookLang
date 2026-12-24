@@ -1,0 +1,62 @@
+{
+  "lockfileVersion": 1,
+  "root": {
+    "sqlite": {
+      "id": "github:fanorisky/rook-sqlite",
+      "spec": "github:Fanorisky/rook-sqlite@46e9067fcb2f36a1efe3f160c0c1d582ed46ec3d"
+    }
+  },
+  "packages": [
+    {
+      "id": "github:fanorisky/rook-sqlite",
+      "source": "github:Fanorisky/rook-sqlite",
+      "version": "1.0.0",
+      "rev": "46e9067fcb2f36a1efe3f160c0c1d582ed46ec3d",
+      "commit": "46e9067fcb2f36a1efe3f160c0c1d582ed46ec3d",
+      "integrity": "sha256:1ee09ea1095ed2fa075311a4dca9841bb9009cd107e2ea60cc3627be267c770e",
+      "dependencies": {}
+    }
+  ],
+  "native": {
+    "sqlite": {
+      "abi": "1.0",
+      "defines": [
+        "SQLITE_OMIT_LOAD_EXTENSION",
+        "SQLITE_THREADSAFE=1"
+      ],
+      "id": "sqlite",
+      "includes": [
+        "vendor/sqlite"
+      ],
+      "integrity": "sha256:e51e2568f758862a714688e87aba853db7993035a1c9f28427b982e3b38d7409",
+      "linkage": [
+        "dynamic",
+        "static"
+      ],
+      "package": "github:fanorisky/rook-sqlite",
+      "root": "native",
+      "sources": [
+        "database.c",
+        "vendor/sqlite/sqlite3.c"
+      ],
+      "targets": [
+        "x86_64-linux-gnu",
+        "x86_64-windows-gnu",
+        "x86_64-windows-cygwin",
+        "aarch64-apple-darwin",
+        "aarch64-android-bionic28",
+        "armv7-android-bionic28",
+        "x86_64-android-bionic28",
+        "wasm32-web-emscripten"
+      ],
+      "vendor": {
+        "sqlite": {
+          "integrity": "sha256:49da33b85f9ae9512717f7144f92cd25ff7c022381f693884818e064b6865d93",
+          "path": "vendor/sqlite",
+          "version": "3.50.4"
+        }
+      },
+      "version": "1.0.0"
+    }
+  }
+}

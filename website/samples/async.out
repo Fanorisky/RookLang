@@ -1,1 +1,7 @@
-42
+report: step 1
+mail: step 1
+report: step 2
+mail: step 2
+report: step 3
+report is ready
+mail is ready

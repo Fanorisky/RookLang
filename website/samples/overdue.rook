@@ -1,0 +1,16 @@
+enum Status {
+    Paid
+    Due(days: Int)
+    Overdue(days: Int)
+}
+
+fn describe(status: Status) -> String {
+    return match status {
+        Paid => "paid"
+        Due(days) => "due in ${days} days"
+    }
+}
+
+fn main() {
+    print(describe(Status.Due(12)))
+}
