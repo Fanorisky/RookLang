@@ -114,7 +114,7 @@ dependencies are recorded in `rook.lock`. Builds and frozen installs then
 work independently of the catalog. To switch a registry pin, remove the
 dependency and add the desired release. Offline mode uses the verified Git
 cache or an SDK Git bundle, when supplied. The SDK ships verified Git bundles
-for scoreboard and the [native packages](plugins.md) mathx, sqlite and box2d.
+for scoreboard, grid, locale, netplay, tilemaps, and the [native packages](plugins.md) mathx, sqlite and box2d.
 Each works offline with an empty package cache. Native builds also require a
 local toolchain and explicit trust.
 

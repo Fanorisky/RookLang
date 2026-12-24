@@ -11,6 +11,22 @@
       "native": true
     },
     {
+      "name": "grid",
+      "version": "1.0.0",
+      "description": "A* paths, flow fields, rays and line of sight on square cells",
+      "source": "github:Fanorisky/rook-grid",
+      "commit": "8c3f2c0d50ee053631d01dd763bdb2fc67a0f63a",
+      "integrity": "sha256:516812a7442a170065d3584c3453b75fd266ba868f4adb505d712681a9c9f2d9"
+    },
+    {
+      "name": "locale",
+      "version": "1.0.0",
+      "description": "Translated texts with fallback languages, parameters and plural forms",
+      "source": "github:Fanorisky/rook-locale",
+      "commit": "a58cddee951140fddea58fcc869cf8330ad2d759",
+      "integrity": "sha256:db53c2a3439999a0b0275005ca718158318b34719b579a843410773772ceb9a8"
+    },
+    {
       "name": "mathx",
       "version": "1.0.0",
       "description": "Small C reference for the Rook plugin ABI",
@@ -18,6 +34,14 @@
       "commit": "368ea49d9eedf772d2e87f1b69fdbbad976e4cc2",
       "integrity": "sha256:83a78d5386aae606714029ba178c49dbc9cccd422cfdea7d34f62995f874c5c8",
       "native": true
+    },
+    {
+      "name": "netplay",
+      "version": "1.0.0",
+      "description": "Multiplayer rooms with snapshots and smooth movement over WebSocket",
+      "source": "github:Fanorisky/rook-netplay",
+      "commit": "bd5f0ac08b4e4a94c2e1ac0debb36cd11ba4d6fc",
+      "integrity": "sha256:2e22c5f96f12169006474ee6953247b24c81c4898004ea228fec970f462f71ee"
     },
     {
       "name": "scoreboard",
@@ -35,6 +59,14 @@
       "commit": "46e9067fcb2f36a1efe3f160c0c1d582ed46ec3d",
       "integrity": "sha256:1ee09ea1095ed2fa075311a4dca9841bb9009cd107e2ea60cc3627be267c770e",
       "native": true
+    },
+    {
+      "name": "tilemaps",
+      "version": "1.0.0",
+      "description": "Load maps from Tiled and LDtk",
+      "source": "github:Fanorisky/rook-tilemaps",
+      "commit": "1d1a5ff81d7f84b6d9c5791c2f786822449fef0b",
+      "integrity": "sha256:1071c0dfdef394313665c327c7e6d232c1c9dc13a0815f168e8e9ebaa064511d"
     }
   ]
 }
