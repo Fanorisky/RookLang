@@ -204,6 +204,11 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
     for (size_t i = 0; i < args.size(); ++i) {
         if (params[i].type.empty()) continue;
         auto required = params[i].type;
+        if (required == "__rook_json_encode" || required == "__rook_json_decode") {
+            std::set<std::string> seen;
+            checkJson(args[i], required.ends_with("decode"), loc, seen);
+            continue;
+        }
         substitute(required, mapping);
         checkType(required, loc);
         bounds.push_back({args[i], required, loc});
@@ -213,6 +218,7 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
         fn.name.text = key;
         fn.generics.clear();
         substitute(fn, mapping);
+        if (owner < 0) deriveJson(fn, args.empty() ? "" : args.front(), loc);
         int id = declare(fn, owner);
         if (owner >= 0) specializations.emplace(MethodKey{owner, key}, id);
     } else {

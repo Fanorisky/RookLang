@@ -107,6 +107,9 @@ struct Compilation {
     std::string infer(const std::string& name, const std::vector<std::string>& args, Loc loc,
                       int owner = -1);
     void specialize(const std::string& name, Loc loc, int owner = -1);
+    // Verify that JSON can represent a type, and write the body of a marked specialization.
+    void checkJson(const std::string& type, bool decode, Loc loc, std::set<std::string>& seen);
+    void deriveJson(ast::Fn& fn, const std::string& type, Loc loc);
     void checkType(std::string t, Loc loc);
     int method(int cls, const std::string& name) const;
     int field(int cls, const std::string& name) const;

@@ -1,0 +1,7 @@
+// JSON cannot create Size because it defines a constructor
+import json
+struct Size {
+    var width: Int
+    constructor(width: Int) { this.width = width }
+}
+fn main() { json.decode<Size>("{}") }

@@ -384,6 +384,7 @@ fn move(p: Point,
 ) -> Point { return p }
 macro fn twice(x) => x + x
 private fn nope() {}
+fn save<T: __rook_json_encode>(value: T) {}
 fn main() {}
 """)
     (root / "src/detail.rook").write_text("""class Widget<T> {
@@ -397,7 +398,7 @@ fn main() {}
     page = (root / "out/doc/modules/lib.html").read_text(encoding="utf-8")
     link = '<a href="lib.html#Point">Point</a>'
     for text in ['Shapes &lt;here&gt;. See <a href="#Point">it</a>.', "<p>A point with <code>x</code>.</p>",
-                 "<ul><li>one</li>\n<li>two</li></ul>", "let p = Point(1) &lt; 2", "Across.",
+                 "<ul><li>one</li>\n<li>two</li></ul>", "let p = Point(1) &lt; 2", "Across.", "fn save&lt;T&gt;(value: T)",
                  "<code>var x: Int = 0</code>", "<code>const LIMIT: Int = 4 * 2</code>",
                  f"<code>operator +(o: {link}) -&gt; {link}</code>", 'id="Point.operator-+"',
                  f"<code>Box(at: {link}, w: Int)</code>", "<code>macro fn twice(x)</code>",
