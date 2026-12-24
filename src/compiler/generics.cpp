@@ -25,6 +25,12 @@ std::string baseName(const std::string& t) {
 std::string optionItem(const std::string& t) {
     return t.starts_with("core::Option<") ? typeArguments(t).at(0) : "";
 }
+std::string successItem(const std::string& t) {
+    return t.starts_with("core::Result<") ? typeArguments(t).at(0) : optionItem(t);
+}
+bool tuple(const std::string& t) {
+    return t.starts_with("$Tuple<");
+}
 namespace {
 using namespace ast;
 void unify(Compilation& c, Loc loc, std::map<std::string, std::string>& bindings,
@@ -56,13 +62,13 @@ std::string displayType(const std::string& type) {
     for (size_t i = 0; (i = name.find("::", i)) != name.npos; ++i)
         name.replace(i, 2, ".");
     if (args.empty()) return name;
-    bool callback = name == "$Fn";
-    std::string result = callback ? "fn(" : name + "<";
+    bool callback = name == "$Fn", group = name == "$Tuple";
+    std::string result = callback ? "fn(" : group ? "(" : name + "<";
     for (size_t j = callback ? 1 : 0; j < args.size(); ++j) {
         if (j != (callback ? 1u : 0u)) result += ", ";
         result += displayType(args[j]);
     }
-    return result + (callback ? ") -> " + displayType(args.front()) : ">");
+    return result + (callback ? ") -> " + displayType(args.front()) : group ? ")" : ">");
 }
 bool Compilation::generic(const std::string& name) const {
     return genericFns.contains(name) || genericTypes.contains(name);
@@ -118,7 +124,7 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
         if (specializations.contains({owner, key})) return;
     } else {
         if (key == name || globals.contains(key) || p.classId(key) >= 0) return;
-        if (name != "$Fn" && name != "Coroutine" && name != "Task" && !generic(name))
+        if (name != "$Fn" && name != "$Tuple" && name != "Coroutine" && name != "Task" && !generic(name))
             fail(loc, "unknown generic '" + name + "'");
     }
     if (key.size() > 4096 || factoryDepth >= 64 ||
@@ -162,6 +168,23 @@ void Compilation::specialize(const std::string& key, Loc loc, int owner) {
             fn.params.push_back({args[i], "$p" + std::to_string(i)});
         int id = registerObject(signature);
         if (linked) layout(id);
+        --factoryDepth;
+        return;
+    }
+    // A tuple is a struct with numbered fields, shared by equal element types.
+    if (name == "$Tuple") {
+        auto& obj = generatedTypes.emplace_back();
+        obj.flavor = Flavor::Struct;
+        obj.name = {Kind::Id, key, loc};
+        for (size_t i = 0; i < args.size(); ++i) {
+            checkType(args[i], loc);
+            obj.fields.push_back({{Kind::Id, std::to_string(i), loc}, args[i], {}});
+        }
+        int id = registerObject(obj);
+        if (linked) {
+            layout(id);
+            structHelpers(id);
+        }
         --factoryDepth;
         return;
     }

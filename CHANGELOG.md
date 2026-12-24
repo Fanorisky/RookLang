@@ -2,6 +2,9 @@
 
 ## 2.2.0 (unreleased)
 
+- Group values in tuples such as `(String, Int)`, read elements with `pair.0`, and unpack them with `let (name, score) = pair`, `for (name, score) in scores`, and `match` patterns.
+- Return an error to the caller with `value()?` on `core.Result<T, E>` and `core.Option<T>`. `await task()?` checks the awaited result.
+- Give trailing parameters of functions, methods, and constructors a default value, as in `fn box(width: Int, height: Int = width)`.
 - Format source with `rook fmt`, or check it in CI with `rook fmt --check`. The language server supports formatting too.
 - Write HTML documentation from `///` and `//!` comments with `rook doc`.
 
@@ -16,6 +19,8 @@ Existing Rook 2.0 source compiles unchanged.
 - Infer a field's type from its initial value, as in `var items = Map<String, Int>()`.
 - Fetch the current catalog from the Rook website in `rook search` and `rook add registry:NAME`, and fall back to the last download or the SDK copy. `--offline` still uses only the SDK copy.
 - Under `rook run --watch`, retry an edit that an active function or suspended coroutine blocks, and name the declaration that requires a restart.
+- Search, split and replace text with the `regex` module. Each search takes linear time, and compilation reports the position of a mistake.
+- Exchange bytes and lines over TCP with the `tcp` module, with optional TLS, and messages with the `websocket` module. Both provide clients and servers.
 - Compiled programs use RBC 8 and need a CastleVM build that supports it. CastleVM still loads RBC 1 through 7.
 - Build and run on platforms of an SDK with `rook build --target NAME` and `rook run --target NAME`, and check their tools with `rook doctor`. The Castrel SDK provides `android` and `web`.
 - Run bytecode 20 to 25% faster on every platform with the new CastleVM interpreter.

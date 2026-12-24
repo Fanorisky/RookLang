@@ -10,6 +10,9 @@ std::string baseName(const std::string&);
 std::vector<std::string> typeArguments(const std::string&);
 // The payload type of core.Option<T>, or an empty string for any other type.
 std::string optionItem(const std::string&);
+// The success type of core.Option<T> or core.Result<T, E>, or an empty string.
+std::string successItem(const std::string&);
+bool tuple(const std::string&);
 void substitute(std::string&, const std::map<std::string, std::string>&);
 void substitute(ast::Fn&, const std::map<std::string, std::string>&);
 void substitute(ast::Object&, const std::map<std::string, std::string>&);
@@ -66,6 +69,9 @@ struct Compilation {
         int owner = -1;
     };
     std::vector<Body> bodies;
+    // Function -> one helper per trailing default value. Each helper takes the
+    // receiver and the parameters before its own.
+    std::map<int, std::vector<int>> argumentDefaults;
 
     [[noreturn]] void fail(Loc loc, const std::string& message) const {
         throw Diagnostic(p.files.at(loc.file), loc, message);

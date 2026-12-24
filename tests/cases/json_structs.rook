@@ -38,6 +38,12 @@ struct Page<T> {
 
 struct Link { var next: core.Option<Link> }
 
+struct Mixed {
+    var pair: (Int, String)
+    var spots: [(Float, core.Option<Bool>, (Int, Int))] = []
+    var origin: (Int, Int) = (0, 0)
+}
+
 struct Empty {}
 
 private struct Hidden { var id: Int }
@@ -120,6 +126,12 @@ fn main() {
     expect(encoded(json.encode(need(json.decode<Page<core.Option<Int>>>(sparse)))), sparse)
     assert(match need(json.decode<core.Option<Int>>("null")) { None => true, Some(_) => false }, "null")
     expect(encoded(json.encode(core.Option<Int>.Some(3))), "3")
+
+    let mixed = "{\"pair\":[1,\"a\"],\"spots\":[[0.5,null,[1,2]],[2,true,[3,4]]],\"origin\":[0,0]}"
+    expect(encoded(json.encode(need(json.decode<Mixed>(mixed)))), mixed)
+    expect(encoded(json.encode((1, true))), "[1,true]")
+    expect(text(json.decode<(Int, Int)>("[1]")), "$: expected a JSON array of 2 values")
+    expect(text(json.decode<Mixed>("{\"pair\":[1,2]}")), "$.pair[1]: expected a JSON string")
 
     var chain = "null"
     for i in 0..128 { chain = "{\"next\":" + chain + "}" }

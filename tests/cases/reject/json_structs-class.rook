@@ -1,4 +1,4 @@
-// JSON cannot represent Actor, use a struct, enum, array, Option, Map<String, T> or basic type
+// JSON cannot represent Actor, use a struct, enum, array, tuple, Option, Map<String, T> or basic type
 import json
 class Actor { var id: Int }
 fn main() { json.encode(Actor(1)) }

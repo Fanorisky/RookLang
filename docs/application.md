@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [CLI and projects](toolchain.md) · [Core and collections](collections.md)
 
-The `json`, `fs`, `path`, `env`, `time`, `bytes`, `process`, `thread`, and `http` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, bytecode and native executables.
+The `json`, `regex`, `fs`, `path`, `env`, `time`, `bytes`, `process`, `thread`, `http`, `tcp`, and `websocket` modules ship with the Rook SDK. Import the modules you use. The same APIs are available from source, bytecode and native executables.
 
 ## JSON
 
@@ -61,12 +61,44 @@ fn main() {
 
 This prints `{"name":"Ayu","level":1,"rank":"Gold","guild":null,"scores":[]}`.
 
-- Fields can be `Int`, `Float`, `Float32`, `Bool`, `String`, `json.Value`, structs, arrays, `core.Option<T>`, `collections.Map<String, T>`, and enums without payloads. The compiler rejects other types. JSON names match field and variant names exactly.
+- Fields can be `Int`, `Float`, `Float32`, `Bool`, `String`, `json.Value`, structs, arrays, tuples, `core.Option<T>`, `collections.Map<String, T>`, and enums without payloads. The compiler rejects other types. JSON names match field and variant names exactly. A tuple is a JSON array of the same length.
 - A missing field takes its initial value, or `None` for an option without one. Any other missing field returns `Err`. `null` is valid only for options and `json.Value`. Unknown JSON fields are ignored.
 - An error names the place in the document, as in `$.players[2].level: expected a JSON integer in Int range`.
 - A struct with private fields cannot be converted. A struct with a `constructor` can be encoded but not decoded.
 - `encode<T>(value: T) -> core.Result<String, String>` returns `Err` for a number that is not finite, invalid UTF-8, or more than 128 levels. `decode<T>(text: String)` returns `core.Result<T, String>`.
 - `toValue<T>(value: T) -> core.Result<Value, String>` and `fromValue<T>(value: Value) -> core.Result<T, String>` convert to and from `json.Value`, for documents whose shape is known only in part.
+
+## Regular expressions
+
+```rook
+import regex
+
+fn main() {
+    match regex.compile("(?<name>\\w+)=(?<value>\\d+)") {
+        Ok(pair) => {
+            for found in pair.findAll("hp=20, speed=7") {
+                print("${found.named("name") ?? ""} at ${found.start}: ${found.group(2) ?? ""}")
+            }
+        }
+        Err(message) => assert(false, message)
+    }
+}
+```
+
+`regex.compile(pattern)` and `regex.compileWith(pattern, flags)` return `core.Result<regex.Regex, String>`. An `Err` message gives the position of the mistake. Flags combine `i` to ignore ASCII case, `m` to match `^` and `$` at every line, and `s` to let `.` match a newline. Write each backslash twice in a Rook string.
+
+| Method of `regex.Regex` | Result |
+| --- | --- |
+| `test(text)` | `Bool` indicating whether the pattern matches anywhere |
+| `find(text)` | First match as `core.Option<regex.Match>` |
+| `findAll(text)` | Every match from left to right as `[regex.Match]` |
+| `split(text)` | Text between the matches as `[String]` |
+| `replace(text, template)` | `core.Result<String, String>` with every match replaced. `$1`, `$<1>` and `$<name>` insert a group, `$0` the whole match, and `$$` a dollar sign. An unknown group returns `Err`. |
+| `replaceWith(text, transform)` | `String` in which `transform`, a function from `regex.Match` to `String`, supplies each replacement |
+
+A `Match` has `text`, `start`, and `end`. Positions count Unicode scalar values, like `substring`. `group(index)` and `named(name)` return `core.Option<String>`, which is `None` for a group that did not take part. `regex.escape(text)` returns a pattern that matches the text literally.
+
+Patterns support alternatives, groups `(...)`, `(?:...)` and `(?<name>...)`, classes such as `[a-z]` and `[^,]`, the shorthands `\d \w \s \D \W \S`, the anchors `^ $ \A \z \b \B`, and the quantifiers `* + ? {n} {n,} {n,m}` with a lazy form such as `*?`. `\d` and `\w` match ASCII only. Write a character by code as `\x41`, `\u00e9` or `\u{1F600}`. The time for one search grows linearly with the text, so an untrusted pattern or input cannot cause exponential backtracking. `findAll`, `split` and `replace` search again after every match, which takes quadratic time in the worst case, such as `a*b|a` on a long run of `a`. `--limit` does not count this work, so bound the length of untrusted text. Backreferences and lookaround are rejected for that reason.
 
 ## Files and paths
 
@@ -245,6 +277,99 @@ allows 16 MiB of body, 64 KiB of metadata, 128 header pairs and a 30-second
 transport deadline. A server schedules up to 128 simultaneous exchanges.
 The context limit is 256 active connections. DNS resolution uses up to 16
 background lookups. Rook code runs on the thread that drives the task.
+
+## TCP
+
+`tcp` exchanges raw bytes or lines with any program. This example runs a server and its client in one process. The loop resumes both tasks because neither awaits the other.
+
+```rook
+import core
+import tcp
+
+async fn shout(connection: tcp.Connection) {
+    match await connection.readLine() {
+        Ok(line) => { await connection.writeText("${line ?? ""}!\n") }
+        Err(message) => print(message)
+    }
+}
+
+async fn greet(listener: tcp.Listener) {
+    match await tcp.connect("127.0.0.1", listener.port) {
+        Ok(connection) => {
+            await connection.writeText("hello\n")
+            match await connection.readLine() {
+                Ok(line) => print(line ?? "no answer")
+                Err(message) => print(message)
+            }
+            connection.close()
+        }
+        Err(message) => print(message)
+    }
+    listener.close()
+}
+
+async fn main() {
+    match tcp.listen("127.0.0.1", 0) {
+        Ok(listener) => {
+            let server = tcp.serve(listener, shout)
+            let client = greet(listener)
+            while !server.done() {
+                server.resume()
+                if !client.done() { client.resume() }
+                yield
+            }
+        }
+        Err(message) => assert(false, message)
+    }
+}
+```
+
+| Operation | Result |
+| --- | --- |
+| `tcp.connect(host, port)`, `tcp.connectTLS(host, port)`, `tcp.connectWithCA(host, port, caFile)` | `Task<core.Result<tcp.Connection, String>>` |
+| `tcp.listen(ip, port)`, `tcp.listenTLS(ip, port, cert, key)` | `core.Result<tcp.Listener, String>`. Port zero selects an available port, which `listener.port` holds. |
+| `listener.accept()` | `Task<core.Result<tcp.Connection, String>>` with the next client |
+| `tcp.serve(listener, handler)` | `Task<core.Result<Int, String>>` that runs one handler task per client and returns the number of finished connections after `listener.close()` |
+
+A handler is an `async fn` that takes one connection. `serve` closes the connection when the handler returns. Closing the listener or cancelling the serving task stops the remaining handlers and closes their connections.
+
+A `Connection` has the following methods. Each except `close` returns a task with a `core.Result`.
+
+| Method | Success value |
+| --- | --- |
+| `read(count)` | 1 to `count` bytes as soon as any arrive. Empty `Bytes` means that the peer finished sending. |
+| `readExact(count)` | Exactly `count` bytes. An earlier end returns `Err` and closes the connection. |
+| `readLine()` | `core.Option<String>` without its line ending, and `None` after the last line. A line holds up to 1 MiB. |
+| `write(data)`, `writeText(text)` | Number of bytes, after the operating system accepts all of them |
+| `finish()` | Tells the peer that no more data follows. Reading still works. |
+| `close()` | Closes the connection immediately |
+
+`connection.peer` holds the address and port of the other side. Reads and writes wait without a limit unless you set `connection.timeoutMillis`. A read that times out returns `Err("TCP: timeout")` and leaves the connection usable. Connecting and the TLS handshake have a 30-second limit. TLS follows the certificate rules described for HTTPS.
+
+## WebSocket
+
+Run the [chat server](../examples/chat_server.rook) with `rook run examples/chat_server.rook`. A browser page can join it with `new WebSocket("ws://127.0.0.1:8080")`. In Rook, connect with `await websocket.connect("ws://127.0.0.1:8080")`.
+
+| Operation | Result |
+| --- | --- |
+| `websocket.connect(url)` | `Task<core.Result<websocket.Connection, String>>` for a `ws://` or `wss://` address |
+| `websocket.connectWith(url, headers, caFile)` | The same with request headers and a PEM trust bundle. An empty `caFile` selects the default bundle. |
+| `websocket.serve(listener, handler)` | Runs one handler task per client on a listener from `tcp.listen` or `tcp.listenTLS` |
+| `websocket.upgrade(connection, protocols)` | Answers the handshake on an accepted TCP connection and picks the client's first subprotocol found in `protocols` |
+
+| Connection member | Purpose |
+| --- | --- |
+| `receive()` | Task with `core.Result<websocket.Message, String>`. A message is `Text(value)`, `Binary(data)`, or `Closed(code, reason)`. |
+| `send(text)`, `sendBytes(data)`, `ping()` | Task with `core.Result<Int, String>` |
+| `close()`, `closeWith(code, reason)` | Task that sends a close request and waits up to five seconds for the reply. The reason holds up to 123 bytes. |
+| `target`, `headers`, `protocol` | Request target on the server, headers from the other side with lowercase names, and the chosen subprotocol |
+| `timeoutMillis` | Limit for one `receive`. Zero waits forever. |
+
+`receive` answers pings and close requests, so keep a task receiving on every open connection. A connection that ends without a close request returns `Err`. Messages hold up to 16 MiB, and compression is not supported.
+
+Browsers let any website open a WebSocket to your server. If the server relies on cookies or on being reachable only locally, check `connection.headers.get("origin")` before you trust a client.
+
+A program can hold 256 TCP and WebSocket connections at once. Further clients wait until one closes. These modules need a desktop, server or Android target. Browsers do not allow raw sockets, so a web build cannot connect with them.
 
 ### Run a score service offline
 

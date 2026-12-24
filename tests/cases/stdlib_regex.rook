@@ -1,0 +1,96 @@
+import regex
+import core
+
+fn expect<T>(result: core.Result<T, String>) -> T {
+    match result {
+        Ok(value) => { return value }
+        Err(message) => { assert(false, message) }
+    }
+    return expect<T>(result)
+}
+
+fn rejected(pattern: String, reason: String) {
+    match regex.compile(pattern) {
+        Ok(_) => assert(false, "accepted ${pattern}")
+        Err(message) => assert(message == reason, "${pattern}: ${message}")
+    }
+}
+
+fn first(pattern: String, flags: String, text: String) -> String {
+    match expect(regex.compileWith(pattern, flags)).find(text) {
+        Some(found) => { return found.text }
+        None => { return "<none>" }
+    }
+}
+
+fn joined(parts: [String]) -> String {
+    var output = ""
+    for part in parts { output = output + part + "|" }
+    return output
+}
+
+fn main() {
+    let date = expect(regex.compile("(?<year>\\d{4})-(?<month>\\d\\d)(-(\\d\\d))?"))
+    assert(date.test("on 2026-12"), "match inside text")
+    assert(!date.test("on 26-12"), "no match")
+    match date.find("é→ 2026-12 and 2027-01-02") {
+        Some(found) => {
+            assert(found.text == "2026-12" && found.start == 3 && found.end == 10, "scalar offsets")
+            assert(substring("é→ 2026-12 and", found.start, 7) == found.text, "substring agrees")
+            assert((found.group(1) ?? "") == "2026" && (found.named("month") ?? "") == "12", "groups")
+            assert((found.group(4) ?? "unused") == "unused", "unused group")
+            assert((found.group(9) ?? "none") == "none" && (found.named("day") ?? "none") == "none", "unknown")
+        }
+        None => assert(false, "date")
+    }
+    let all = date.findAll("2026-12 2027-01-02")
+    assert(all.length == 2 && all[1].start == 8 && (all[1].groups[4] ?? "") == "02", "find all")
+    collect()
+    assert(expect(date.replace("2026-12", "$<month>/$1 $$")) == "12/2026 $", "template")
+    match date.replace("2026-12", "$9") {
+        Ok(_) => assert(false, "unknown group")
+        Err(message) => assert(message == "replacement names unknown group 9", message)
+    }
+
+    let comma = expect(regex.compile("\\s*,\\s*"))
+    assert(joined(comma.split("a , b,c,")) == "a|b|c||", "split")
+    assert(joined(comma.split("")) == "|", "split empty text")
+    let words = expect(regex.compile("[a-z]+"))
+    let shout = words.replaceWith("é ab, cde!", fn(m: regex.Match) -> String { return "<${m.text}:${m.start}>" })
+    assert(shout == "é <ab:2>, <cde:6>!", shout)
+    let empty = expect(regex.compile("x*"))
+    assert(expect(empty.replace("aéx", "-")) == "-a-é--", "empty matches")
+
+    assert(first("a+?", "", "aaa") == "a" && first("a{2,}", "", "aaa") == "aaa", "greedy")
+    assert(first("a|ab", "", "ab") == "a" && first("(?:a|ab)$", "", "ab") == "ab", "alternatives")
+    assert(first("rook", "i", "The ROOK") == "ROOK" && first("[^a-z]+", "i", "aB12") == "12", "case")
+    assert(first("^b$", "", "a\nb") == "<none>" && first("^b$", "m", "a\nb") == "b", "lines")
+    assert(first("a.b", "", "a\nb") == "<none>" && first("a.b", "s", "a\nb") == "a\nb", "dot")
+    assert(first("\\bcat\\b", "", "concat cat") == "cat" && first("[é-ü]+", "", "aéü") == "éü", "word")
+    assert(first("\\x41\\u00e9\\u{1F600}", "", "Aé😀") == "Aé😀", "character escapes")
+    assert(first("[]", "", "a") == "<none>" && first("a{,2}", "", "a{,2}") == "a{,2}", "literal braces")
+    assert(first(regex.escape("1+1=(2)?-$"), "", "x1+1=(2)?-$") == "1+1=(2)?-$", "escape")
+
+    var long = "a"
+    for i in 0..12 { long = long + long }
+    assert(!expect(regex.compile("(a*)*b")).test(long), "linear time")
+
+    assert(expect(regex.compile("/a")).test("/a"), "slash")
+    match regex.compileWith("a", "/") {
+        Ok(_) => assert(false, "accepted a flag")
+        Err(message) => assert(message == "unknown flag, use i, m or s", message)
+    }
+    rejected("a(b", "missing ) at character 2")
+    rejected("a)", "unmatched ) at character 2")
+    rejected("[a", "missing ] at character 1")
+    rejected("[z-a]", "invalid character range at character 2")
+    rejected("*a", "nothing to repeat at character 1")
+    rejected("a**", "nothing to repeat at character 3")
+    rejected("(a)\\1", "backreferences are not supported at character 4")
+    rejected("(?=a)", "lookaround is not supported at character 1")
+    rejected("a{1001}", "repeat count exceeds 1000 at character 2")
+    rejected("((a{1000}){1000}){1000}", "pattern is too large")
+    rejected("(?:(?:(?:(?:){1000}){1000}){1000}){1000}", "pattern is too large")
+    rejected("(?<n>a)(?<n>b)", "duplicate group name n at character 8")
+    print("ok")
+}
