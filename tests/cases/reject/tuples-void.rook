@@ -1,0 +1,3 @@
+// expected a value, got Void
+fn f() {}
+fn main() { let p = (1, f()) }

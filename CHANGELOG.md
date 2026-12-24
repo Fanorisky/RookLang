@@ -4,6 +4,7 @@
 
 Existing Rook 2.0 source compiles unchanged.
 
+- Group values in tuples such as `(String, Int)`, read elements with `pair.0`, and unpack them with `let (name, score) = pair`, `for (name, score) in scores`, and `match` patterns.
 - Return an error to the caller with `value()?` on `core.Result<T, E>` and `core.Option<T>`. `await task()?` checks the awaited result.
 - Give trailing parameters of functions, methods, and constructors a default value, as in `fn box(width: Int, height: Int = width)`.
 - Read a `core.Option<T>` with `option ?? fallback`. The fallback runs only when the option is empty.

@@ -249,7 +249,8 @@ class Lower {
             if (op == "<=" || op == ">=")
                 return result("Bool", numeric(Op::LeI, Op::LeF, Op::LeF32));
         }
-        error("operator '" + op + "' is undefined for " + lt + " and " + rt);
+        error("operator '" + op + "' is undefined for " + displayType(lt) + " and " +
+              displayType(rt));
     }
     static std::vector<std::string> paramTypes(const Function& fn, int skip = 0) {
         std::vector<std::string> types;
@@ -368,6 +369,10 @@ class Lower {
         emit(Op::Move, dst, copy(value(e.children[1], item)));
         patch(done);
         return dst;
+    }
+    void checkTuple(const std::string& t, const std::string& size) {
+        if (!tuple(t) || std::to_string(typeArguments(t).size()) != size)
+            error("expected a tuple of " + size + " values, got " + displayType(t));
     }
     // Continue with the success value, or return the failure to the caller.
     int propagate(const Expr& e) {
@@ -639,7 +644,7 @@ class Lower {
             }
             if (int field = c.field(cls, name); field >= 0)
                 return callback(readField(obj, cls, field));
-            if (slot < 0) error(t + " has no method '" + name + "'");
+            if (slot < 0) error(displayType(t) + " has no method '" + name + "'");
             int id = p.classes[cls].methods[slot];
             methodAccess(id);
             args.push_back(obj);
@@ -748,6 +753,18 @@ class Lower {
             bind(pat.token.text, t, false, subject);
             return true;
         }
+        if (pat.kind == E::Tuple) {
+            checkTuple(t, std::to_string(pat.children.size()));
+            bool complete = true;
+            for (size_t i = 0; i < pat.children.size(); ++i) {
+                std::string sub;
+                pattern(pat.children[i], readField(subject, cls, int(i)), failures, false, false,
+                        sub);
+                if (sub != "_") complete = false;
+            }
+            if (complete) key = "_";
+            return complete;
+        }
         if (enumeration) error("unknown variant '" + pat.token.text + "' for " + t);
         if (pat.kind != E::Int && pat.kind != E::Bool && pat.kind != E::String &&
             !(pat.kind == E::Unary && pat.token.text == "-" && pat.children.front().kind == E::Int))
@@ -768,11 +785,11 @@ class Lower {
         else if (cls >= 0 && c.objects[cls]->flavor == Flavor::Enum) {
             for (auto& v : c.objects[cls]->variants)
                 missing.insert(v.name.text);
-        } else if (t == "Int" || t == "String")
+        } else if (t == "Int" || t == "String" || tuple(t))
             missing.insert("_");
         else
             error(t.starts_with("Task<") ? "cannot match " + displayType(t) + ". " + taskHint(t)
-                                         : "match requires an enum, Bool, Int or String");
+                                         : "match requires an enum, tuple, Bool, Int or String");
         std::vector<int> done, failures;
         int result = -1;
         std::string resultType = expected == "*" ? "" : expected;
@@ -914,6 +931,25 @@ class Lower {
             return awaitTask(e);
         case E::Try:
             return propagate(e);
+        case E::Tuple: {
+            auto items = tuple(expected) ? typeArguments(expected) : std::vector<std::string>{};
+            items.resize(x.size());
+            std::vector<int> args;
+            for (size_t i = 0; i < x.size(); ++i) {
+                args.push_back(copy(value(x[i], items[i])));
+                if (items[i].empty()) items[i] = type(args[i]);
+            }
+            auto t = tupleType(items);
+            c.checkType(t, loc);
+            int dst = reg(t);
+            emit(Op::New, dst, -1, -1, p.classId(t), std::move(args));
+            return dst;
+        }
+        case E::Unpack: {
+            int r = value(x[0]);
+            checkTuple(type(r), s);
+            return r;
+        }
         case E::Unary: {
             if (s == "-" && x[0].kind == E::Int && x[0].token.text == "9223372036854775808")
                 return literal("Int", Op::Int, INT64_MIN);
@@ -997,7 +1033,7 @@ class Lower {
                 auto& fn = p.functions[id];
                 return reference(e, paramTypes(fn, 1), fn.result, obj);
             }
-            error(t + " has no field '" + s + "'");
+            error(displayType(t) + " has no field '" + s + "'");
         }
         case E::Index: {
             int obj = value(x[0]);

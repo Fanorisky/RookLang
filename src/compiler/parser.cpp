@@ -118,9 +118,97 @@ class Parser {
             want(")");
             return functionType(eat("->") ? type() : "Void", params);
         }
+        if (eat("(")) {
+            std::vector<std::string> items;
+            do {
+                items.push_back(type());
+            } while (eat(",") && !is(")"));
+            want(")");
+            return items.size() == 1 ? items.front() : tupleType(items);
+        }
         auto name = pathName();
         if (is("<")) name += typeArgs();
         return name;
+    }
+    Expr tuplePattern() {
+        Nest n(*this);
+        Expr pattern{E::Tuple, cur(), {}};
+        want("(");
+        do {
+            pattern.children.push_back(is("(") ? tuplePattern() : Expr{E::Name, id(), {}});
+        } while (eat(",") && !is(")"));
+        want(")");
+        if (pattern.children.size() < 2) error("a tuple pattern needs at least two names");
+        return pattern;
+    }
+    // Declare each name in a tuple pattern from the matching element.
+    void unpack(std::vector<Stmt>& out, const Expr& pattern, const Expr& value, bool mut) const {
+        auto before = out.size();
+        auto& items = pattern.children;
+        Token arity{Kind::Number, std::to_string(items.size()), pattern.token.loc};
+        for (size_t i = 0; i < items.size(); ++i) {
+            Token index{Kind::Number, std::to_string(i), items[i].token.loc};
+            Expr element{E::Member, index, {{E::Unpack, arity, {value}}}};
+            if (items[i].kind == E::Tuple) {
+                unpack(out, items[i], element, mut);
+                continue;
+            }
+            if (items[i].token.text == "_") continue;
+            Stmt s{};
+            s.kind = S::Decl;
+            s.token = items[i].token;
+            s.name = s.token.text;
+            s.mut = mut;
+            s.exprs.push_back(std::move(element));
+            out.push_back(std::move(s));
+        }
+        if (out.size() == before)
+            throw Diagnostic(path, pattern.token.loc, "a tuple pattern must bind a name");
+    }
+    void destructure(std::vector<Stmt>& out) {
+        Stmt s{};
+        s.kind = S::Decl;
+        s.token = ts[at++];
+        auto pattern = tuplePattern();
+        s.name = "$tuple" + std::to_string(out.size());
+        if (eat(":")) s.type = type();
+        want("=");
+        s.exprs.push_back(expression());
+        end();
+        Expr value{E::Name, {Kind::Id, s.name, s.token.loc}, {}};
+        bool mut = s.token.text == "var";
+        out.push_back(std::move(s));
+        unpack(out, pattern, value, mut);
+    }
+    // A parenthesized pattern on a new line starts the next match arm. It does
+    // not call the value of the previous arm.
+    bool nextArm() const {
+        if (!is("(") || cur().loc.line == ts[at - 1].loc.line) return false;
+        int nesting = 0;
+        for (size_t j = at; j + 1 < ts.size(); ++j) {
+            if (ts[j].kind != Kind::Symbol) continue;
+            auto& text = ts[j].text;
+            if (text == "(" || text == "[" || text == "{") ++nesting;
+            if ((text == ")" || text == "]" || text == "}") && --nesting == 0) {
+                auto& next = ts[j + 1];
+                return next.kind != Kind::String &&
+                       (next.text == "=>" ||
+                        (next.text == "if" && next.loc.line == ts[j].loc.line));
+            }
+        }
+        return false;
+    }
+    void element(Expr& e) {
+        Token t = ts[at++];
+        auto dot = t.text.find('.');
+        std::string rest = dot == t.text.npos ? "" : t.text.substr(dot + 1);
+        for (auto text : {t.text.substr(0, dot), rest}) {
+            if (text.empty()) break;
+            if (text.find_first_not_of("0123456789") != text.npos ||
+                (text.size() > 1 && text[0] == '0'))
+                throw Diagnostic(path, t.loc, "expected a tuple element number, got '" + text + "'");
+            e = Expr{E::Member, {Kind::Number, text, t.loc}, {std::move(e)}};
+        }
     }
     void end() {
         if (!eat(";") && !is("}") && cur().kind != Kind::End &&
@@ -211,6 +299,13 @@ class Parser {
         }
         if (eat("(")) {
             auto e = expression();
+            if (eat(",")) {
+                if (is(")")) error("a tuple needs at least two values");
+                Expr tuple{E::Tuple, t, {}};
+                tuple.children.push_back(std::move(e));
+                list(tuple, ")");
+                return tuple;
+            }
             want(")");
             return e;
         }
@@ -250,8 +345,14 @@ class Parser {
                 e = Expr{E::Try, ts[at++], {std::move(e)}};
                 continue;
             }
+            if (nextArm()) break;
             Token t = symbol();
             E kind;
+            if (is(".") && ts[at + 1].kind == Kind::Number) {
+                ++at;
+                element(e);
+                continue;
+            }
             if (eat(".")) {
                 kind = E::Member;
                 t = id();
@@ -286,7 +387,11 @@ class Parser {
         std::vector<Stmt> v;
         while (!eat("}")) {
             if (cur().kind == Kind::End) error("expected '}'");
-            v.push_back(statement());
+            if ((is("let") || is("var")) && ts[at + 1].kind == Kind::Symbol &&
+                ts[at + 1].text == "(")
+                destructure(v);
+            else
+                v.push_back(statement());
         }
         return v;
     }
@@ -329,11 +434,19 @@ class Parser {
             return s;
         } else if (eat("for")) {
             s.kind = S::For;
-            s.name = id().text;
+            std::optional<Expr> pattern;
+            if (is("(")) pattern = tuplePattern();
+            s.name = pattern ? "$item" : id().text;
             want("in");
             s.exprs.push_back(expression());
             if (eat("..")) s.exprs.push_back(expression());
             s.body = block();
+            if (pattern) {
+                std::vector<Stmt> body;
+                unpack(body, *pattern, {E::Name, {Kind::Id, s.name, pattern->token.loc}, {}}, false);
+                std::ranges::move(s.body, std::back_inserter(body));
+                s.body = std::move(body);
+            }
             return s;
         } else if (eat("break"))
             s.kind = S::Break;

@@ -1,0 +1,2 @@
+// expected a tuple of 2 values, got Int
+fn main() { let (a, b) = 5 }

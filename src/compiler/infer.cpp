@@ -175,8 +175,13 @@ class Infer {
             return sig ? sig->result : expected;
         }
         case E::Member: {
-            expression(e.children[0], fn, locals, {}, changed);
+            auto object = expression(e.children[0], fn, locals, {}, changed);
             if (e.token.text == "length") return "Int";
+            if (tuple(object) && e.token.kind == Kind::Number) {
+                auto items = typeArguments(object);
+                for (size_t i = 0; i < items.size(); ++i)
+                    if (e.token.text == std::to_string(i)) return items[i];
+            }
             return expected;
         }
         case E::Index:
@@ -200,6 +205,19 @@ class Infer {
             auto item = successItem(expression(e.children[0], fn, locals, {}, changed));
             return item.empty() ? expected : item;
         }
+        case E::Tuple: {
+            auto wanted = tuple(expected) ? typeArguments(expected) : std::vector<std::string>{};
+            wanted.resize(e.children.size());
+            bool known = true;
+            for (size_t i = 0; i < wanted.size(); ++i) {
+                auto item = expression(e.children[i], fn, locals, wanted[i], changed);
+                if (wanted[i].empty()) wanted[i] = item;
+                known = known && !wanted[i].empty();
+            }
+            return known ? tupleType(wanted) : expected;
+        }
+        case E::Unpack:
+            return expression(e.children[0], fn, locals, {}, changed);
         case E::Array:
         case E::Match:
         case E::Arm:

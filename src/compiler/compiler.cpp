@@ -284,7 +284,7 @@ void Compilation::structHelpers(int id, int depth) {
     if (id < 0 || objects[id]->flavor != ast::Flavor::Struct || copies[id] >= 0) return;
     auto& cls = p.classes[id];
     auto loc = objects[id]->name.loc;
-    if (copies[id] == -2) fail(loc, "recursive struct layout for '" + cls.name + "'");
+    if (copies[id] == -2) fail(loc, "recursive struct layout for '" + displayType(cls.name) + "'");
     if (depth > 128) fail(loc, "struct nesting too deep");
     copies[id] = -2;
     for (auto& field : cls.fields)

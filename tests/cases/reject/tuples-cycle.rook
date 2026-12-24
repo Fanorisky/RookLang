@@ -1,0 +1,3 @@
+// recursive struct layout
+struct A { var next: (A, Int) }
+fn main() {}

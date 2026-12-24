@@ -157,6 +157,31 @@ A loop over an array saves its original length and stops early if the array shri
 
 A loop can also consume a [coroutine](advanced.md#coroutines) that yields values. Breaking out leaves the coroutine suspended. See the [iteration tests](../tests/cases/iteration.rook).
 
+## Tuples
+
+A tuple groups a fixed number of values without declaring a struct.
+
+```rook
+fn divide(a: Int, b: Int) -> (Int, Int) {
+    return (a / b, a % b)
+}
+
+fn main() {
+    let (quotient, rest) = divide(17, 5)
+    print("${quotient} remainder ${rest}")
+
+    let scores = [("Rani", 4), ("Budi", 7)]
+    for (name, score) in scores { print("${name}: ${score}") }
+
+    let best = scores[1]
+    assert(best.0 == "Budi" && best.1 == 7, "elements by position")
+}
+```
+
+A tuple type such as `(String, Int)` lists at least two element types. Read or assign an element by its position, starting at `.0`. Tuples copy on assignment and compare by contents, like [structs](advanced.md#structs-and-operators).
+
+`let`, `var`, and `for` accept a pattern of names. Use `_` to skip an element and nest parentheses for nested tuples, as in `let (id, (x, _)) = item`. The pattern must match the size of the tuple and bind at least one name. To check the elements, use a tuple pattern in a [match expression](advanced.md#enums-and-pattern-matching).
+
 ## Classes and methods
 
 ```rook

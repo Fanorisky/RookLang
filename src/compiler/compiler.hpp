@@ -12,6 +12,7 @@ std::vector<std::string> typeArguments(const std::string&);
 std::string optionItem(const std::string&);
 // The success type of core.Option<T> or core.Result<T, E>, or an empty string.
 std::string successItem(const std::string&);
+bool tuple(const std::string&);
 void substitute(std::string&, const std::map<std::string, std::string>&);
 void substitute(ast::Fn&, const std::map<std::string, std::string>&);
 void substitute(ast::Object&, const std::map<std::string, std::string>&);
