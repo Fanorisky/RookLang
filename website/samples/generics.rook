@@ -1,0 +1,12 @@
+class Box<T> {
+    var item: T
+    fn map<U>(f: fn(T) -> U) -> Box<U> {
+        return Box<U>(f(this.item))
+    }
+}
+
+fn main() {
+    let count = Box(12)
+    let label = count.map(fn(n: Int) -> String { return "Count ${n}" })
+    print(label.item)
+}
