@@ -33,7 +33,7 @@ Project project(fs::path input, const ProjectOptions& pkgOpts);
 void init(const fs::path& dir, const std::string& kind);
 void packages(const std::string& cmd, const std::string& arg);
 
-void pkgSearch(const std::string& query);
+void pkgSearch(const std::string& query, bool offline);
 void pkgAdd(const std::string& spec, const std::optional<std::string>& alias, bool offline);
 void pkgRemove(const std::string& aliasOrName);
 void pkgList();

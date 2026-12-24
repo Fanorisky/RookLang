@@ -1,0 +1,2 @@
+// operator '&' is undefined for Float and Int
+fn main() { print(1.5 & 1) }

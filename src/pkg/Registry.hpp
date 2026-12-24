@@ -21,6 +21,7 @@ class Registry {
 
   public:
     explicit Registry(const std::filesystem::path& index);
+    explicit Registry(const std::string& text);
     void search(std::string_view query, std::ostream& out) const;
     const Release& resolve(std::string_view request) const;
 };

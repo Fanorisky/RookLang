@@ -20,7 +20,20 @@ fn main() {
 }
 ```
 
-`core.Option<T>` has two variants, `Some(value)` and `None`. Use `core.valueOr(option, fallback)` for a ready value. Use `core.orElse(option, fallback)` with a function of type `fn() -> T` to compute the fallback only when the option is empty. `core.mapOption(option, transform)` changes the contents of `Some` and preserves `None`.
+`core.Option<T>` has two variants, `Some(value)` and `None`. Use `option ?? fallback` to read the value or supply another one.
+
+```rook
+import collections as c
+
+fn main() {
+    let scores = c.Map<String, Int>()
+    scores.set("rani", 4)
+    let total = (scores.get("rani") ?? 0) + (scores.get("budi") ?? 10)
+    assert(total == 14, "one stored score and one fallback")
+}
+```
+
+The fallback has type `T` and runs only when the option is empty. In a chain such as `a ?? b ?? 0`, every operand except the last is an option. The operator binds looser than arithmetic, so parenthesize it inside a sum. `core.valueOr(option, fallback)` always evaluates its fallback. `core.orElse(option, fallback)` takes a function of type `fn() -> T`. `core.mapOption(option, transform)` changes the contents of `Some` and preserves `None`.
 
 When a caller needs a reason for failure, return `core.Result<T, E>`. Its variants are `Ok(value)` and `Err(error)`. The function `core.mapResult(result, transform)` transforms a successful value and passes an error through unchanged.
 
@@ -43,7 +56,6 @@ fn main() {
 ## Queues and ordered maps
 
 ```rook
-import core
 import collections as c
 
 fn main() {
@@ -54,8 +66,8 @@ fn main() {
     cost.set("jump", 2)
     cost.set("dash", 4)
     while queue.size() > 0 {
-        let action = core.valueOr(queue.pop(), "")
-        print("${action} ${core.valueOr(cost.get(action), 0)}")
+        let action = queue.pop() ?? ""
+        print("${action} ${cost.get(action) ?? 0}")
     }
 }
 ```

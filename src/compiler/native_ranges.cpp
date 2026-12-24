@@ -1,5 +1,6 @@
 #include "native_flow.hpp"
 #include <algorithm>
+#include <bit>
 #include <deque>
 
 namespace rook::native {
@@ -30,6 +31,18 @@ int64_t bound(const FunctionPlan& plan, const Ins& i, const Bounds& input) {
         if (i.op == Op::ModI) return y > 0 ? std::min(x, y - 1) : unknown;
         return x;
     }
+    case Op::AndI: {
+        int64_t x = input[i.b], y = input[i.c];
+        return x < 0 ? y : y < 0 ? x : std::min(x, y);
+    }
+    case Op::OrI:
+    case Op::XorI: {
+        int64_t x = input[i.b], y = input[i.c];
+        if (x < 0 || y < 0) return unknown;
+        return int64_t((uint64_t(1) << std::bit_width(uint64_t(x | y))) - 1);
+    }
+    case Op::ShrI:
+        return input[i.b];
     default:
         return unknown;
     }
@@ -94,6 +107,8 @@ void proveRanges(const Function& f, const Uses& uses, FunctionPlan& plan) {
                 plan.proven[pc] = plan.array(array) && regs[index] >= 0 &&
                                   uint64_t(regs[index]) < plan.arrays[array].length;
             }
+            if (i.op == Op::ShlI || i.op == Op::ShrI)
+                plan.proven[pc] = regs[i.c] >= 0 && regs[i.c] <= 63;
             if (writes(i.op) && i.a >= 0) {
                 regs[i.a] = bound(plan, i, regs);
                 if (i.op == Op::AddI || i.op == Op::MulI) plan.proven[pc] = regs[i.a] >= 0;

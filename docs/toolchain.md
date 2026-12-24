@@ -76,13 +76,14 @@ A platform is an executable named `rook-platform-NAME` next to `rook`. Rook comp
 
 ## Packages
 
-Rook supports the SDK package registry, direct Git dependencies and local libraries. Every remote package must be a valid Rook library (`"type": "library"`) that passes static compilation and type-checking during admission; no package code or build script runs during installation.
+Rook supports a package registry, direct Git dependencies and local libraries. Every remote package must be a valid Rook library (`"type": "library"`) that passes static compilation and type-checking during admission; no package code or build script runs during installation.
 
 ### Registry
 
-The SDK includes a versioned snapshot of the official catalog. Search works
-without a project or a network connection. Try the included scoreboard
-library in a new application.
+Browse the [package list](https://fanorisky.github.io/RookLang/packages.html)
+or search from the command line. Try the scoreboard library in a new
+application. The SDK includes it, so these commands also work without a
+network connection.
 
 ```sh
 rook search score --offline
@@ -114,16 +115,48 @@ for scoreboard and the [native packages](plugins.md) mathx, sqlite and box2d.
 Each works offline with an empty package cache. Native builds also require a
 local toolchain and explicit trust.
 
-The catalog lives in `registry/index.json` in the Rook repository and is
-installed under `share/rook/registry`. To try a new catalog, set
-`ROOK_REGISTRY` to its local JSON file. Use only trusted catalogs.
-To submit a library, run `rook package verify` in a clean checkout of the
-published commit. Add a record under `releases` in the schema 1 index
-with the library name, SemVer version, description, canonical
-`github:Owner/Repo` source, 40-character commit and the `sha256:...`
-integrity value from verification. Submit that change for review.
-Each name has one Git source. Versions with equal SemVer precedence are
-rejected. A new SDK includes the approved metadata at build time.
+From Rook 2.1, `rook search` and `rook add registry:NAME` first fetch the
+current catalog from the Rook website with Git. If that fails, they print a
+warning and use the last downloaded copy, or the copy in the SDK. With
+`--offline`, they use only the SDK copy, installed under
+`share/rook/registry`. Rook 2.0 always uses the SDK copy.
+
+To use another catalog, set `ROOK_REGISTRY` to a local JSON file or to the
+`https://` address of a Git repository with `index.json` at its root. Use only
+trusted catalogs.
+
+### Publish a package
+
+1. Push the library to a public GitHub repository. Set its SemVer `version` in
+   `rook.json`, commit, and tag the commit.
+2. Run `rook package verify` in a clean checkout of that commit. It checks the
+   library and prints its `sha256:...` tree hash.
+3. Add a record to
+   [registry/index.json](https://github.com/Fanorisky/RookLang/edit/main/registry/index.json)
+   and open a pull request.
+
+```json
+{
+  "name": "noise",
+  "version": "1.0.0",
+  "description": "Seeded 2D noise for terrain",
+  "source": "github:you/rook-noise",
+  "commit": "<40-character commit>",
+  "integrity": "sha256:<hash from verify>"
+}
+```
+
+- Use the library name from `rook.json`, in lowercase. A name belongs to the
+  repository that registered it first.
+- Keep records sorted by name, then from the oldest version to the newest.
+- Add `"native": true` when the library has a `native` section.
+- A published version is permanent. Release a new version to fix a mistake.
+
+The pull request check installs each new release from its repository and compares
+the commit, hash, name and version. It never runs package code. A maintainer
+reviews the request, and the package appears on the website after the merge.
+To run the check yourself, use
+`python3 tools/check-registry.py --rook build/rook --base origin/main`.
 
 ### Manifest fields (`rook.json`)
 

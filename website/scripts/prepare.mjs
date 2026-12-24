@@ -1,4 +1,5 @@
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, copyFile, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -49,12 +50,44 @@ async function writePage(source, dest, description) {
   return { title, text: plain(md) }
 }
 
+// rook fetches this repository over plain static HTTP, so Pages needs no Git server.
+async function publishRegistry() {
+  const source = path.join(root, 'registry/index.json')
+  const folder = path.join(site, 'public/registry')
+  const repository = path.join(site, 'public/registry.git')
+  await mkdir(folder, { recursive: true })
+  await copyFile(source, path.join(folder, 'index.json'))
+  await rm(repository, { recursive: true, force: true })
+  const date = '2000-01-01T00:00:00Z'
+  const env = {
+    ...process.env,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+    GIT_AUTHOR_NAME: 'Rook registry', GIT_AUTHOR_EMAIL: 'registry@rook.invalid', GIT_AUTHOR_DATE: date,
+    GIT_COMMITTER_NAME: 'Rook registry', GIT_COMMITTER_EMAIL: 'registry@rook.invalid', GIT_COMMITTER_DATE: date
+  }
+  const git = (args, input) => execFileSync('git', args, { cwd: root, env, input, encoding: 'utf8' }).trim()
+  git(['init', '--bare', '--quiet', '--template=', '--initial-branch=main', repository])
+  const store = '--git-dir=' + repository
+  const blob = git([store, 'hash-object', '-w', '--no-filters', source])
+  const tree = git([store, 'mktree'], `100644 blob ${blob}\tindex.json\n`)
+  const commit = git([store, 'commit-tree', tree, '-m', 'Publish the registry'])
+  git([store, 'update-ref', 'refs/heads/main', commit])
+  git([store, 'update-server-info'])
+  return JSON.parse(await readFile(source, 'utf8')).releases
+}
+
 await mkdir(path.join(site, 'documentation'), { recursive: true })
 await mkdir(path.join(site, 'public/generated'), { recursive: true })
 
+const releases = await publishRegistry()
+
 const index = [
   { title: 'Rook', url: '/', summary: 'A typed language for applications and games.', haystack: 'rook language castlevm c11' },
-  { title: 'Build from source', url: '/download.html', summary: 'Build Rook on Linux, macOS, and Windows.', haystack: 'build download source linux macos windows' },
+  { title: 'Language tour', url: '/tour.html', summary: 'Short Rook programs with their output.', haystack: 'tour learn examples enum match struct class generics closure coroutine async json comptime test http server' },
+  { title: 'Games', url: '/games.html', summary: 'Play Moonkeep and see games made with Castrel Engine.', haystack: 'games castrel moonkeep neon relay citadel cloudstep workshop play demo' },
+  { title: 'Packages', url: '/packages.html', summary: 'Find Rook packages and publish your own.', haystack: ('packages registry library publish add ' + releases.map((item) => item.name + ' ' + item.description).join(' ')).toLowerCase() },
+  { title: 'Download', url: '/download.html', summary: 'Get the Linux SDK or build Rook from source.', haystack: 'install build download source sdk linux macos windows' },
   { title: 'Targets', url: '/targets.html', summary: 'CastleVM, C11, desktop hosts, Castrel game targets, and later platforms.', haystack: 'targets castlevm c11 linux macos windows cygwin web android emulator ios later wasm' },
   { title: 'Documentation', url: '/documentation/', summary: 'Rook manuals for the language, tools, plugins, and embedding.', haystack: 'documentation manuals' }
 ]

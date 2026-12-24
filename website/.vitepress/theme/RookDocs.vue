@@ -1,37 +1,46 @@
 <script setup>
 import { withBase } from 'vitepress'
-import RookIcon from './RookIcon.vue'
+
+const groups = [
+  { title: 'Learn the language', pages: [
+    ['/tour.html', 'Language tour', 'Short programs with their output'],
+    ['/documentation/language.html', 'Language guide', 'Types, functions, control flow, classes and imports'],
+    ['/documentation/advanced.html', 'Advanced features', 'Matching, generics, traits, coroutines, async and macros']
+  ] },
+  { title: 'Use the libraries', pages: [
+    ['/documentation/collections.html', 'Collections', 'Arrays, maps, queues, Option and Result'],
+    ['/documentation/application.html', 'Application libraries', 'JSON, files, processes and HTTP']
+  ] },
+  { title: 'Build projects', pages: [
+    ['/documentation/toolchain.html', 'Projects and tools', 'Packages, tests, debugging, native builds and editors'],
+    ['/targets.html', 'Targets', 'Where Rook programs run and how each target was tested'],
+    ['/documentation/sdk.html', 'Linux SDK', 'What the SDK archive contains']
+  ] },
+  { title: 'Work with C and C++', pages: [
+    ['/documentation/plugins.html', 'Native plugins', 'Typed Rook bindings for native code'],
+    ['/documentation/embedding.html', 'Embedding', 'Host the compiler or CastleVM in your application']
+  ] }
+]
 </script>
 
 <template>
   <main>
     <section class="page-hero">
-      <div class="site-wrap">
+      <div class="wrap">
         <h1>Documentation</h1>
-        <p>Start with the language guide, then the command-line tools. Native plugins, embedding, and the target map have their own pages.</p>
+        <p>New to Rook? Take the <a :href="withBase('/tour.html')">language tour</a>, then read the guides in order.</p>
       </div>
     </section>
     <section class="band">
-      <div class="site-wrap docs-grid">
-        <section>
-          <h2><span class="icon-tile"><RookIcon name="book" /></span> Language</h2>
-          <a :href="withBase('/documentation/language.html')">Language guide</a>
-          <a :href="withBase('/documentation/collections.html')">Collections and Option</a>
-          <a :href="withBase('/documentation/advanced.html')">Advanced features</a>
-          <a :href="withBase('/documentation/application.html')">Application libraries</a>
-        </section>
-        <section>
-          <h2><span class="icon-tile"><RookIcon name="tools" /></span> Tools</h2>
-          <a :href="withBase('/documentation/toolchain.html')">Projects and tools</a>
-          <a :href="withBase('/documentation/plugins.html')">Native plugins</a>
-          <a :href="withBase('/documentation/sdk.html')">Linux SDK</a>
-        </section>
-        <section>
-          <h2><span class="icon-tile"><RookIcon name="castlevm" /></span> Hosts</h2>
-          <a :href="withBase('/targets.html')">Targets</a>
-          <a :href="withBase('/documentation/embedding.html')">Embedding Rook and CastleVM</a>
-          <a :href="withBase('/download.html')">Build from source</a>
-          <a :href="withBase('/changelog.html')">Changelog</a>
+      <div class="wrap docs">
+        <section v-for="group in groups" :key="group.title">
+          <h2>{{ group.title }}</h2>
+          <ul>
+            <li v-for="[href, name, text] in group.pages" :key="href">
+              <a :href="withBase(href)">{{ name }}</a>
+              <span>{{ text }}</span>
+            </li>
+          </ul>
         </section>
       </div>
     </section>

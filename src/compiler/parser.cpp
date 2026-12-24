@@ -127,14 +127,34 @@ class Parser {
             cur().loc.line == ts[at - 1].loc.line)
             error("expected ';' or newline");
     }
+    // Adjacent '>' tokens form a shift here. Type arguments consume them singly.
+    Token symbol() const {
+        Token t = cur();
+        if (!is(">")) return t;
+        auto& next = ts[at + 1];
+        if (next.kind == Kind::Symbol && (next.text == ">" || next.text == ">=") &&
+            next.loc.line == t.loc.line && next.loc.column == t.loc.column + 1)
+            t.text += next.text;
+        return t;
+    }
+    void skipSymbol() { at += symbol().text.starts_with(">>") ? 2 : 1; }
+    static constexpr int fallbackLevel = 5, unaryLevel = 12;
     int prec() const {
-        if (is("||")) return 1;
-        if (is("&&")) return 2;
-        if (is("==") || is("!=")) return 3;
-        if (is("<") || is(">") || is("<=") || is(">=")) return 4;
-        if (is("+") || is("-")) return 5;
-        if (is("*") || is("/") || is("%")) return 6;
+        if (cur().kind != Kind::Symbol) return 0;
+        constexpr std::pair<std::string_view, int> levels[] = {
+            {"||", 1}, {"&&", 2}, {"==", 3}, {"!=", 3},  {"<", 4},   {">", 4},  {"<=", 4},
+            {">=", 4}, {"??", 5}, {"|", 6},  {"^", 7},   {"&", 8},   {"<<", 9}, {">>", 9},
+            {"+", 10}, {"-", 10}, {"*", 11}, {"/", 11},  {"%", 11}};
+        auto text = symbol().text;
+        for (auto& [op, level] : levels)
+            if (op == text) return level;
         return 0;
+    }
+    bool assignment() const {
+        constexpr std::string_view forms[] = {"=",  "+=", "-=", "*=",  "/=", "%=",
+                                              "&=", "|=", "^=", "<<=", ">>="};
+        return cur().kind == Kind::Symbol &&
+               std::ranges::find(forms, symbol().text) != std::end(forms);
     }
     void list(Expr& e, const char* close) {
         if (!is(close)) do {
@@ -171,7 +191,7 @@ class Parser {
     }
     Expr primary() {
         Token t = cur();
-        if (eat("await")) return {E::Await, t, {expression(7)}};
+        if (eat("await")) return {E::Await, t, {expression(unaryLevel)}};
         if (eat("match")) return match(t);
         if (eat("comptime")) {
             want("(");
@@ -198,7 +218,7 @@ class Parser {
             list(e, "]");
             return e;
         }
-        if (eat("-") || eat("!")) return {E::Unary, t, {expression(7)}};
+        if (eat("-") || eat("!") || eat("~")) return {E::Unary, t, {expression(unaryLevel)}};
         if (eat("true") || eat("false")) return {E::Bool, t, {}};
         if (t.kind == Kind::Number) {
             ++at;
@@ -224,7 +244,7 @@ class Parser {
                 e.token.text += typeArgs();
                 continue;
             }
-            Token t = cur();
+            Token t = symbol();
             E kind;
             if (eat(".")) {
                 kind = E::Member;
@@ -246,8 +266,10 @@ class Parser {
                 want("]");
             } else if (kind == E::Binary) {
                 int level = prec();
-                ++at;
-                parent.children.push_back(expression(level + 1));
+                skipSymbol();
+                // A fallback chain groups to the right, so each step sees an Option.
+                parent.children.push_back(
+                    expression(level == fallbackLevel ? level : level + 1));
             }
             e = std::move(parent);
         }
@@ -318,9 +340,10 @@ class Parser {
                 eat(";");
                 return s;
             }
-            if (is("=") || is("+=") || is("-=") || is("*=") || is("/=") || is("%=")) {
+            if (assignment()) {
                 s.kind = S::Assign;
-                s.token = ts[at++];
+                s.token = symbol();
+                skipSymbol();
                 s.exprs.push_back(expression());
             }
         }
@@ -376,16 +399,17 @@ class Parser {
     }
     Fn operatorMethod(bool over) {
         Fn f{};
-        f.name = cur();
+        f.name = symbol();
         f.overrideMethod = over;
         int level = prec();
-        bool logical = is("!");
-        if ((level < 3 && !logical) || is("!=")) error("unsupported operator, use == for equality");
-        ++at;
+        bool logical = is("!"), complement = is("~");
+        if ((level < 3 && !logical && !complement) || level == fallbackLevel || is("!="))
+            error("unsupported operator, use == for equality");
+        skipSymbol();
         parameters(f);
-        if (f.params.empty() && (logical || f.name.text == "-"))
+        if (f.params.empty() && (logical || complement || f.name.text == "-"))
             f.name.text = "$unary" + f.name.text;
-        else if (f.params.size() == 1 && !logical)
+        else if (f.params.size() == 1 && !logical && !complement)
             f.name.text = "$binary" + f.name.text;
         else
             error("wrong operator arity");
@@ -471,9 +495,11 @@ class Parser {
                 Field field{};
                 field.access = access;
                 field.name = id();
-                want(":");
-                field.type = type();
-                if (eat("=")) field.init = expression();
+                if (eat(":")) field.type = type();
+                if (eat("="))
+                    field.init = expression();
+                else if (field.type.empty())
+                    error("field '" + field.name.text + "' needs a type or an initial value");
                 end();
                 obj.fields.push_back(std::move(field));
             } else {
