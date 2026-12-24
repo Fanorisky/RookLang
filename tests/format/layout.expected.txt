@@ -56,3 +56,13 @@ interface I {
 }
 extern plugin "x" { fn q(a: Int) -> Int }
 private macro fn tw(x) => x + x
+fn load(a: Int, b: Int = a * 2, f: fn(Int) -> Int = fn(x: Int) -> Int { return x }) -> core.Result<(Int, String), String> {
+    let (x, (_, y)) = get(a)?.pair
+    var (p, q) = (1, [(2, "a")])
+    for (i, name) in items { use((i, name)) }
+    print(p.0.name, q.0 .1, n(a)? ?, first(a)? ?? 0)
+    match (x, y) {
+        (1, _) => one()
+        (_, n) if n > 2 => { return (n, await go()?) }
+    }
+}
