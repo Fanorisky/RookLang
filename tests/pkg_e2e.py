@@ -1403,7 +1403,35 @@ def scenario_24_online_registry():
             sb.rook("search", env_extra={"ROOK_REGISTRY": url}, expect_ok=False)
 
 
+def scenario_25_manifest_edited_during_resolution():
+    if os.name == "nt":
+        return
+    with tempfile.TemporaryDirectory(prefix="rook_s25_") as tmp:
+        env = Sandbox(Path(tmp))
+        env.host.publish_files("dev", "late", {
+            "rook.json": make_lib_manifest("late"),
+            "src/lib.rook": "fn one() -> Int { return 1 }\n",
+        })
+        env.rook("new", "app")
+        manifest = env.work / "app/rook.json"
+        edited = manifest.read_text() + "\n"
+        tools = Path(tmp) / "tools"
+        tools.mkdir()
+        git = tools / "git"
+        git.write_text(f"#!/bin/sh\nprintf '%s' \"$EDITED\" > '{manifest}'\n"
+                       f"exec '{shutil.which('git')}' \"$@\"\n")
+        git.chmod(0o755)
+        failed = env.rook("add", "github:dev/late", cwd=env.work / "app", expect_ok=False,
+                          env_extra={"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+                                     "EDITED": edited})
+        assert_err_code(failed, "RPKG001", "run the command again")
+        assert manifest.read_text() == edited
+        assert not (env.work / "app/rook.lock").exists()
+        env.rook("add", "github:dev/late", cwd=env.work / "app")
+
+
 SCENARIOS = [
+    ("25_manifest_edited_during_resolution", scenario_25_manifest_edited_during_resolution),
     ("24_online_registry", scenario_24_online_registry),
     ("23_registry", scenario_23_registry),
     ("01_valid_library_lifecycle", scenario_01_valid_library_lifecycle),

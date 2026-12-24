@@ -115,7 +115,7 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
     // Check known fields' types and reject unexpected types cleanly
     static const std::set<std::string> allowedKeys = {
         "name", "entry", "version", "type", "rook", "dependencies", "description", "license",
-        "authors", "repository", "homepage", "native"};
+        "authors", "repository", "homepage", "native", "platforms"};
     for (const auto& [key, val] : raw.items()) {
         if (!allowedKeys.contains(key)) {
             throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
@@ -212,6 +212,20 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
     if (raw.contains("native"))
         m.native = parseNative(raw.at("native").dump(), manifestRoot, m.versionRaw.value_or(""));
 
+    if (raw.contains("platforms")) {
+        const auto& entries = raw.at("platforms");
+        if (!entries.is_object())
+            throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
+                                    "field 'platforms' must be a JSON object");
+        for (const auto& [platform, settings] : entries.items()) {
+            if (!settings.is_object())
+                throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
+                                        "settings for platform '" + platform +
+                                            "' must be a JSON object");
+            m.platforms.emplace(platform, settings.dump());
+        }
+    }
+
     // 5. "rook"
     if (raw.contains("rook")) {
         if (!raw.at("rook").is_string()) {
@@ -288,7 +302,8 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
 }
 
 Manifest Manifest::loadFromFile(const fs::path& manifestFile, ManifestRole role,
-                                std::string_view repoContext, bool checkEntryOnDisk) {
+                                std::string_view repoContext, bool checkEntryOnDisk,
+                                std::string* source) {
     struct stat st {};
     if (::lstat(manifestFile.string().c_str(), &st) != 0) {
         if (role == ManifestRole::GitLibrary || !repoContext.empty()) {
@@ -328,17 +343,19 @@ Manifest Manifest::loadFromFile(const fs::path& manifestFile, ManifestRole role,
     if (checkEntryOnDisk) {
         m.validateEntryOnDisk(pkgRoot, repoContext);
     }
+    if (source) *source = std::move(content);
     return m;
 }
 
 Manifest Manifest::loadFromDir(const fs::path& packageRoot, ManifestRole role,
-                               std::string_view repoContext, bool checkEntryOnDisk) {
+                               std::string_view repoContext, bool checkEntryOnDisk,
+                               std::string* source) {
     std::error_code ec;
     if (!fs::exists(packageRoot, ec) || !fs::is_directory(packageRoot, ec)) {
         throw makeManifestError(ErrorCode::RPKG001, "Package directory not found", repoContext,
                                 "directory does not exist: " + packageRoot.string());
     }
-    return loadFromFile(packageRoot / "rook.json", role, repoContext, checkEntryOnDisk);
+    return loadFromFile(packageRoot / "rook.json", role, repoContext, checkEntryOnDisk, source);
 }
 
 fs::path Manifest::validateEntryOnDisk(const fs::path& packageRoot,
@@ -448,6 +465,8 @@ std::string Manifest::toJsonString() const {
     }
     out["dependencies"] = std::move(deps);
     for (auto& [_, c] : native) out["native"].push_back(Json::parse(c.metadata));
+    for (auto& [platform, settings] : platforms)
+        out["platforms"][platform] = Json::parse(settings);
     return out.dump(2) + "\n";
 }
 

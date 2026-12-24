@@ -395,6 +395,17 @@ void testManifestParsingValidationAndSerialization() {
     auto serialized2 = reparsed.toJsonString();
     check(serialized1 == serialized2, "manifest deterministic serialization stability");
 
+    const auto targeted = Manifest::parseJson(
+        R"({"name":"a","entry":"src/main.rook","platforms":{"android":{"id":"org.a"}}})");
+    check(targeted.platforms.at("android") == R"({"id":"org.a"})", "platform settings");
+    check(Manifest::parseJson(targeted.toJsonString()).platforms == targeted.platforms,
+          "platform settings round trip");
+    expectPkgError([] { Manifest::parseJson(R"({"name":"a","entry":"a.rook","platforms":[]})"); },
+                   ErrorCode::RPKG002, "platforms must be an object");
+    expectPkgError(
+        [] { Manifest::parseJson(R"({"name":"a","entry":"a.rook","platforms":{"android":1}})"); },
+        ErrorCode::RPKG002, "platform settings must be an object");
+
     // Dependency edits keep every other field, its order and its spelling
     const std::string metadataJson = R"({
   "license": "MIT",

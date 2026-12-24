@@ -60,7 +60,7 @@ target_link_libraries(rook_pkg PUBLIC rook_compiler nlohmann_json::nlohmann_json
 target_compile_definitions(rook_pkg PUBLIC ROOK_VERSION="${PROJECT_VERSION}")
 
 add_executable(rook src/cli/native.cpp src/cli/plugins.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp
-    src/cli/watch.cpp)
+    src/cli/watch.cpp src/cli/platform.cpp)
 target_link_libraries(rook PRIVATE rook_compiler rook_pkg nlohmann_json::nlohmann_json)
 if(WIN32)
     target_link_libraries(rook PRIVATE ws2_32 bcrypt)
@@ -81,8 +81,10 @@ target_compile_definitions(rook PRIVATE
     ROOK_NATIVE_FLAGS="${native_flags}"
     ROOK_EXTRA_MODULES="${ROOK_EXTRA_MODULES}"
     ROOK_GAME_TEMPLATE="${ROOK_GAME_TEMPLATE}"
+    ROOK_PLATFORM_TOOLS="${ROOK_PLATFORM_TOOLS}"
     ROOK_CC="${CMAKE_C_COMPILER}"
     ROOK_CXX="${CMAKE_CXX_COMPILER}"
+    ROOK_BINDIR="${CMAKE_INSTALL_BINDIR}"
     ROOK_LIBDIR="${CMAKE_INSTALL_LIBDIR}"
     ROOK_DATADIR="${CMAKE_INSTALL_DATADIR}"
     ROOK_SANITIZE=$<BOOL:${ROOK_SANITIZE}>)

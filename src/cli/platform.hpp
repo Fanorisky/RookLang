@@ -1,0 +1,16 @@
+#pragma once
+#include "project.hpp"
+
+namespace rook::cli {
+// A platform target such as "android" is built by a tool from the SDK. Host tuples have dashes.
+bool isPlatform(const std::string& target);
+struct PlatformOptions {
+    bool release = false;
+    fs::path output;
+    std::vector<std::string> args{};
+    bool offline = false;
+};
+int runPlatform(const std::string& command, const std::string& platform, const Project&,
+                const Program&, const PlatformOptions&);
+int doctor(const std::string& platform);
+} // namespace rook::cli
