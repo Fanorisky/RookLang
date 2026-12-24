@@ -70,9 +70,9 @@ rook run my_game --target android
 rook build my_game --target android --release
 ```
 
-`rook doctor` without a name checks every platform of the SDK. Arguments after `--` go to the platform tool. Settings come from the `platforms` field of `rook.json`, whose fields each platform defines. Rook 2.0 rejects this field, so add `"rook": "^2.1.0"` to a project that uses it.
+`rook doctor` without a name checks every platform of the SDK. Arguments after `--` go to the platform tool. Settings come from the `platforms` field of `rook.json`, whose fields each platform defines. Rook 2.0.0 rejects this field.
 
-A platform is an executable named `rook-platform-NAME` next to `rook`. Rook compiles the project, writes `game.rbc` and `project.json` to a temporary directory and starts the tool with `build DIR` or `run DIR`, followed by the arguments after `--`. `project.json` holds `format` (1), `rook`, `name`, `version`, `root`, `assets`, `output`, `release`, `plugins` and the platform's `config`. The tool's exit code becomes the exit code of `rook`. Set `ROOK_PLATFORM_TOOLS` to load tools from another directory.
+A platform is an executable named `rook-platform-NAME` next to `rook`. Rook compiles the project, writes `game.rbc` and `project.json` to a temporary directory and starts the tool with `build DIR` or `run DIR`, followed by the arguments after `--`. `project.json` holds `format` (1), `rook`, `name`, `version`, `root`, `assets`, `output`, `release`, `offline`, `plugins` and the platform's `config`. A tool must not use the network when `offline` is true. The tool's exit code becomes the exit code of `rook`. Set `ROOK_PLATFORM_TOOLS` to load tools from another directory.
 
 ## Packages
 

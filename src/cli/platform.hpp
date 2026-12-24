@@ -8,6 +8,7 @@ struct PlatformOptions {
     bool release = false;
     fs::path output;
     std::vector<std::string> args{};
+    bool offline = false;
 };
 int runPlatform(const std::string& command, const std::string& platform, const Project&,
                 const Program&, const PlatformOptions&);

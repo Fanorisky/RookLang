@@ -91,6 +91,7 @@ int runPlatform(const std::string& command, const std::string& platform, const P
         {"assets", utf8(fs::absolute(proj.assets()))},
         {"output", options.output.empty() ? "" : utf8(fs::absolute(options.output))},
         {"release", options.release},
+        {"offline", options.offline},
         {"plugins", plugins},
         {"config", config == proj.platforms.end() ? nlohmann::ordered_json::object()
                                                   : nlohmann::ordered_json::parse(config->second)}};
@@ -109,7 +110,7 @@ int doctor(const std::string& platform) {
     int result = 0;
     for (auto& name : platforms()) {
         std::cout << "\n" << name << std::endl;
-        result = std::max(result, runForeground({tool(name), "doctor"}));
+        if (runForeground({tool(name), "doctor"}) != 0) result = 1;
     }
     return result;
 }

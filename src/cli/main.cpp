@@ -342,7 +342,7 @@ int execute(int argc, char** argv) {
     } else
         p = compile(proj.entry, proj.opts);
     if (platform) {
-        PlatformOptions options{release, output};
+        PlatformOptions options{release, output, {}, projOpts.offline};
         if (!runtime.empty()) options.args.assign(runtime.begin() + 1, runtime.end());
         return runPlatform(cmd, plugins.target, proj, p, options);
     }

@@ -59,7 +59,7 @@ Paths sdkPaths() {
                      platform.empty() ? fs::path{} : lib / platform,
                      {},
                      data / "rook-templates/game.rook",
-                     prefix / "bin"};
+                     prefix / ROOK_BINDIR};
     };
     if (auto* home = std::getenv("ROOK_HOME"); home && *home) return installed(home);
     std::error_code ec;
