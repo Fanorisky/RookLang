@@ -1,4 +1,4 @@
 ---
-title: Build from source
-description: Build Rook from source on Linux, macOS, and Windows with MinGW-w64.
+title: Download
+description: Download the Rook SDK for Linux, or build Rook from source on Linux, Windows and macOS.
 ---

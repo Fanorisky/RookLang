@@ -1,0 +1,22 @@
+import game
+
+class Game extends App {
+    var x: Float = 152
+
+    override fn update(dt: Float) {
+        if down("left") { this.x -= 90 * dt }
+        if down("right") { this.x += 90 * dt }
+        this.x = clamp(this.x, 0, 304)
+    }
+
+    override fn draw() {
+        clear(0x161328)
+        text("CASTREL ENGINE", 77, 48, 0xf1f0f7, 2)
+        rect(this.x, 90, 16, 16, 0x8054e8)
+        text("LEFT / RIGHT TO MOVE", 101, 134, 0xcac5e2, 1)
+    }
+}
+
+fn main() {
+    run(Game(), 320, 180, "Castrel Engine", 3)
+}

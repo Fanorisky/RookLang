@@ -8,7 +8,7 @@ const siteUrl = 'https://fanorisky.github.io/RookLang/'
 export default defineConfig({
   title: 'Rook',
   titleTemplate: ':title · Rook',
-  description: 'A statically typed language for applications and games',
+  description: 'A typed language for games and applications',
   base,
   lang: 'en-US',
   appearance: false,
@@ -20,8 +20,9 @@ export default defineConfig({
   srcExclude: ['README.md'],
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'rook.svg' }],
-    ['meta', { name: 'theme-color', content: '#1b1c20' }],
+    ['meta', { name: 'theme-color', content: '#121535' }],
     ['style', {}, `
+      @font-face { font-family: "Archivo"; src: url("${base}fonts/Archivo-Variable.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-style: normal; font-display: swap; }
       @font-face { font-family: "IBM Plex Sans"; src: url("${base}fonts/IBMPlexSans-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
       @font-face { font-family: "IBM Plex Sans"; src: url("${base}fonts/IBMPlexSans-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
       @font-face { font-family: "IBM Plex Sans"; src: url("${base}fonts/IBMPlexSans-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
@@ -39,7 +40,8 @@ export default defineConfig({
       ['meta', { property: 'og:description', content: pageDescription }],
       ['meta', { property: 'og:type', content: 'website' }],
       ['meta', { property: 'og:url', content: url }],
-      ['meta', { property: 'og:image', content: siteUrl + 'rook.svg' }],
+      ['meta', { property: 'og:image', content: siteUrl + 'media/social.png' }],
+      ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
       ['link', { rel: 'canonical', href: url }]
     ]
   }

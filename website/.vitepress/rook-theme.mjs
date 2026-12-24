@@ -1,17 +1,16 @@
 export default {
-  name: 'rook-graphite',
-  type: 'light',
+  name: 'rook-night',
+  type: 'dark',
   colors: {
-    'editor.background': '#ecece8',
-    'editor.foreground': '#1b1c20'
+    'editor.background': '#1d2048',
+    'editor.foreground': '#e9ebff'
   },
   tokenColors: [
-    { scope: ['comment'], settings: { foreground: '#6a6b72' } },
-    { scope: ['keyword', 'storage', 'keyword.control'], settings: { foreground: '#2f5d62' } },
-    { scope: ['string', 'string.quoted'], settings: { foreground: '#3d5c45' } },
-    { scope: ['constant.numeric', 'constant.language'], settings: { foreground: '#6a4e2a' } },
-    { scope: ['entity.name.type', 'support.type', 'entity.name.class'], settings: { foreground: '#3d5560' } },
-    { scope: ['variable', 'variable.other'], settings: { foreground: '#1b1c20' } },
-    { scope: ['punctuation', 'meta'], settings: { foreground: '#3f4046' } }
+    { scope: ['comment'], settings: { foreground: '#a3a8d8' } },
+    { scope: ['keyword', 'storage', 'keyword.control'], settings: { foreground: '#ff9fa8' } },
+    { scope: ['string', 'string.quoted'], settings: { foreground: '#a5e8b5' } },
+    { scope: ['constant.numeric', 'constant.language'], settings: { foreground: '#ffdf8e' } },
+    { scope: ['entity.name.type', 'support.type', 'entity.name.class'], settings: { foreground: '#8fdcf5' } },
+    { scope: ['variable', 'variable.other', 'punctuation', 'meta'], settings: { foreground: '#e9ebff' } }
   ]
 }

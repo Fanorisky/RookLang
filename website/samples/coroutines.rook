@@ -1,0 +1,12 @@
+coroutine fn countdown(seconds: Int) -> Int {
+    var left = seconds
+    while left > 0 {
+        yield left
+        left -= 1
+    }
+}
+
+fn main() {
+    let timer = countdown(3)
+    while timer.resume() { print(timer.value()) }
+}

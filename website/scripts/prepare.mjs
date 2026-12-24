@@ -54,7 +54,9 @@ await mkdir(path.join(site, 'public/generated'), { recursive: true })
 
 const index = [
   { title: 'Rook', url: '/', summary: 'A typed language for applications and games.', haystack: 'rook language castlevm c11' },
-  { title: 'Build from source', url: '/download.html', summary: 'Build Rook on Linux, macOS, and Windows.', haystack: 'build download source linux macos windows' },
+  { title: 'Language tour', url: '/tour.html', summary: 'Short Rook programs with their output.', haystack: 'tour learn examples enum match struct class generics closure coroutine async json comptime test http server' },
+  { title: 'Games', url: '/games.html', summary: 'Play Moonkeep and see games made with Castrel Engine.', haystack: 'games castrel moonkeep neon relay citadel cloudstep workshop play demo' },
+  { title: 'Download', url: '/download.html', summary: 'Get the Linux SDK or build Rook from source.', haystack: 'install build download source sdk linux macos windows' },
   { title: 'Targets', url: '/targets.html', summary: 'CastleVM, C11, desktop hosts, Castrel game targets, and later platforms.', haystack: 'targets castlevm c11 linux macos windows cygwin web android emulator ios later wasm' },
   { title: 'Documentation', url: '/documentation/', summary: 'Rook manuals for the language, tools, plugins, and embedding.', haystack: 'documentation manuals' }
 ]
