@@ -59,7 +59,8 @@ target_include_directories(rook_pkg PUBLIC
 target_link_libraries(rook_pkg PUBLIC rook_compiler nlohmann_json::nlohmann_json)
 target_compile_definitions(rook_pkg PUBLIC ROOK_VERSION="${PROJECT_VERSION}")
 
-add_executable(rook src/cli/native.cpp src/cli/plugins.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp)
+add_executable(rook src/cli/native.cpp src/cli/plugins.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp
+    src/cli/watch.cpp)
 target_link_libraries(rook PRIVATE rook_compiler rook_pkg nlohmann_json::nlohmann_json)
 if(WIN32)
     target_link_libraries(rook PRIVATE ws2_32 bcrypt)

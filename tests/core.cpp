@@ -7,6 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 #include "cli/os.hpp"
+#include "cli/watch.hpp"
 #include "symlink.hpp"
 #if !defined(_WIN32)
 #include <unistd.h>
@@ -381,6 +382,14 @@ void reloadIdentity() {
            spread(body("n"), body("n + 3") + ", " + body("n + 2")),
            "lambdas in left were reordered, restart required");
 }
+struct ScriptedClock final : Platform {
+    static inline std::function<bool()> frame;
+    CvValue call(CvBuiltin op, const CvValue*) override {
+        if (op == CV_Running) return cv_bool(frame());
+        return cv_void();
+    }
+    void finish() override {}
+};
 void scopedPackages() {
     TempDir tmp;
     auto base = tmp.dir;
@@ -609,6 +618,146 @@ void scopedPackages() {
     reject([&] { compile(appDir / "src/need_game_sub.rook", opts); },
            "module 'game/ui' not found (requires a platform SDK such as Castrel Engine)");
 }
+// Drive the CLI's watcher with real files. Each edit gets one frame.
+struct WatchRun {
+    TempDir tmp;
+    fs::file_time_type clock = fs::file_time_type::clock::now();
+    void edit(const std::string& name, const std::string& text) {
+        writeText(tmp.dir / name, text);
+        clock += std::chrono::seconds(2);
+        fs::last_write_time(tmp.dir / name, clock);
+    }
+    std::string run(const std::vector<std::function<void()>>& steps, std::string& log) {
+        rook::cli::Watcher watcher(tmp.dir / "main.rook", {}, std::chrono::milliseconds(0));
+        std::ostringstream out, err;
+        size_t step = 0;
+        Options opts;
+        ScriptedClock::frame = [&] {
+            if (step == steps.size()) return false;
+            err << "|";
+            steps[step++]();
+            return true;
+        };
+        opts.platformFactory = [](const Options&) -> std::unique_ptr<Platform> {
+            return std::make_unique<ScriptedClock>();
+        };
+        VM vm(watcher.start(), opts);
+        vm.watch([&] { return watcher.poll(vm); });
+        struct Redirect {
+            std::ostream& stream;
+            std::streambuf* old;
+            ~Redirect() { stream.rdbuf(old); }
+        } cerr{std::cerr, std::cerr.rdbuf(err.rdbuf())};
+        int status = vm.run();
+        log = err.str();
+        return std::to_string(status);
+    }
+};
+void watchFiles() {
+    const std::string kept = "[rook] keeping current code: ";
+    const std::string reloaded = "[rook] reloaded at frame boundary\n";
+    std::string log;
+    {
+        // main holds the values in an object and never names a variant.
+        WatchRun w;
+        auto program = [](const std::string& variants, const std::string& a, const std::string& b,
+                          int extra) {
+            return "enum S { " + variants + R"( }
+class Box { var s: S; var ops: [fn(Int) -> Int]
+    constructor(s: S, ops: [fn(Int) -> Int]) { this.s = s; this.ops = ops } }
+fn make() -> Box { return Box(S.Idle, [fn(x: Int) -> Int { return )" + a +
+                   " }, fn(x: Int) -> Int { return " + b + R"( }]) }
+fn idle(b: Box) -> Bool { return b.s == S.Idle }
+fn score(b: Box) -> Int {
+    if idle(b) { return b.ops[0](1) + )" + std::to_string(extra) + R"( }
+    return 100
+}
+fn main() -> Int {
+    window(32, 32, "watch", 1)
+    let box = make()
+    while running() { present() }
+    return score(box)
+}
+)";
+        };
+        w.edit("main.rook", program("Idle, Run", "x + 1", "x + 2", 0));
+        auto status = w.run(
+            {
+                [&] { w.edit("main.rook", program("Run, Idle", "x + 1", "x + 2", 0)); },
+                [&] { w.edit("main.rook", program("Idle, Run", "x + 2", "x + 1", 0)); },
+                // Accepted edits move the baseline: {4, 2} -> {2, 4} is a swap.
+                [&] { w.edit("main.rook", program("Idle, Run", "x + 4", "x + 2", 10)); },
+                [&] { w.edit("main.rook", program("Idle, Run", "x + 2", "x + 4", 10)); },
+                // Rejected ones do not: {1, 2} differs from {4, 2} in one body only.
+                [&] { w.edit("main.rook", program("Idle, Run", "x + 1", "x + 2", 20)); },
+                // The VM turns this down, so its new body must not become the baseline.
+                [&] {
+                    w.edit("main.rook",
+                           program("Idle, Run", "x + 7", "x + 2", 20) + "class Extra {}\n");
+                },
+                [&] { w.edit("main.rook", program("Idle, Run", "x + 3", "x + 1", 20)); },
+                [&] { w.edit("main.rook", program("Idle, Run", "x + 2", "x + 1", 20)); },
+            },
+            log);
+        const std::string moved = kept + "lambdas in make were reordered, restart required\n";
+        check(log == "|" + kept + "enum S variants changed, restart required\n|" + moved + "|" +
+                         reloaded + "|" + moved + "|" + reloaded + "|" + kept +
+                         "active frame or declaration layout changed, restart required\n|" +
+                         moved + "|" + moved,
+              "unexpected watch log:\n" + log);
+        check(status == "22", "watch changed live values: " + status);
+    }
+    {
+        WatchRun w;
+        auto part = [](int n) {
+            return "namespace part\nfn value() -> Int { return " + std::to_string(n) + " }\n";
+        };
+        const std::string base = R"(import part
+fn main() -> Int {
+    window(32, 32, "watch", 1)
+    while running() { present() }
+    return total()
+}
+)";
+        const std::string plain = base + "fn total() -> Int { return part.value() }\n";
+        const std::string wide =
+            "import extra\n" + base + "fn total() -> Int { return extra.value() }\n";
+        w.edit("part.rook", part(1));
+        w.edit("main.rook", plain);
+        auto extra = [&](int n) { return "namespace extra\n" + part(n).substr(15); };
+        auto away = w.tmp.dir / "part.old";
+        auto status = w.run(
+            {
+                [&] { w.edit("main.rook", wide); },          // module does not exist yet
+                [&] { w.edit("extra.rook", "namespace"); },  // appears, but is broken
+                [&] { w.edit("extra.rook", extra(5)); },     // compiles with a new file set
+                [&] { w.edit("extra.rook", extra(6)); },     // the candidate's file is tracked
+                [&] { w.edit("main.rook", plain); },
+                [&] { w.edit("extra.rook", extra(7)); }, // no longer part of anything
+                [&] { fs::rename(w.tmp.dir / "part.rook", away); },
+                [&] { w.edit("main.rook", plain + "// changed\n"); },
+                [&] { fs::rename(away, w.tmp.dir / "part.rook"); },
+                [&] { fs::remove(w.tmp.dir / "part.rook"); },
+                [&] { w.edit("part.rook", part(9)); },
+            },
+            log);
+        std::vector<std::string> frames;
+        std::istringstream lines(log);
+        std::string ignored;
+        std::getline(lines, ignored, '|');
+        for (std::string frame; std::getline(lines, frame, '|');)
+            frames.push_back(frame);
+        const std::string layout =
+            kept + "active frame or declaration layout changed, restart required\n";
+        check(frames.size() == 11 && frames[0].find("module 'extra' not found") != frames[0].npos &&
+                  frames[1].find("extra.rook:") != frames[1].npos && frames[2] == layout &&
+                  frames[3] == layout && frames[4] == reloaded && frames[5].empty() &&
+                  frames[6].empty() && frames[7].find("module 'part' not found") != frames[7].npos &&
+                  frames[8] == reloaded && frames[9].empty() && frames[10] == reloaded,
+              "unexpected file tracking:\n" + log);
+        check(status == "9", "watch missed the last edit: " + status);
+    }
+}
 } // namespace
 int main() {
     try {
@@ -621,6 +770,7 @@ int main() {
         suspendedReload();
         reload();
         reloadIdentity();
+        watchFiles();
         scopedPackages();
         std::cout << "Core tests passed\n";
         return 0;
