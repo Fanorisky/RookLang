@@ -1,0 +1,155 @@
+namespace websocket
+
+import core
+import collections
+import tcp
+
+enum Message { Text(value: String), Binary(data: Bytes), Closed(code: Int, reason: String) }
+
+class Connection {
+    var stream: tcp.Connection
+    // Request target on the server, such as "/chat?room=1".
+    var target: String
+    // Chosen subprotocol, or an empty string.
+    var protocol: String
+    // Handshake headers from the other side, with lowercase names.
+    var headers: collections.Map<String, String>
+    // Limits how long receive may wait. Zero waits forever.
+    var timeoutMillis: Int = 0
+
+    // Answers pings and close requests from the peer while waiting.
+    async fn receive() -> core.Result<Message, String> {
+        let started = __rook_monotonic_millis()
+        while !this.stream.closed {
+            let reply = __rook_ws_receive(this.stream.handle)
+            if reply[0] == "pending" {
+                if this.timeoutMillis > 0 && __rook_monotonic_millis() - started >= this.timeoutMillis {
+                    return Err("WebSocket: timeout")
+                }
+                yield
+                continue
+            }
+            if reply[0] == "error" {
+                this.stream.close()
+                return Err(reply[1])
+            }
+            if reply[0] == "text" { return Ok(Message.Text(reply[1])) }
+            if reply[0] == "binary" {
+                return Ok(Message.Binary(__rook_bytes_from_raw_string(reply[1])))
+            }
+            this.stream.close()
+            return Ok(Message.Closed(__rook_parse_int(reply[1])[0], reply[2]))
+        }
+        return Err("WebSocket: connection closed")
+    }
+
+    private async fn transmit(kind: Int, data: Bytes) -> core.Result<Int, String> {
+        if this.stream.closed { return Err("WebSocket: connection closed") }
+        let queued = __rook_ws_send(this.stream.handle, kind, data)
+        if queued[0] == "error" { return Err(queued[1]) }
+        while !this.stream.closed {
+            let reply = __rook_tcp_flush(this.stream.handle, false)
+            if reply[0] == "pending" { yield; continue }
+            if reply[0] == "error" {
+                this.stream.close()
+                return Err(reply[1])
+            }
+            return Ok(data.length)
+        }
+        return Err("WebSocket: connection closed")
+    }
+
+    fn send(text: String) -> Task<core.Result<Int, String>> {
+        return this.transmit(1, __rook_encode_utf8(text))
+    }
+
+    fn sendBytes(data: Bytes) -> Task<core.Result<Int, String>> {
+        return this.transmit(2, data)
+    }
+
+    fn ping() -> Task<core.Result<Int, String>> {
+        return this.transmit(9, __rook_bytes_from_raw_string(""))
+    }
+
+    // The reason holds up to 123 bytes. Sends a close request, then waits up to five seconds for the peer to confirm it.
+    async fn closeWith(code: Int, reason: String) {
+        if this.stream.closed { return }
+        let status = __rook_bytes_from_array([code / 256 % 256, code % 256])
+        let started = __rook_monotonic_millis()
+        match await this.transmit(8, __rook_bytes_concat(status, __rook_encode_utf8(reason))) {
+            Ok(_) => {}
+            Err(_) => { this.stream.close(); return }
+        }
+        while !this.stream.closed && __rook_monotonic_millis() - started < 5000 {
+            let reply = __rook_ws_receive(this.stream.handle)
+            if reply[0] == "close" || reply[0] == "error" { break }
+            if reply[0] == "pending" { yield }
+        }
+        this.stream.close()
+    }
+
+    fn close() -> Task<Void> { return this.closeWith(1000, "") }
+}
+
+private async fn join(stream: tcp.Connection, protocols: [String]) -> core.Result<Connection, String> {
+    while !stream.closed {
+        let reply = __rook_ws_handshake(stream.handle, protocols)
+        if reply[0] == "pending" { yield; continue }
+        if reply[0] == "error" {
+            stream.close()
+            return Err(reply[1])
+        }
+        let headers = collections.Map<String, String>()
+        var i = 3
+        while i < reply.length {
+            headers.set(reply[i], reply[i + 1])
+            i += 2
+        }
+        return Ok(Connection(stream, reply[1], reply[2], headers))
+    }
+    return Err("WebSocket: connection closed")
+}
+
+// The caFile verifies a wss:// server. Pass "" for the system bundle.
+async fn connectWith(url: String, headers: collections.Map<String, String>, caFile: String) -> core.Result<Connection, String> {
+    let fields: [String] = []
+    for key in headers.keys() {
+        fields.push(key)
+        fields.push(core.valueOr(headers.get(key), ""))
+    }
+    let started = __rook_ws_connect(url, fields, caFile)
+    if started[0] == "error" { return Err(started[1]) }
+    let none: [String] = []
+    return await join(tcp.Connection(started[1], url), none)
+}
+
+fn connect(url: String) -> Task<core.Result<Connection, String>> {
+    return connectWith(url, collections.Map<String, String>(), "")
+}
+
+// Answers the WebSocket request on an accepted TCP connection. The first
+// subprotocol the client offers that also appears in protocols is chosen.
+fn upgrade(stream: tcp.Connection, protocols: [String]) -> Task<core.Result<Connection, String>> {
+    return join(stream, protocols)
+}
+
+private class Route {
+    var handler: fn(Connection) -> Task<Void>
+
+    async fn run(stream: tcp.Connection) {
+        let none: [String] = []
+        match await join(stream, none) {
+            Ok(connection) => {
+                await this.handler(connection)
+                await connection.close()
+            }
+            Err(_) => {}
+        }
+    }
+}
+
+// Runs one handler task per client until the listener closes.
+fn serve(listener: tcp.Listener, handler: fn(Connection) -> Task<Void>) -> Task<core.Result<Int, String>> {
+    let route = Route(handler)
+    return tcp.serve(listener, route.run)
+}
