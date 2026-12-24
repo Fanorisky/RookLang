@@ -27,6 +27,7 @@
 #include <sys/stat.h>
 #include <system_error>
 #include "compat.hpp"
+#include "links.hpp"
 #include <vector>
 
 namespace rook::pkg {
@@ -305,7 +306,9 @@ std::wstring wideArg(const std::string& text) {
     return out;
 }
 std::wstring quoteArg(const std::wstring& argument) {
-    if (!argument.empty() && argument.find_first_of(L" \t\"") == std::wstring::npos) return argument;
+    // MSYS2 Git expands unquoted globs and braces, which turns SHA^{commit} into SHA^commit.
+    if (!argument.empty() && argument.find_first_of(L" \t\"'*?[](){}~") == std::wstring::npos)
+        return argument;
     std::wstring out = L"\"";
     for (size_t i = 0; i < argument.size(); ++i) {
         size_t slashes = 0;
@@ -438,15 +441,28 @@ GitResult runGitProcess(const std::vector<std::string>& gitArgs, bool allowFileP
 
 void removeTreeForcibly(const fs::path& target) noexcept {
     std::error_code ec;
-    if (!fs::exists(target, ec) && !fs::is_symlink(target, ec)) return;
+    if (isLink(target)) {
+        fs::remove(target, ec);
+        return;
+    }
+    if (!fs::exists(target, ec)) return;
     // Ensure owner write permissions on directories before removal
-    if (fs::is_directory(target, ec) && !fs::is_symlink(target, ec)) {
+    if (fs::is_directory(target, ec)) {
         fs::permissions(target, fs::perms::owner_all, fs::perm_options::add, ec);
         for (fs::recursive_directory_iterator it(target, fs::directory_options::none, ec), end;
              !ec && it != end; it.increment(ec)) {
+#if defined(_WIN32)
+            // Windows refuses to delete read-only files, such as Git objects.
+            if (isLink(it->path())) {
+                it.disable_recursion_pending();
+                continue;
+            }
+            fs::permissions(it->path(), fs::perms::owner_all, fs::perm_options::add, ec);
+#else
             if (it->is_directory(ec) && !it->is_symlink(ec)) {
                 fs::permissions(it->path(), fs::perms::owner_all, fs::perm_options::add, ec);
             }
+#endif
         }
     }
     fs::remove_all(target, ec);
@@ -738,7 +754,7 @@ fs::path PackageCache::bundledCommit(std::string_view canonicalId, std::string_v
     // establish that the requested Git repository published the package.
     const auto file = bundles_ / cacheKeyForId(canonicalId) / (std::string(sha) + ".bundle");
     std::error_code ec;
-    return fs::is_regular_file(fs::symlink_status(file, ec)) ? file : fs::path{};
+    return !isLink(file) && fs::is_regular_file(file, ec) ? file : fs::path{};
 }
 
 fs::path PackageCache::resolveCacheRoot() {
@@ -805,8 +821,12 @@ std::string PackageCache::resolveRemoteUrl(std::string_view ownerRepo,
 
     fs::path localBase;
     if (base.starts_with("file:///")) {
-        localBase = fs::path(base.substr(7)); // keeps leading '/'
-    } else if (base.starts_with('/')) {
+        auto path = base.substr(7); // keeps leading '/'
+#if defined(_WIN32)
+        if (path.size() > 2 && path[2] == ':') path.remove_prefix(1);
+#endif
+        localBase = fs::path(path);
+    } else if (base.starts_with('/') || fs::path(base).is_absolute()) {
         localBase = fs::path(base);
     } else {
         throw PkgError(
@@ -836,7 +856,7 @@ std::string PackageCache::resolveRemoteUrl(std::string_view ownerRepo,
     };
     for (const auto& cand : candidates) {
         if (fs::is_directory(cand, ec) && !ec) {
-            return "file://" + cand.string();
+            return "file://" + cand.generic_string();
         }
     }
 
@@ -844,14 +864,14 @@ std::string PackageCache::resolveRemoteUrl(std::string_view ownerRepo,
     // so GitHub case-insensitive owner/repo deduplication works seamlessly with local git fixtures.
     if (auto ownerDir = findCaseInsensitiveChildDir(localBase, owner)) {
         if (auto repoGitDir = findCaseInsensitiveChildDir(*ownerDir, repoStr + ".git")) {
-            return "file://" + repoGitDir->string();
+            return "file://" + repoGitDir->generic_string();
         }
         if (auto repoPlainDir = findCaseInsensitiveChildDir(*ownerDir, repoStr)) {
-            return "file://" + repoPlainDir->string();
+            return "file://" + repoPlainDir->generic_string();
         }
     }
 
-    return "file://" + (localBase / ownerStr / (repoStr + ".git")).string();
+    return "file://" + (localBase / ownerStr / (repoStr + ".git")).generic_string();
 }
 
 FileLock PackageCache::lockPackage(std::string_view canonicalId) const {
@@ -1086,7 +1106,7 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
     const fs::path bareDir = root_ / "git" / (key + ".git");
 
     std::error_code ec;
-    const bool hadStoreEntry = fs::exists(entryDir, ec) || fs::is_symlink(entryDir, ec);
+    const bool hadStoreEntry = fs::exists(entryDir, ec) || isLink(entryDir);
     bool storeWasCorrupted = false;
 
     if (hadStoreEntry) {

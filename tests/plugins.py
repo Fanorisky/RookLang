@@ -12,7 +12,7 @@ rook, vm = map(Path, sys.argv[1:])
 
 
 def run(*args, error=None, cwd=None, env=None):
-    p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=120, env=env)
+    p = subprocess.run(args, cwd=cwd, capture_output=True, encoding="utf-8", timeout=120, env=env)
     details = f"{args}: {p.returncode}\n{p.stdout}\n{p.stderr}"
     if error is None:
         assert p.returncode == 0, details
@@ -78,10 +78,10 @@ with tempfile.TemporaryDirectory(prefix="rook plugins ") as tmp:
     run(rook, "run", consumer, "--prebuilt", *flags, error="missing pinned prebuilt")
 
     src = pkg / "native/plugin.c"
-    original = src.read_text()
-    src.write_text(original + "\n")
+    original = src.read_bytes()
+    src.write_bytes(original + b"\n")
     run(rook, "run", consumer, *flags, error="--frozen")
-    src.write_text(original)
+    src.write_bytes(original)
     run(rook, "install", "--offline", "--frozen", cwd=pkg)
     copy = pkg / "native" / dyn.name
     shutil.copyfile(dyn, copy)
@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory(prefix="rook plugins ") as tmp:
 
     # A second component can use C++, even with an id matching an SDK path.
     (pkg / "other").mkdir()
-    (pkg / "other/plugin.cpp").write_text(original.replace('"sample"', '"include"')
+    (pkg / "other/plugin.cpp").write_text(original.decode().replace('"sample"', '"include"')
                                          .replace("ENTRY(sample)", "ENTRY(include)"))
     other = dict(component, id="include", root="other", sources=["plugin.cpp"])
     declare(dict(component, requires={"include": "1.0.0"}), other)

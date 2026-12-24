@@ -1,4 +1,5 @@
 #include "compiler.hpp"
+#include "../links.hpp"
 #include "rook/castle.h"
 #include "rook/plugin_contract.hpp"
 #include <algorithm>
@@ -35,8 +36,8 @@ bool hasNoSymlinkInside(const fs::path& rawPath, const fs::path& canonicalRoot) 
     auto absPath = fs::absolute(rawPath, ec);
     if (ec) return false;
     for (auto cur = absPath; !cur.empty(); cur = cur.parent_path()) {
-        auto st = fs::symlink_status(cur, ec);
-        if (!ec && fs::is_symlink(st)) return false;
+        if (cur == canonicalRoot) break;
+        if (isLink(cur)) return false;
         std::error_code ce;
         auto curCanon = fs::canonical(cur, ce);
         if (!ce && curCanon == canonicalRoot) break;
@@ -525,7 +526,7 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
                     bool overlayHit = opts.overlay && opts.overlay(normalizePath(candidate));
                     std::error_code ec;
                     auto st = fs::symlink_status(candidate, ec);
-                    bool diskExists = !ec && fs::exists(st);
+                    bool diskExists = isLink(candidate) || (!ec && fs::exists(st));
                     if (!diskExists && !overlayHit) continue;
                     if (!pkg.root.empty()) {
                         auto resolved = normalizePath(candidate);
