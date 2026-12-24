@@ -21,6 +21,24 @@ void collect(const fs::path& dir, std::vector<fs::path>& files) {
     std::ranges::sort(found);
     files.insert(files.end(), found.begin(), found.end());
 }
+// Keep the original until the new text is complete.
+void replace(const fs::path& path, const std::string& text) {
+    auto target = fs::canonical(path);
+    auto temporary = target;
+    temporary += ".fmt.tmp";
+    try {
+        std::ofstream out(temporary, std::ios::binary);
+        out << text;
+        out.close();
+        if (!out) throw std::runtime_error("cannot write " + path.string());
+        fs::permissions(temporary, fs::status(target).permissions());
+        fs::rename(temporary, target);
+    } catch (...) {
+        std::error_code ignored;
+        fs::remove(temporary, ignored);
+        throw;
+    }
+}
 } // namespace
 int formatFiles(const std::vector<std::string>& args) {
     bool check = false;
@@ -53,11 +71,8 @@ int formatFiles(const std::vector<std::string>& args) {
             if (result == text) continue;
             if (check)
                 status = 1;
-            else {
-                std::ofstream out(path, std::ios::binary);
-                if (!(out << result).flush())
-                    throw std::runtime_error("cannot write " + path.string());
-            }
+            else
+                replace(path, result);
             std::cout << path.generic_string() << "\n";
         } catch (const std::exception& e) {
             std::cerr << e.what() << "\n";

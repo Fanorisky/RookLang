@@ -49,7 +49,8 @@ class Collector {
                 bool broken = p.breaks;
                 for (size_t j = i; ps[j - 1].comment; --j)
                     broken |= ps[j - 1].breaks > 0;
-                if (broken && !continues(*last, p)) break;
+                bool header = until == Until::Body && (p.text == "(" || p.role == Role::Angle);
+                if (broken && !header && !continues(*last, p)) break;
             }
             bool close = p.text == ")" || p.text == "]" || p.text == "}" ||
                          (angle && p.text == ">");

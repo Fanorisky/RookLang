@@ -54,7 +54,7 @@ std::string escape(std::string_view text) {
 }
 
 // Inline code and links. Everything else is literal text.
-std::string inlineText(std::string_view text) {
+std::string inlineText(std::string_view text, const std::string& base) {
     std::string out;
     while (!text.empty()) {
         auto at = text.find_first_of("`[");
@@ -75,7 +75,7 @@ std::string inlineText(std::string_view text) {
                 auto url = text.substr(middle + 2, end - middle - 2);
                 if (url.starts_with("https://") || url.starts_with("http://") ||
                     url.starts_with("#")) {
-                    out += "<a href=\"" + escape(url) + "\">" +
+                    out += "<a href=\"" + escape((url[0] == '#' ? base : "") + std::string(url)) + "\">" +
                            escape(text.substr(1, middle - 1)) + "</a>";
                     text.remove_prefix(end + 1);
                     continue;
@@ -88,13 +88,13 @@ std::string inlineText(std::string_view text) {
     return out;
 }
 
-// Paragraphs, '-' lists and fenced code.
-std::string prose(const std::string& text) {
+// Links to a fragment are relative to base. Paragraphs, '-' lists and fenced code.
+std::string prose(const std::string& text, const std::string& base = {}) {
     std::string out, block;
     enum { None, Paragraph, List, Code } state = None;
     auto flush = [&] {
-        if (state == Paragraph) out += "<p>" + inlineText(block) + "</p>\n";
-        if (state == List) out += "<li>" + inlineText(block) + "</li></ul>\n";
+        if (state == Paragraph) out += "<p>" + inlineText(block, base) + "</p>\n";
+        if (state == List) out += "<li>" + inlineText(block, base) + "</li></ul>\n";
         if (state == Code) out += "<pre><code>" + escape(block) + "</code></pre>\n";
         block.clear();
         state = None;
@@ -111,7 +111,7 @@ std::string prose(const std::string& text) {
             flush();
         else if (line.starts_with("- ")) {
             if (state == List)
-                out += "<li>" + inlineText(block) + "</li>\n";
+                out += "<li>" + inlineText(block, base) + "</li>\n";
             else {
                 flush();
                 out += "<ul>";
@@ -142,6 +142,16 @@ struct Page {
     std::string name;
     DocModule module;
     std::string file() const { return name + ".html"; }
+    std::string url() const {
+        constexpr char digits[] = "0123456789ABCDEF";
+        std::string out;
+        for (unsigned char c : file())
+            if (std::isalnum(c) || c == '.' || c == '_' || c == '-')
+                out += char(c);
+            else
+                out += {'%', digits[c >> 4], digits[c & 15]};
+        return out;
+    }
 };
 // Types with a unique name across the documented modules.
 using Links = std::map<std::string, std::string>;
@@ -218,7 +228,9 @@ int writeDocs(const Project& proj, const fs::path& output) {
         if (!names.insert(name).second) {
             name = fs::path(relative).replace_extension().generic_string();
             std::ranges::replace(name, '/', '.');
-            names.insert(name);
+            auto base = name;
+            for (int n = 2; !names.insert(name).second; ++n)
+                name = base + "-" + std::to_string(n);
         }
         pages.push_back({name, std::move(module)});
     }
@@ -231,7 +243,7 @@ int writeDocs(const Project& proj, const fs::path& output) {
         for (auto& entry : p.module.entries)
             if (!entry.members.empty() || entry.kind == "class" || entry.kind == "struct" ||
                 entry.kind == "interface" || entry.kind == "trait")
-                if (!links.try_emplace(entry.name, p.file() + "#" + entry.name).second)
+                if (!links.try_emplace(entry.name, p.url() + "#" + entry.name).second)
                     repeated.insert(entry.name);
     for (auto& name : repeated)
         links.erase(name);
@@ -254,10 +266,10 @@ int writeDocs(const Project& proj, const fs::path& output) {
             render(body, entry, "", links, ids);
         write(out / "modules" / p.file(), page(label + " · " + title, body));
 
-        index += "<section>\n<h2><a href=\"modules/" + escape(p.file()) + "\">" + escape(label) +
-                 "</a></h2>\n" + prose(m.text.substr(0, m.text.find("\n\n"))) + "<nav><ul>\n";
+        index += "<section>\n<h2><a href=\"modules/" + p.url() + "\">" + escape(label) +
+                 "</a></h2>\n" + prose(m.text.substr(0, m.text.find("\n\n")), "modules/" + p.url()) + "<nav><ul>\n";
         for (auto& entry : m.entries)
-            index += "<li><a href=\"modules/" + escape(p.file() + "#" + entry.name) + "\">" +
+            index += "<li><a href=\"modules/" + p.url() + "#" + escape(entry.name) + "\">" +
                      escape(entry.name) + "</a> <span class=\"kind\">" + entry.kind +
                      "</span></li>\n";
         index += "</ul></nav>\n</section>\n";
