@@ -7,11 +7,11 @@ export const release = {
   label: `Rook ${version}`,
   page: `https://github.com/Fanorisky/RookLang/releases/tag/v${version}`,
   linux: `${files}/rook-${version}-linux-x86_64.tar.gz`,
-  linuxSize: '8.6 MB',
+  linuxSize: '9 MB',
   windows: `${files}/rook-${version}-windows-x86_64.zip`,
-  windowsSize: '9 MB',
+  windowsSize: '9.8 MB',
   source: `${files}/rook-${version}-source.tar.gz`,
-  sourceSize: '4.8 MB',
+  sourceSize: '4.9 MB',
   checksums: `${files}/rook-${version}-SHA256SUMS.txt`,
   windowsChecksums: `${files}/rook-${version}-windows-SHA256SUMS.txt`
 }
