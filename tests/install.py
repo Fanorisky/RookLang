@@ -47,7 +47,7 @@ def publish(site, sdk, version):
     folder.mkdir(parents=True)
     if windows:
         archive = folder / f"{name}.zip"
-        with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as out:
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED, strict_timestamps=False) as out:
             for path in sdk.rglob("*"):
                 out.write(path, Path(name) / path.relative_to(sdk))
         sums = folder / f"{product}-{version}-windows-SHA256SUMS.txt"
