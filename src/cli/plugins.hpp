@@ -17,4 +17,7 @@ void preparePlugins(const Project&, const Program&, const PluginOptions&, Option
 void runTool(const std::vector<std::string>& args);
 // Share the terminal with the tool and return its exit code.
 int runForeground(const std::vector<std::string>& args);
+std::string compiler(const char* variable, const char* built);
+// Start a tool without its output and leave it running.
+void runDetached(const std::vector<std::string>& args);
 } // namespace rook::cli

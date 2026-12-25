@@ -1,4 +1,4 @@
 @PACKAGE_INIT@
 include(CMakeFindDependencyMacro)
-find_dependency(CastleVM 1.3 CONFIG)
+find_dependency(CastleVM 2.0 CONFIG)
 include("${CMAKE_CURRENT_LIST_DIR}/RookTargets.cmake")

@@ -64,6 +64,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ROOK_SANITIZE)
     set_tests_properties(install_and_embed sdk_distribution PROPERTIES RESOURCE_LOCK rook_install)
 endif()
 
+if((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WIN32) AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$" AND NOT ROOK_SANITIZE)
+    add_test(NAME installer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/install.py
+        "${PROJECT_BINARY_DIR}" "${PROJECT_SOURCE_DIR}/tools/install" rook)
+    set_tests_properties(installer PROPERTIES TIMEOUT 240 RESOURCE_LOCK rook_install)
+endif()
+
 add_test(NAME stdlib_http COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/network.py
     $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
 set_tests_properties(stdlib_http PROPERTIES TIMEOUT 240)

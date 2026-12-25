@@ -1,5 +1,6 @@
 #include "platform.hpp"
 #include "plugins.hpp"
+#include "upgrade.hpp"
 #include "watch.hpp"
 #include <cstdlib>
 #include <fstream>
@@ -45,6 +46,8 @@ void usage() {
   rook disasm [FILE | DIR] [--frozen] [--offline]
   rook api                             List built-in functions
   rook lsp                             Language server on stdin/stdout
+  rook upgrade [--check | --version X.Y.Z]   Install the newest or the named version
+  rook upgrade --notify on|off         Mention new versions (default: on)
 
 Native build and bundle options: --link OBJ -O2 (default) -O3 --lto --cpu-native
 Native plugins: --trust-plugins [--prebuilt]   Allow trusted native builds or loading
@@ -110,9 +113,12 @@ int execute(int argc, char** argv) {
     auto cmd = args.front();
     if (cmd == "--version" || cmd == "version") {
         std::cout << "Rook " << ROOK_VERSION << " / CastleVM RBC " << bytecodeVersion << "\n";
+        if (std::string_view(ROOK_PRODUCT_TITLE) != "Rook")
+            std::cout << ROOK_PRODUCT_TITLE " " ROOK_PRODUCT_VERSION "\n";
         return 0;
     }
     if (cmd == "lsp") return lsp();
+    if (cmd == "upgrade") return upgrade(args);
     if (cmd == "fmt") return formatFiles({args.begin() + 1, args.end()});
     if (cmd == "host-target" && args.size() == 1) {
         std::cout << hostTarget() << "\n";
@@ -422,10 +428,14 @@ int execute(int argc, char** argv) {
 } // namespace
 } // namespace rook::cli
 int main(int argc, char** argv) {
+    const std::string command = argc > 1 ? argv[1] : "";
+    int status = 1;
     try {
-        return rook::cli::execute(argc, argv);
+        rook::cli::refreshLatest(command);
+        status = rook::cli::execute(argc, argv);
+        rook::cli::announceLatest(command);
     } catch (const std::exception& e) {
         std::cerr << e.what() << "\n";
-        return 1;
     }
+    return status;
 }

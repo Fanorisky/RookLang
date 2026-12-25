@@ -57,7 +57,27 @@ CI builds and tests Rook on Linux and Windows with MinGW-w64. The macOS job runs
 
 ## Installing Rook
 
-Download the Rook 2.3 SDK for Linux x86_64 from the [releases page](https://github.com/Fanorisky/RookLang/releases), or build it from source.
+On Linux x86_64, run this in a terminal. It installs into `~/.rook` without root.
+
+```sh
+curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh
+```
+
+On Windows, use PowerShell.
+
+```powershell
+irm https://fanorisky.github.io/RookLang/install.ps1 | iex
+```
+
+Install the newest release later, look for one without installing it, or select a version. The version before stays on disk, so going back needs no download.
+
+```sh
+rook upgrade
+rook upgrade --check
+rook upgrade --version 3.0.0
+```
+
+The [toolchain guide](docs/toolchain.md#installation-and-updates) lists the installer options. The archives are on the [releases page](https://github.com/Fanorisky/RookLang/releases), and you can also build Rook from source.
 
 ### Build on Linux
 

@@ -172,6 +172,40 @@ void runTool(const std::vector<std::string>& args) {
         throw std::runtime_error("native tool failed: " + args[0]);
 #endif
 }
+std::string compiler(const char* variable, const char* built) {
+    if (auto* value = std::getenv(variable); value && *value) return value;
+    // An SDK from another machine names a compiler that may be elsewhere here.
+    const fs::path path(built);
+    return path.is_absolute() && !fs::exists(path) ? path.stem().string() : built;
+}
+void runDetached(const std::vector<std::string>& args) {
+#if defined(_WIN32)
+    std::string line;
+    for (auto& argument : args)
+        line += (line.empty() ? "" : " ") + quote(argument);
+    line.push_back('\0');
+    STARTUPINFOA startup{};
+    startup.cb = sizeof startup;
+    PROCESS_INFORMATION info{};
+    if (!CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                        nullptr, &startup, &info))
+        return;
+    CloseHandle(info.hThread);
+    CloseHandle(info.hProcess);
+#else
+    // The shell leaves at once, so the tool has no parent to wait for it.
+    std::vector<std::string> command = {"sh", "-c", "\"$@\" < /dev/null > /dev/null 2>&1 &", "sh"};
+    command.insert(command.end(), args.begin(), args.end());
+    std::vector<char*> argv;
+    for (auto& s : command)
+        argv.push_back(s.data());
+    argv.push_back(nullptr);
+    pid_t pid;
+    if (posix_spawnp(&pid, argv[0], nullptr, nullptr, argv.data(), host::environment())) return;
+    int status;
+    while (waitpid(pid, &status, 0) == -1 && errno == EINTR) {}
+#endif
+}
 int runForeground(const std::vector<std::string>& args) {
     // Ctrl+C stops the tool. Rook stays to clean up and report its result.
 #if defined(_WIN32)
@@ -255,14 +289,10 @@ void buildNative(const Program& p, const fs::path& output, const NativeOptions& 
         if (!out) throw std::runtime_error("cannot write temporary source");
     }
     auto sdk = paths();
-    auto env = [](const char* key, const char* fallback) {
-        auto* s = std::getenv(key);
-        return s ? s : fallback;
-    };
-    std::vector<std::string> cc = {env("CC", ROOK_CC),   "-std=c11", "-fexceptions",  "-I",
-                                   sdk.include.string(), "-c",       source.string(), "-o",
+    std::vector<std::string> cc = {compiler("CC", ROOK_CC), "-std=c11", "-fexceptions",  "-I",
+                                   sdk.include.string(),    "-c",       source.string(), "-o",
                                    object.string()};
-    std::vector<std::string> link = {env("CXX", ROOK_CXX), object.string()};
+    std::vector<std::string> link = {compiler("CXX", ROOK_CXX), object.string()};
     // LTO repeats code generation in the linker. Keep target and floating-point
     // options identical across both passes.
     std::vector<std::string> flags = {native.optimizeMore ? "-O3" : "-O2", "-ffp-contract=off"};

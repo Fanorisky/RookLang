@@ -1,4 +1,4 @@
-# Rook SDK for Linux
+# Rook SDK
 
 This directory contains the Rook compiler, CastleVM, the standard library, C and C++ headers, static libraries, and CMake packages. Keep its directory structure intact when moving it.
 
@@ -15,7 +15,7 @@ rook build examples/hello.rook -o hello.rbc
 castlevm hello.rbc
 ```
 
-Both runs print `Hello, Rook!` and `fib(10) = 55`. For native compilation, install a C11 and C++20 toolchain such as Debian's `build-essential`. Set `CC` and `CXX` if the compilers used to build the SDK are unavailable.
+Both runs print `Hello, Rook!` and `fib(10) = 55`. For native compilation, install a C11 and C++20 toolchain such as Debian's `build-essential`. On Windows, use the GCC of an [MSYS2](https://www.msys2.org/) MINGW64 shell. Set `CC` and `CXX` to select other compilers.
 
 ```sh
 rook new demo

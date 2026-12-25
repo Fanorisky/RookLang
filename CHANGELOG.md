@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 3.0.0 (2026-12-25)
 
+- Install Rook on Linux and Windows with one command, and keep it current with `rook upgrade`. It checks the SHA-256 checksum of every download and can go back with `--version`. Once a day, `rook` looks for a new version and mentions it. `rook upgrade --notify off` turns that off.
+- Download a ready SDK for Windows. It needs no MinGW libraries. Native builds find `gcc` and `g++` in `PATH`.
 - Run programs with a JIT compiler. `rook run`, `rook test` and `castlevm` compile functions to machine code on x86-64 and ARM64. The [benchmark results](benchmarks/RESULTS.md) list its speed. `--debug`, `--profile` and `--limit` still use the interpreter, and so does `--interpret`. In a browser, the same compiler turns the program into WebAssembly.
 - Generate typed C for native builds. Numbers, fields and array elements are plain C values, method calls go through a table, and small functions and records need no runtime calls.
 - Collect garbage with shorter pauses, and allocate small objects several times faster.
@@ -26,7 +28,7 @@ Some programs that compiled by accident need a change:
 - A file of the project no longer replaces an SDK module inside the SDK itself.
 - A module no longer imports itself. Its name reaches a dependency or the SDK instead.
 
-## 2.3.0 (2026-12-24)
+## 2.3.0 (part of 3.0.0)
 
 Existing Rook 2.0 source compiles unchanged.
 
@@ -43,7 +45,7 @@ Existing Rook 2.0 source compiles unchanged.
 - Connect from web builds with `websocket.connect`.
 - Compiled programs use RBC 9 and need CastleVM 1.3. CastleVM still loads RBC 1 through 8.
 
-## 2.2.0 (part of 2.3.0)
+## 2.2.0 (part of 3.0.0)
 
 - Group values in tuples such as `(String, Int)`, read elements with `pair.0`, and unpack them with `let (name, score) = pair`, `for (name, score) in scores`, and `match` patterns.
 - Return an error to the caller with `value()?` on `core.Result<T, E>` and `core.Option<T>`. `await task()?` checks the awaited result.
@@ -51,7 +53,7 @@ Existing Rook 2.0 source compiles unchanged.
 - Format source with `rook fmt`, or check it in CI with `rook fmt --check`. The language server supports formatting too.
 - Write HTML documentation from `///` and `//!` comments with `rook doc`.
 
-## 2.1.0 (part of 2.3.0)
+## 2.1.0 (part of 3.0.0)
 
 Existing Rook 2.0 source compiles unchanged.
 

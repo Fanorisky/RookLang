@@ -9,7 +9,9 @@ tar -C "$work" -xf "$work/json.tar.xz"
 cmake -S "$work/json" -B "$work/json-build" -G Ninja -DJSON_BuildTests=OFF
 cmake --install "$work/json-build" --prefix "$work/json-sdk"
 export CMAKE_PREFIX_PATH="$work/json-sdk${CMAKE_PREFIX_PATH:+;$CMAKE_PREFIX_PATH}"
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+# The executables of an SDK must start without the MinGW libraries.
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS=-static \
   -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
 cmake --build build -j 3
 ctest --test-dir build --output-on-failure -j 2
+tools/package-windows.sh build dist

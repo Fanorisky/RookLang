@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(RookLang VERSION 2.3.0 LANGUAGES C CXX)
+project(RookLang VERSION 3.0.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -59,7 +59,7 @@ target_link_libraries(rook_pkg PUBLIC rook_compiler nlohmann_json::nlohmann_json
 target_compile_definitions(rook_pkg PUBLIC ROOK_VERSION="${PROJECT_VERSION}")
 
 add_executable(rook src/cli/native.cpp src/cli/plugins.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp
-    src/cli/watch.cpp src/cli/platform.cpp
+    src/cli/watch.cpp src/cli/platform.cpp src/cli/upgrade.cpp
     src/cli/format.cpp src/cli/document.cpp)
 target_link_libraries(rook PRIVATE rook_compiler rook_pkg nlohmann_json::nlohmann_json)
 if(WIN32)
@@ -72,8 +72,18 @@ if(CASTLEVM_PLATFORM_TARGET)
     set(platform_library "$<TARGET_FILE:${CASTLEVM_PLATFORM_TARGET}>")
 endif()
 string(JOIN " " native_flags ${ROOK_EXTRA_NATIVE_FLAGS})
+# An engine that ships Rook sets these for its own installer and versions.
+if(NOT ROOK_PRODUCT_TITLE)
+    set(ROOK_PRODUCT_TITLE Rook)
+    set(ROOK_PRODUCT_VERSION ${PROJECT_VERSION})
+    set(ROOK_PRODUCT_SITE "https://fanorisky.github.io/RookLang/download.html")
+    set(ROOK_INSTALLER "${PROJECT_SOURCE_DIR}/tools/install")
+endif()
 target_compile_definitions(rook PRIVATE
     ROOK_VERSION="${PROJECT_VERSION}"
+    ROOK_PRODUCT_TITLE="${ROOK_PRODUCT_TITLE}"
+    ROOK_PRODUCT_VERSION="${ROOK_PRODUCT_VERSION}"
+    ROOK_PRODUCT_SITE="${ROOK_PRODUCT_SITE}"
     ROOK_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
     ROOK_BUILD_DIR="$<TARGET_FILE_DIR:rook>"
     ROOK_VM_INCLUDE="${castle_source}/include"
@@ -102,6 +112,8 @@ install(FILES "${PROJECT_BINARY_DIR}/RookConfig.cmake"
 install(DIRECTORY include/rook DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES cmake/licenses/nlohmann-json.txt
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/nlohmann-json RENAME LICENSE)
+install(FILES "${ROOK_INSTALLER}.sh" "${ROOK_INSTALLER}.ps1"
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/rook)
 install(DIRECTORY registry/ DESTINATION ${CMAKE_INSTALL_DATADIR}/rook/registry)
 install(DIRECTORY lib/ DESTINATION ${CMAKE_INSTALL_DATADIR}/rook FILES_MATCHING PATTERN "*.rook")
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR AND BUILD_TESTING)

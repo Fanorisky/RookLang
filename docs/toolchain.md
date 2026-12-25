@@ -330,8 +330,37 @@ Associate `.rook` files with the `rook` language ID. Start `["rook", "lsp"]` fro
 
 The server publishes diagnostics on open and change. It supports completion, hover, go-to-definition, document symbols, and formatting. Member lookup by name can resolve to the first declaration when classes reuse a name. During a syntax error, completion may use the last successful compilation. A diagnostic reports the first error from each compilation.
 
+## Installation and updates
+
+The installers for [Linux](https://fanorisky.github.io/RookLang/install.sh) and [Windows](https://fanorisky.github.io/RookLang/install.ps1) download a release from GitHub, compare its SHA-256 checksum and start the new compiler once before they switch to it. They need no administrator rights.
+
+```sh
+curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh
+curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh -s -- --version 3.0.0 --no-path
+```
+
+| Linux | Windows | Effect |
+| --- | --- | --- |
+| `--version X.Y.Z` | `-Version X.Y.Z` | Install this version instead of the newest one |
+| `--dir DIR` | `-Dir DIR` | Install there instead of `~/.rook` |
+| `--no-path` | `-NoPath` | Do not change `PATH` |
+| `--force` | `-Force` | Install Rook although Castrel Engine, which contains it, is present |
+
+To pass options on Windows, download the script first and run `powershell -ExecutionPolicy Bypass -File install.ps1 -NoPath`.
+
+`versions` in the installation directory holds the selected version and the one before it, and `current` points to the selected one. To uninstall, delete the directory and remove its line from your shell profile, or its entry from the user variable `Path` on Windows.
+
+| Command | Effect |
+| --- | --- |
+| `rook upgrade` | Install the newest version |
+| `rook upgrade --check` | Only say whether there is one |
+| `rook upgrade --version X.Y.Z` | Switch to a version, also an older one |
+| `rook upgrade --notify off` | Stop the daily check. `on` starts it again |
+
+Once a day, commands such as `rook run` ask GitHub in the background for the newest version number, and mention a newer version when they end. They never install it. The check runs only in a terminal, and not when the variable `CI` is set. These commands work in an SDK that an installer set up. `rook update` is a different command for the dependencies of a project.
+
 ## Build environment
 
-The CLI uses the compilers selected by CMake. To override them, set `CC` and `CXX` to executable names or paths without extra arguments. The C compiler must support `-std=c11`, `-fexceptions`, and `-ffp-contract=off`.
+The CLI uses the compilers selected by CMake. A downloaded SDK that does not find them there searches `PATH` for the same names. To override them, set `CC` and `CXX` to executable names or paths without extra arguments. The C compiler must support `-std=c11`, `-fexceptions`, and `-ffp-contract=off`.
 
 An installed CLI normally locates the SDK relative to itself. Set `ROOK_HOME` to a complete installation prefix only when overriding that layout. Unset it before switching between standalone Rook and Castrel. See the [development guide](../CONTRIBUTING.md) for sanitizer builds and dependency updates.
