@@ -15,6 +15,8 @@ struct PlatformOptions {
     bool native = false, optimizeMore = false, trusted = false;
     // Returns a new version after the sources change. The tool gets it as update.rbc.
     std::function<std::optional<Program>()> update{};
+    // The labels and functions of `rook test`. The tool starts the game once for each of them.
+    std::vector<std::pair<std::string, int>> tests{};
 };
 int runPlatform(const std::string& command, const std::string& platform, const Project&,
                 const Program&, const PlatformOptions&);

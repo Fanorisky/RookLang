@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `rook test --target PLATFORM` runs each test on a device or in a browser.
+- `rook bundle` copies the shared libraries that a player may not have, into `lib` on Linux and next to the program on Windows.
 - `--native` and `--trust-plugins` work with `--target PLATFORM`. The platform compiles the game and its plugins for its devices.
 - `rook run --target PLATFORM --watch` compiles changed sources and hands them to the platform, which can update a running game on a device.
 - HTTPS and `wss` clients trust the certificates of Windows and Android without further settings.

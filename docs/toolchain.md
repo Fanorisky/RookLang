@@ -28,7 +28,7 @@ Commands accept a source file, project directory, or manifest. Omitting the path
 | `rook disasm hello` | Print instructions and source locations |
 | `rook emit-c hello -o hello.c` | Generate C11 source that calls the Castle runtime |
 | `rook build hello --native` | Produce the executable `hello/out/hello` |
-| `rook bundle hello -o dist/hello` | Place a native executable and project assets in a new or empty directory |
+| `rook bundle hello -o dist/hello` | Place a native executable, its shared libraries and project assets in a new or empty directory |
 
 The run, build, disassembly, and bundle commands also accept bytecode. When bundling a file under `out/`, the CLI checks `out/assets` before the project's `assets` directory. Elsewhere, place the asset directory next to the bytecode. Choose a different executable name if the project contains a directory named `assets`.
 
@@ -72,6 +72,7 @@ rook run my_game --target android
 rook build my_game --target android --release
 rook run my_game --target web
 rook build my_game --target android --native
+rook test my_game --target android
 ```
 
 `rook doctor` without a name checks every platform of the SDK. Arguments after `--` go to the platform tool. Settings come from the `platforms` field of `rook.json`, whose fields each platform defines. Rook 2.0.0 rejects this field.

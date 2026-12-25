@@ -49,6 +49,10 @@ struct NativeOptions {
     std::vector<fs::path> objects;
     fs::path pluginInclude;
     bool lto = false, cpuNative = false, optimizeMore = false;
+    // Looks for shared libraries in "lib" next to the program.
+    bool portable = false;
 };
 void buildNative(const Program&, const fs::path& output, const NativeOptions&);
+// Puts the shared libraries that a player may not have next to a program.
+void copyLibraries(const fs::path& program);
 } // namespace rook::cli

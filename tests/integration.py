@@ -186,7 +186,7 @@ def cli():
     Path("demo/rook.json").write_text(json.dumps(manifest))
     os.environ["ROOK_PLATFORM_TOOLS"] = str(Path("tools").resolve())
     assert "no 'fake' platform" in run(rook, "build", "demo", "--target", "fake", code=1).stderr
-    assert "requires build or run" in run(rook, "check", "demo", "--target", "fake", code=1).stderr
+    assert "requires build, run or test" in run(rook, "check", "demo", "--target", "fake", code=1).stderr
     assert "requires --target" in run(rook, "build", "demo", "--release", code=1).stderr
     if os.name != "nt":
         Path("tools").mkdir()
@@ -212,6 +212,23 @@ print(json.dumps([sys.argv[1], sys.argv[3:], project["name"], project["release"]
         assert run(rook, "doctor", "fake", code=3).stdout == "tools ready\n"
         assert "tools ready" in run(rook, "doctor", code=1).stdout
         run(rook, "build", "demo", "--target", "fake", "--watch", code=1)
+        tool.write_text("""#!/usr/bin/env python3
+import json, pathlib, sys
+stage = pathlib.Path(sys.argv[2])
+tests = json.loads((stage / "project.json").read_text())["tests"]
+print(json.dumps([sys.argv[1], sys.argv[3:], [t["name"] for t in tests]]))
+assert all(isinstance(t["function"], int) for t in tests)
+sys.exit(4)
+""")
+        main = Path("demo/src/main.rook")
+        original = main.read_text()
+        main.write_text('fn main() {}\ntest "one" {}\ntest "two" {}\n')
+        tested = run(rook, "test", "demo", "--target", "fake", "--filter", "o", "--", "--x", code=4)
+        assert json.loads(tested.stdout) == ["run", ["--x"],
+                                             ["src/main.rook:2 one", "src/main.rook:3 two"]]
+        assert "no matching tests" in run(
+            rook, "test", "demo", "--target", "fake", "--filter", "zero", code=1).stderr
+        main.write_text(original)
         # A device gets every compatible version of the sources.
         tool.write_text("""#!/usr/bin/env python3
 import json, os, pathlib, sys, time
@@ -572,6 +589,14 @@ CvValue rook_half(CvContext* ctx, const CvValue* args, int count, void* data) {
     assert run("./tuned/test").stdout == "42\n"
     checked = run("./tuned/test", "--profile")
     assert checked.stdout == "42\n" and "Castle profile" in checked.stderr
+    if sys.platform == "linux":
+        run(cc, "-shared", "-fPIC", "-I", vm_include, "host.c", "-Wl,-soname,libhost own.so.1", "-o", "libhost own.so.1")
+        run(rook, "bundle", path, "--link", "libhost own.so.1", "-o", "missing", code=1)
+        os.environ["LD_LIBRARY_PATH"] = str(Path.cwd())
+        run(rook, "bundle", path, "--link", "libhost own.so.1", "-o", "it's shared")
+        del os.environ["LD_LIBRARY_PATH"]
+        assert run("./it's shared/test").stdout == "42\n"
+        assert [f.name for f in Path("it's shared/lib").iterdir()] == ["libhost own.so.1"]
     path = source("extern fn half(n: Float32) -> Float32\nfn main() { print(half(float32(3.5))) }")
     run(rook, "build", path, "--native", "--link", "host.o", "-o", "single")
     for flags in [(), ("--limit", "100")]:
