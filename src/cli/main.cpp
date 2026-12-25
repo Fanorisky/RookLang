@@ -293,7 +293,7 @@ int execute(int argc, char** argv) {
             watch = true;
         else if ((run || build) && s == "--release")
             release = true;
-        else if (build && s == "--native")
+        else if ((build || run) && s == "--native")
             native = true;
         else if ((build || bundle) && (s == "--link" || s == "-O2" || s == "-O3" || s == "--lto" ||
                                        s == "--cpu-native")) {
@@ -323,10 +323,14 @@ int execute(int argc, char** argv) {
     if (platform) {
         if (cmd != "build" && cmd != "run")
             throw std::runtime_error("--target " + plugins.target + " requires build or run");
-        if (native || (!runtime.empty() && runtime[0] != "--"))
+        const auto own = std::ranges::find(runtime, "--");
+        runtime.erase(std::remove(runtime.begin(), own, "--trust-plugins"), own);
+        if (plugins.prebuilt || !nativeOptions.objects.empty() || nativeOptions.lto ||
+            nativeOptions.cpuNative || (!runtime.empty() && runtime[0] != "--"))
             throw std::runtime_error("option not supported with --target " + plugins.target);
     } else {
         if (release) throw std::runtime_error("--release requires --target PLATFORM");
+        if (run && native) throw std::runtime_error("run --native requires --target PLATFORM");
         if (build && !runtime.empty()) throw std::runtime_error("unexpected argument: --");
     }
     if (!nativeFlag.empty() && !native) throw std::runtime_error(nativeFlag + " requires --native");
@@ -352,7 +356,9 @@ int execute(int argc, char** argv) {
     } else
         p = compile(proj.entry, proj.opts);
     if (platform) {
-        PlatformOptions options{release, output, {}, projOpts.offline, {}};
+        PlatformOptions options{release, output, {}, projOpts.offline, native,
+                                nativeOptions.optimizeMore, plugins.trusted, {}};
+        if (watch && native) throw std::runtime_error("--watch reloads bytecode, so leave out --native");
         if (watcher) options.update = [&] { return watcher->pollRemote(); };
         else if (watch) throw std::runtime_error("--watch requires Rook source");
         if (!runtime.empty()) options.args.assign(runtime.begin() + 1, runtime.end());

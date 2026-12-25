@@ -82,6 +82,20 @@ int runPlatform(const std::string& command, const std::string& platform, const P
     save(program, rbc);
     finish(rbc, bytecode);
 
+    if (options.native) {
+        const auto source = stage.dir / "game.c";
+        std::ofstream c(source, std::ios::binary);
+        emitC(program, c);
+        finish(c, source);
+    }
+    // Without --trust-plugins the tool only learns their names.
+    auto components = nlohmann::ordered_json::object();
+    if (options.trusted && !plugins.empty())
+        for (auto& [name, c] : stageSources(proj, program, stage.dir / "plugins"))
+            components[name] = {{"sources", c.sources},
+                                {"includes", c.includes},
+                                {"defines", c.defines},
+                                {"targets", c.targets}};
     const auto config = proj.platforms.find(platform);
     const nlohmann::ordered_json json = {
         {"format", 1},
@@ -95,6 +109,9 @@ int runPlatform(const std::string& command, const std::string& platform, const P
         {"offline", options.offline},
         {"watch", bool(options.update)},
         {"plugins", plugins},
+        {"components", components},
+        {"native", options.native},
+        {"optimize", options.optimizeMore ? "-O3" : "-O2"},
         {"config", config == proj.platforms.end() ? nlohmann::ordered_json::object()
                                                   : nlohmann::ordered_json::parse(config->second)}};
     std::ofstream out(description, std::ios::binary);

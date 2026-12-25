@@ -139,6 +139,40 @@ with tempfile.TemporaryDirectory(prefix="rook plugins ") as tmp:
     run("cmake", "-S", cross, "-B", root / "wrong-target", "-G", "Ninja",
         error="Expected plugin toolchain for aarch64-android-bionic28")
 
+    if os.name != "nt":
+        # A platform tool gets the sources, but only of trusted plugins.
+        tools = root / "tools"
+        tools.mkdir()
+        tool = tools / "rook-platform-fake"
+        tool.write_text("""#!/usr/bin/env python3
+import json, pathlib, sys
+stage = pathlib.Path(sys.argv[2])
+project = json.loads((stage / "project.json").read_text())
+sources = [str(path.relative_to(stage)) for path in stage.rglob("*") if path.is_file()]
+print(json.dumps([project["plugins"], project["components"], project["native"],
+                  project["optimize"], sorted(sources)]))
+""")
+        tool.chmod(0o755)
+        os.environ["ROOK_PLATFORM_TOOLS"] = str(tools)
+        fake = [rook, "build", consumer, "--target", "fake"]
+        assert json.loads(run(*fake)) == [["sample"], {}, False, "-O2",
+                                          ["game.rbc", "project.json"]]
+        names, components, native, optimize, files = json.loads(
+            run(*fake, "--native", "-O3", "--trust-plugins"))
+        assert names == ["sample"] and native and optimize == "-O3"
+        assert components["sample"]["targets"] == ["aarch64-android-bionic28"]
+        assert components["sample"]["sources"] == ["plugin.c"]
+        assert {"game.c", "plugins/rook_static_plugins.h",
+                "plugins/components/sample/plugin.c"} <= set(files)
+        assert "game.c" in run(rook, "run", consumer, "--target", "fake", "--native",
+                               "--trust-plugins")
+        run(rook, "run", consumer, "--target", "fake", "--native", "--watch",
+            error="leave out --native")
+        run(*fake, "--native", "--lto", error="not supported")
+        run(*fake, "--prebuilt", error="not supported")
+        run(rook, "run", consumer, "--native", error="requires --target")
+        del os.environ["ROOK_PLATFORM_TOOLS"]
+
     # A second component can use C++, even with an id matching an SDK path.
     (pkg / "other").mkdir()
     (pkg / "other/plugin.cpp").write_text(original.decode().replace('"sample"', '"include"')
