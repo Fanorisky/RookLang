@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- HTTPS and `wss` clients trust the certificates of Windows and Android without further settings.
+- `http.get` and `http.send` work in web builds, where the browser sends the request.
+
 ## 3.0.0 (2026-12-25)
 
 - Install Rook on Linux and Windows with one command, and keep it current with `rook upgrade`. It checks the SHA-256 checksum of every download and can go back with `--version`. Once a day, `rook` looks for a new version and mentions it. `rook upgrade --notify off` turns that off.

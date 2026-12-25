@@ -323,8 +323,8 @@ If a program drops the last reference to a listener before calling `close()`,
 garbage collection releases its port. Close it explicitly when another server
 needs to bind the same port right away.
 
-HTTPS checks the requested hostname and certificate chain. The default CA
-bundle comes from `SSL_CERT_FILE` or an installed system bundle. For private
+HTTPS checks the requested hostname and certificate chain. It trusts the
+certificates of Linux, Windows or Android, or the file that `SSL_CERT_FILE` names. For private
 services supply a CA file explicitly. The server requires a PEM chain and
 a matching unencrypted private key. Keep private keys outside the project.
 
@@ -334,6 +334,10 @@ allows 16 MiB of body, 64 KiB of metadata, 128 header pairs and a 30-second
 transport deadline. A server schedules up to 128 simultaneous exchanges.
 The context limit is 256 active connections. DNS resolution uses up to 16
 background lookups. Rook code runs on the thread that drives the task.
+
+In a web build, the browser sends the request with `fetch`. It follows redirects, adds its own
+headers and reads other sites only when their `Access-Control-Allow-Origin` header permits it.
+A CA file and `http.listen` return an error there.
 
 ## TCP
 

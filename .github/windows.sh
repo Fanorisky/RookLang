@@ -14,4 +14,6 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS
   -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
 cmake --build build -j 3
 ctest --test-dir build --output-on-failure -j 2
+# certutil is a Windows program, so MSYS2 must not translate its options.
+MSYS2_ARG_CONV_EXCL="*" python tests/trust.py build/rook.exe
 tools/package-windows.sh build dist
