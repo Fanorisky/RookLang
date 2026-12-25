@@ -22,7 +22,7 @@ Commands accept a source file, project directory, or manifest. Omitting the path
 | `rook check hello` | Resolve modules and check types, including tests |
 | `rook fmt hello` | Format every source file |
 | `rook doc hello` | Write HTML documentation to `hello/out/doc` |
-| `rook run hello` | Compile and execute in a VM |
+| `rook run hello` | Compile and run at once, with functions turned into machine code when they are first called |
 | `rook build hello` | Write `hello/out/hello.rbc` |
 | `castlevm hello/out/hello.rbc` | Run the compiled file without its source |
 | `rook disasm hello` | Print instructions and source locations |
@@ -212,7 +212,7 @@ rook add Fanorisky/rook-noise@0123456789abcdef0123456789abcdef01234567
 rook add ../util
 ```
 
-Omitting `@...` selects the highest stable SemVer tag from the repository and records a caret constraint (`github:Owner/Repo@^X.Y.Z`) in `rook.json`. Dependencies are strictly encapsulated: each package can import only its own declared `dependencies`, its internal modules, and standard library modules.
+Omitting `@...` selects the highest stable SemVer tag from the repository and records a caret constraint (`github:Owner/Repo@^X.Y.Z`) in `rook.json`. Dependencies are strictly encapsulated: each package can import only its own declared `dependencies`, its internal modules, and standard library modules. An import that matches both a dependency and an internal module is [an error](language.md#where-a-module-is-found).
 
 | Command | Action |
 | --- | --- |

@@ -531,7 +531,7 @@ def native():
 #include <rook/castle.h>
 CvValue rook_twice(CvContext* ctx, const CvValue* args, int count, void* data) {
     (void)ctx; (void)data;
-    return count == 1 ? cv_add(args[0], args[0]) : cv_void();
+    return count == 1 ? cv_int(2 * args[0].i) : cv_void();
 }
 CvValue rook_half(CvContext* ctx, const CvValue* args, int count, void* data) {
     (void)ctx; (void)data;

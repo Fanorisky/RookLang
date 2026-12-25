@@ -231,9 +231,73 @@ The compiler infers the type from literals, constants, operators on built-in typ
 
 Classes and arrays have reference semantics. Their default equality compares identity. Strings, structs, and enums compare contents. A subclass instance can stand in for its base class, but arrays are invariant. This keeps a reference to an array of knights from accepting other kinds of actors.
 
-## Imports and built-ins
+## Modules and imports
 
-An import such as `import world.player` resolves `world/player.rook` in the importing file's directory, then the project's `src` directory, the project root, and the standard library. A declared package name takes priority. The compiler loads each canonical path once. A module that declares `namespace world.player` supports `import world.player as p` and qualified access such as `p.Player()`.
+An import such as `import world.player` loads `world/player.rook`. The compiler loads each file once, whatever name reaches it.
+
+```text
+import enemies                  // Enemy()
+import world.player as player   // player.Player()
+```
+
+| Import | Names in the importing file |
+| --- | --- |
+| `import a`, where `a` has no namespace | `Item` |
+| `import a`, where `a` declares `namespace a` | `a.Item`, and also `Item` in files with the same namespace |
+| `import a as b` | `b.Item` |
+| `public import a` | The names above, `Item`, and an export of `Item` |
+
+A module sees its own declarations and the public names of the modules that it imports. It does not see what those modules import. The error for an unknown name says which loaded module declares it.
+
+### Where a module is found
+
+Every module has one owner: the project, a package, or the SDK. An import looks for candidates in this order.
+
+1. The owner's own files: the importing file's directory, then `src`, then the root directory.
+2. A dependency that the owner's `rook.json` declares under this name.
+3. The SDK, which holds the standard library and platform modules such as `game`.
+
+- If the owner has both a file and a dependency with that name, the import is an error. Rename the dependency in `rook.json`, or write a longer path such as `import src.utils`.
+- A file can replace an SDK module with the same name for its own owner. The SDK and other packages keep using the original, so a new SDK module never changes an existing project.
+- SDK modules import only other SDK modules.
+- A module never imports itself. `math.rook` can write `import math` to reach the standard library.
+
+### Names that meet
+
+- A declaration in the file hides an imported name.
+- If two imports bring different declarations with the same name, using that name is an error. Unused names cause no error. Import one module with `as` to choose.
+- A public declaration in a module without a namespace cannot take the name of a built-in function or type.
+
+An enum variant such as `Idle` needs no qualifier where its enum can be written without one, or where the expected type is that enum.
+
+### Public imports
+
+`public import` makes the public names of another module part of this one. Use it to offer one entry point for several files.
+
+```text
+// shapes.rook
+public import shapes.circle
+public import shapes.square
+```
+
+- It is transitive. If `a` exports `b` and `b` exports `c`, then importing `a` gives the names of all three. Modules may export each other in a cycle.
+- An alias changes only the qualified name in this file. `public import a as b` still exports `Item`, not `b.Item`.
+- Two exports with the same name are an error unless they are the same declaration. So is an export with the name of a declaration in this file.
+- Private declarations are never exported.
+
+### Identity
+
+A type is identified by the module that declares it, not by the path used to reach it. `facade.Item` and `a.Item` are the same type if `facade` exports it from `a`, and so are `Box<facade.Item>` and `Box<a.Item>`. Types with the same name in two modules are different, and the compiler shows their files when it reports a mismatch:
+
+```text
+expected Item (src/a.rook), got Item (src/b.rook)
+```
+
+The identity consists of the owner, the path inside the owner, the namespace, and the name. It does not depend on import order, aliases, or where the project, a package, or the SDK is stored. A package is known by its canonical source, without the version, because a program contains one version of each package. A local package is known by its declared name.
+
+`extern` functions are the exception. They keep their plain name, which the host binds, so a program can declare each one once.
+
+### Built-in functions
 
 Use `rook api` to list signatures. An asterisk denotes a value of any type. Common functions include `print`, `str`, `assert`, `min`, `max`, `clamp`, `sqrt`, `seed`, and `random`. The trigonometric functions use radians. Use `heapSize()` to count managed heap objects and `collect()` to request a collection. The count is diagnostic. Optimized native code may keep records or arrays outside the managed heap, so programs should not depend on identical counts across targets.
 

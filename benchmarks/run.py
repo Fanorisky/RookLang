@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent
 KERNELS = sorted(p.stem for p in (ROOT / 'cases').glob('*.rook'))
 ALLOCATION_LIMITS = dict(allocation=0, arithmetic=0, calls=0, dynamic=1, dynamic32=1,
                          entity=0, matrix=0, matrix32=0, particles=0, particles32=0,
-                         replay=0, vector=0)
+                         recursion=0, replay=0, vector=0)
 GAMES = {'moonkeep': 550, 'relay': 820, 'citadel': 60}
 HEADER = """extern fn beginSample(unused: Int) -> Int
 extern fn endSample(result: Int)

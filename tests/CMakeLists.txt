@@ -17,12 +17,18 @@ set_tests_properties(native_plugins PROPERTIES TIMEOUT 300)
 add_test(NAME arithmetic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/differential.py
     $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
 set_tests_properties(arithmetic_parity PROPERTIES TIMEOUT 180)
+add_test(NAME random_programs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/random_programs.py
+    $<TARGET_FILE:rook> 1 60 6)
+set_tests_properties(random_programs PROPERTIES TIMEOUT 300)
 add_test(NAME stdlib_application COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stdlib.py
     $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
 set_tests_properties(stdlib_application PROPERTIES TIMEOUT 180)
 add_test(NAME benchmark_provenance COMMAND ${Python3_EXECUTABLE}
     ${PROJECT_SOURCE_DIR}/benchmarks/test_run.py)
 set_tests_properties(benchmark_provenance PROPERTIES TIMEOUT 30)
+add_test(NAME modules COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/modules.py
+    $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
+set_tests_properties(modules PROPERTIES TIMEOUT 240)
 foreach(suite language errors cli runner packages folders formatter docs lsp native)
     add_test(NAME ${suite} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration.py
         ${suite} $<TARGET_FILE:rook> $<TARGET_FILE:castlevm> "${CMAKE_C_COMPILER}" "${castle_source}/include")

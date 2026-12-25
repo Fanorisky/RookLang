@@ -43,17 +43,25 @@ const current = computed(() => uses[use.value])
 const overdue = sample('overdue')
 
 const kernels = [
-  ['Particles', 0.4551, 0.3955],
-  ['Method calls', 0.9076, 0.8542],
-  ['Arithmetic', 2.0453, 2.0056],
-  ['3D vectors', 0.1095, 0.1099],
-  ['Function calls', 1.0118, 1.0279],
-  ['Growing arrays', 0.2115, 0.2418],
-  ['Input replay', 0.6782, 0.8429],
-  ['Matrices', 0.1216, 0.1668],
-  ['Retained objects', 1.8899, 5.4808]
+  ['Object trees', 11.652, 5.430],
+  ['Retained objects', 0.575, 0.426],
+  ['Input replay', 0.439, 0.434],
+  ['Function calls', 0.993, 0.991],
+  ['Arithmetic', 1.968, 1.967],
+  ['Method calls', 0.921, 0.930],
+  ['Particles', 0.204, 0.210],
+  ['3D vectors', 0.060, 0.063],
+  ['Recursion', 0.950, 1.042],
+  ['Growing arrays', 0.092, 0.127],
+  ['Matrices', 0.045, 0.067]
 ].map(([name, c, rook]) => ({ name, c, rook, ratio: rook / c }))
-const scale = 3
+const scale = 2
+
+const claims = [
+  ['Compiled from the first run', 'There is no build step to wait for. Each function becomes machine code when it is first called, on 64-bit Linux, Windows and Android.'],
+  ['Small objects cost little', 'An object that never leaves its function takes no memory from the heap. The others are placed one after the other, and memory that nothing uses is taken back as a whole.'],
+  ['Nothing extra to install', 'The compiler is part of the runtime and depends on no other library. In a browser, it produces WebAssembly.']
+]
 
 const app = '/documentation/application.html'
 const modules = [
@@ -88,7 +96,7 @@ const commands = [
       <div class="wrap hero-grid">
         <div class="hero-copy">
           <h1>A general-purpose language for tools, services and native apps</h1>
-          <p>Rook checks your types, runs your program on a virtual machine while you work, and compiles the same source to a native executable.</p>
+          <p>Rook checks your types, compiles your program to machine code the moment you run it, and builds the same source into a native executable when you ship.</p>
           <div class="actions">
             <a class="btn" :href="withBase('/download.html')">Get Rook</a>
             <a class="btn btn-quiet" :href="withBase('/tour.html')">Take the tour</a>
@@ -134,21 +142,24 @@ const commands = [
       <div class="wrap">
         <div class="lead">
           <h2>One source, two ways to run it</h2>
-          <p>Develop on CastleVM, where a program starts straight from source. Ship portable bytecode, or let your C compiler turn it into an executable.</p>
+          <p>Develop on CastleVM, which starts straight from source and compiles as it runs. Ship portable bytecode, or let your C compiler turn it into an executable.</p>
         </div>
         <div class="paths">
           <div class="path-source"><strong>main.rook</strong><span>Your program</span></div>
           <div class="path-ends">
-            <div><code>rook run</code><strong><img :src="withBase('/castlevm.svg')" width="44" height="44" alt="">CastleVM</strong><span>Fast to start, with live reload, a debugger and a profiler</span></div>
+            <div><code>rook run</code><strong><img :src="withBase('/castlevm.svg')" width="44" height="44" alt="">CastleVM</strong><span>Machine code as you go, with live reload, a debugger and a profiler</span></div>
             <div><code>rook build --native</code><strong>Native executable</strong><span>Compiled through C11 and optimized by your C compiler</span></div>
           </div>
         </div>
+        <dl class="claims">
+          <div v-for="[name, text] in claims" :key="name"><dt>{{ name }}</dt><dd>{{ text }}</dd></div>
+        </dl>
         <div class="bench">
           <div>
             <h3>Native Rook next to C</h3>
             <p>Time taken by the native build, as a multiple of the same program in C11. Shorter is faster.</p>
-            <p>Number-heavy code lands close to C. Programs that keep many objects alive pay for garbage collection.</p>
-            <p class="small">Medians of 30 runs on one shared Linux x86-64 VM with GCC 14.2, so expect other numbers on your machine. A tenth kernel, short-lived allocation, is left out because Rook removes its allocations entirely. <a href="https://github.com/Fanorisky/RookLang/blob/main/benchmarks/RESULTS.md">Read the full results</a></p>
+            <p>Most code runs at the speed of C. Programs that create many objects can be faster, because the C versions allocate and free each one with <code>malloc</code>.</p>
+            <p class="small">Medians of 15 runs on one shared Linux x86-64 VM with GCC 13.3, so expect other numbers on your machine. Short-lived allocation is left out because Rook removes its allocations entirely, and so are the <code>Float32</code> versions of three kernels. Matrices take 2.4 times as long as C there. <a href="https://github.com/Fanorisky/RookLang/blob/main/benchmarks/RESULTS.md">Read the full results</a></p>
           </div>
           <div class="bars">
             <div class="bars-ref" aria-hidden="true"><span>C11 = 1×</span></div>

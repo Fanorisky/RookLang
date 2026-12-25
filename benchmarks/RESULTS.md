@@ -1,5 +1,31 @@
 # Optimization measurements
 
+## Rook 3
+
+Milliseconds on a shared Linux virtual machine with an Intel Xeon at 2.10 GHz and GCC 13.3. The JIT, native and C columns are medians of 15 samples. The WebAssembly column ran in Node.js 24.19, which has the engine of Chrome. It is the median of three processes that each report their best time after a second of repetition.
+
+| Workload | CastleVM JIT | Rook native | WebAssembly | C |
+| --- | ---: | ---: | ---: | ---: |
+| allocation | 0.023 | 0.023 | 0.033 | 0.574 |
+| arithmetic | 2.111 | 1.967 | 2.094 | 1.968 |
+| calls | 0.992 | 0.991 | 1.109 | 0.993 |
+| dynamic | 0.132 | 0.127 | 0.119 | 0.092 |
+| dynamic32 | 0.137 | 0.130 | | 0.093 |
+| entity | 0.948 | 0.930 | 1.031 | 0.921 |
+| matrix | 0.189 | 0.067 | 0.250 | 0.045 |
+| matrix32 | 0.211 | 0.063 | | 0.026 |
+| particles | 0.327 | 0.210 | 0.320 | 0.204 |
+| particles32 | 0.331 | 0.158 | | 0.194 |
+| recursion | 2.230 | 1.042 | 2.000 | 0.950 |
+| replay | 0.495 | 0.434 | 0.555 | 0.439 |
+| retained | 0.416 | 0.426 | 0.146 | 0.575 |
+| trees | 6.790 | 5.430 | 6.125 | 11.652 |
+| vector | 0.063 | 0.063 | 0.065 | 0.060 |
+
+C allocates with `malloc` and frees each object. Rook collects garbage.
+
+## Earlier stages
+
 Each stage uses the benchmark runner with three warmups and 30 samples per target on a shared Linux x86-64 VM with GCC 14.2.0. Values are medians in milliseconds. Small differences on this host can reflect scheduling noise. The starting point is RookLang `e56c3eb`, CastleVM `99c0234`, and CastrelEngine `2cf974d`. This log records local measurements, not portable performance guarantees.
 
 ## Native scalar lowering

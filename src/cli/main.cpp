@@ -49,7 +49,7 @@ void usage() {
 Native build and bundle options: --link OBJ -O2 (default) -O3 --lto --cpu-native
 Native plugins: --trust-plugins [--prebuilt]   Allow trusted native builds or loading
 Direct loading: --plugin FILE --trust-plugins   Explicit library for run, debug or test
-Run options: --watch --profile --limit N --headless --frames N --assets DIR
+Run options: --watch --profile --limit N --interpret --headless --frames N --assets DIR
              --input REPLAY --screenshot FILE.png --renderer NAME --render-stats
              --frozen --offline [-- ARG...]
 Without a file, Rook looks for rook.json or main.rook in the current directory.
@@ -302,7 +302,7 @@ int execute(int argc, char** argv) {
                 nativeOptions.optimizeMore = s == "-O3";
         } else if ((build || bundle || cmd == "emit-c" || cmd == "doc" || staging) && s == "-o")
             output = next();
-        else if ((run && (s == "--profile" || s == "--headless")) ||
+        else if ((run && (s == "--profile" || s == "--interpret" || s == "--headless")) ||
                  ((run || testing) && s == "--render-stats"))
             runtime.push_back(s);
         else if (run && s == "--screenshot") {

@@ -45,6 +45,9 @@ struct PackageContext {
     fs::path entry;
     std::string declaredName;
     std::map<std::string, std::string> imports;
+    // Names the package in compiled programs. It must not depend on where the
+    // package is stored. The graph key is used when this is empty.
+    std::string identity{};
 };
 // What a program's numbered enum tags and closure classes stand for in source.
 // It is never serialized. Compare two versions with reloadConflict().
@@ -56,6 +59,7 @@ struct SourceIdentity {
     std::map<std::string, Closure> closures;
 };
 struct CompileOptions {
+    // Without sdkRoots, a root that does not hold the entry file counts as one.
     std::vector<fs::path> roots;
     std::map<std::string, fs::path> packages;
     std::function<std::optional<std::string>(const fs::path&)> overlay;

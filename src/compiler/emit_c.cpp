@@ -1,15 +1,23 @@
-#include "native.hpp"
+#include "rook/compiled.h"
 #include "rook/compiler.hpp"
-#include "rook/runtime.hpp"
+#include "rook/native.hpp"
 #include "rook/plugin_contract.hpp"
+#include "rook/runtime.hpp"
 #include <algorithm>
+#include <bit>
 #include <cctype>
+#include <cmath>
 #include <iomanip>
+#include <map>
 #include <set>
 #include <sstream>
+#include <tuple>
 
 namespace rook {
 namespace {
+using native::FunctionPlan;
+using std::to_string;
+
 std::string quote(const std::string& s) {
     std::ostringstream out;
     out << '"';
@@ -22,347 +30,785 @@ std::string quote(const std::string& s) {
     out << '"';
     return out.str();
 }
-std::string reg(int i) {
-    return i < 0 ? "cv_void()" : "r[" + std::to_string(i) + "]";
+int tagOf(const std::string& type) {
+    return type == "Void" ? int(CV_VOID) : int(tagFor(type));
 }
-void emit(const native::Body& body, size_t pc, bool fast) {
-    auto& p = body.p;
-    auto& f = body.f;
-    auto& out = body.out;
-    auto& ins = f.code[pc];
-    if (fast && body.lower(pc)) return;
-    auto read = [&](int id) { return fast && body.scalar(id) ? body.boxed(id) : reg(id); };
-    auto a = read(ins.a), b = read(ins.b), c = read(ins.c);
-    auto dst = ins.a < 0 ? "" : reg(ins.a) + " = ";
-    auto k = ins.imm;
-    if (!fast || ins.op != Op::Return) body.location(ins);
-    if (!ins.args.empty()) {
-        if (fast && ins.args.size() <= 16)
-            out << "    args = local_args;\n";
-        else
-            out << "    args = cv_args(ctx, " << ins.args.size() << ");\n";
-        for (size_t j = 0; j < ins.args.size(); ++j)
-            out << "    args[" << j << "] = " << read(ins.args[j]) << ";\n";
-    }
-    auto args = ins.args.empty() ? "NULL" : "args";
-    out << "    ";
-    switch (ins.op) {
-    case Op::Int:
-        out << dst << "cv_int((int64_t)UINT64_C(" << uint64_t(k) << "))";
-        break;
-    case Op::Bool:
-        out << dst << "cv_bool(" << k << ")";
-        break;
-    case Op::Float:
-        out << dst << "rook_float(UINT64_C(" << uint64_t(k) << "))";
-        break;
-    case Op::Float32:
-        out << dst << "rook_float32(UINT32_C(" << uint64_t(k) << "))";
-        break;
-    case Op::String:
-        out << dst << "cv_string(ctx, " << quote(p.strings[k]) << ")";
-        break;
-    case Op::Move:
-        out << dst << b;
-        break;
-    case Op::Widen:
-        out << dst << "cv_float((double)" << b << ".i)";
-        break;
-    case Op::WidenF32:
-        out << dst << "cv_float((double)" << b << ".f32)";
-        break;
-    case Op::AddI:
-        out << dst << "cv_add(" << b << ", " << c << ")";
-        break;
-    case Op::SubI:
-        out << dst << "cv_sub(" << b << ", " << c << ")";
-        break;
-    case Op::MulI:
-        out << dst << "cv_mul(" << b << ", " << c << ")";
-        break;
-    case Op::DivI:
-        out << dst << "cv_div(" << b << ", " << c << ")";
-        break;
-    case Op::ModI:
-        out << dst << "cv_mod(" << b << ", " << c << ")";
-        break;
-    case Op::AndI:
-        out << dst << "cv_and(" << b << ", " << c << ")";
-        break;
-    case Op::OrI:
-        out << dst << "cv_or(" << b << ", " << c << ")";
-        break;
-    case Op::XorI:
-        out << dst << "cv_xor(" << b << ", " << c << ")";
-        break;
-    case Op::ShlI:
-        out << dst << "cv_shl(" << b << ", " << c << ")";
-        break;
-    case Op::ShrI:
-        out << dst << "cv_shr(" << b << ", " << c << ")";
-        break;
-    case Op::NegI:
-        out << dst << "cv_sub(cv_int(0), " << b << ")";
-        break;
-    case Op::AddF:
-        out << dst << "cv_float(" << b << ".f + " << c << ".f)";
-        break;
-    case Op::AddF32:
-        out << dst << "cv_float32(" << b << ".f32 + " << c << ".f32)";
-        break;
-    case Op::SubF:
-        out << dst << "cv_float(" << b << ".f - " << c << ".f)";
-        break;
-    case Op::SubF32:
-        out << dst << "cv_float32(" << b << ".f32 - " << c << ".f32)";
-        break;
-    case Op::MulF:
-        out << dst << "cv_float(" << b << ".f * " << c << ".f)";
-        break;
-    case Op::MulF32:
-        out << dst << "cv_float32(" << b << ".f32 * " << c << ".f32)";
-        break;
-    case Op::DivF:
-        out << dst << "cv_fdiv(" << b << ", " << c << ")";
-        break;
-    case Op::DivF32:
-        out << dst << "cv_fdiv32(" << b << ", " << c << ")";
-        break;
-    case Op::NegF:
-        out << dst << "cv_float(-" << b << ".f)";
-        break;
-    case Op::NegF32:
-        out << dst << "cv_float32(-" << b << ".f32)";
-        break;
-    case Op::Concat:
-        out << dst << "cv_concat(ctx, " << b << ", " << c << ")";
-        break;
-    case Op::Equal:
-        out << dst << "cv_equal(" << b << ", " << c << ")";
-        break;
-    case Op::LessI:
-        out << dst << "cv_bool(" << b << ".i < " << c << ".i)";
-        break;
-    case Op::LeI:
-        out << dst << "cv_bool(" << b << ".i <= " << c << ".i)";
-        break;
-    case Op::LessF:
-        out << dst << "cv_bool(" << b << ".f < " << c << ".f)";
-        break;
-    case Op::LessF32:
-        out << dst << "cv_bool(" << b << ".f32 < " << c << ".f32)";
-        break;
-    case Op::LeF:
-        out << dst << "cv_bool(" << b << ".f <= " << c << ".f)";
-        break;
-    case Op::LeF32:
-        out << dst << "cv_bool(" << b << ".f32 <= " << c << ".f32)";
-        break;
-    case Op::Not:
-        out << dst << "cv_bool(!" << b << ".i)";
-        break;
-    case Op::Jump:
-        if (body.plan.stopPoint(f, pc)) out << "rook_check_stop(stop);\n    ";
-        out << "goto L" << k;
-        break;
-    case Op::Unless:
-        out << "if (!" << a << ".i) goto L" << k;
-        break;
-    case Op::Return:
-        out << "return cv_leave(ctx, " << a << ")";
-        break;
-    case Op::Get:
-        out << dst << "cv_get(" << b << ", " << k << ")";
-        break;
-    case Op::Set:
-        out << "cv_set(" << a << ", " << k << ", " << b << ")";
-        break;
-    case Op::Load:
-        out << dst << "cv_get(" << b << ", " << c << ".i)";
-        break;
-    case Op::Store:
-        out << "cv_set(" << a << ", " << b << ".i, " << c << ")";
-        break;
-    case Op::Length:
-        out << dst << "cv_length(" << b << ")";
-        break;
-    case Op::Push:
-        out << "cv_push(" << a << ", " << b << ")";
-        break;
-    case Op::Pop:
-        out << dst << "cv_pop(" << b << ")";
-        break;
-    case Op::Remove:
-        out << "cv_remove(" << a << ", " << b << ".i)";
-        break;
-    case Op::Clear:
-        out << "cv_clear(" << a << ")";
-        break;
-    case Op::Call:
-        out << dst << (fast ? "fast" : "fn") << k << "(ctx, " << args << ")";
-        break;
-    case Op::Dispatch:
-    case Op::Virtual:
-        if (fast && body.info.targets[pc] >= 0)
-            out << dst << "fast" << body.info.targets[pc] << "(ctx, args)";
-        else
-            out << dst << (fast ? "optimized" : "code")
-                << (ins.op == Op::Dispatch ? "[cv_dispatch" : "[cv_method") << "(ctx, args[0], "
-                << k << ")](ctx, args)";
-        break;
-    case Op::Builtin:
-        out << dst << "cv_builtin(ctx, " << k << ", " << args << ")";
-        break;
-    case Op::External: {
-        auto& fn = p.externals[k];
-        out << dst << "cv_external(ctx, " << quote(fn.name) << ", (CvTag)" << int(tagFor(fn.result))
-            << ", " << args << ", " << ins.args.size() << ")";
-        break;
-    }
-    case Op::Extend:
-        out << dst << "cv_extend(" << b << ", " << p.classes[k].base << ", " << k << ", "
-            << ins.args.size() << ", " << args << ")";
-        break;
-    case Op::New:
-        out << dst << "cv_new(ctx, " << k << ", " << ins.args.size() << ", " << args << ")";
-        break;
-    case Op::Array:
-        out << dst << "cv_array(ctx, " << ins.args.size() << ", " << args << ")";
-        break;
+const char* typeName(int tag) {
+    switch (tag) {
+    case CV_VOID:
+        return "void";
+    case CV_INT:
+        return "int64_t";
+    case CV_FLOAT:
+        return "double";
+    case CV_FLOAT32:
+        return "float";
+    case CV_BOOL:
+        return "int";
+    case CV_OBJECT:
+        return "CvObject*";
+    case CV_ARRAY:
+        return "CvArray*";
     default:
-        throw std::runtime_error("cannot emit opcode");
+        return "void*";
     }
-    out << ";\n";
-    if (fast && ins.op != Op::Return && body.scalar(ins.a))
-        out << "    " << native::local(ins.a) << " = " << reg(ins.a)
-            << native::scalarMember(f.regs[ins.a].type) << ";\n";
+}
+// The type of a field, and of an array element.
+const char* fieldName(int tag) {
+    return tag == CV_BOOL                        ? "int64_t"
+           : tag == CV_OBJECT || tag == CV_ARRAY ? "void*"
+                                                 : typeName(tag);
+}
+// References take 8 bytes on every machine.
+const char* elementName(int tag) {
+    return tag == CV_BOOL ? "uint8_t" : managed(tag) ? "CvSlot" : fieldName(tag);
+}
+const char* elementMember(int tag) {
+    return managed(tag) ? ".obj" : "";
+}
+const char* member(int tag) {
+    return tag == CV_FLOAT     ? ".f"
+           : tag == CV_FLOAT32 ? ".f32"
+           : tag == CV_INT     ? ".i"
+           : tag == CV_BOOL    ? ".i != 0"
+                               : ".obj";
+}
+std::string boxed(int tag, const std::string& value) {
+    switch (tag) {
+    case CV_INT:
+        return "cv_int(" + value + ")";
+    case CV_FLOAT:
+        return "cv_float(" + value + ")";
+    case CV_FLOAT32:
+        return "cv_float32(" + value + ")";
+    case CV_BOOL:
+        return "cv_bool(" + value + ")";
+    default:
+        return "cv_reference((CvTag)" + to_string(tag) + ", " + value + ")";
+    }
+}
+std::string integer(int64_t v) {
+    if (v == INT64_MIN) return "INT64_MIN";
+    return v == int32_t(v) ? to_string(v) : "INT64_C(" + to_string(v) + ")";
+}
+std::string number(double v, bool narrow) {
+    if (!std::isfinite(v)) {
+        std::ostringstream out;
+        if (narrow)
+            out << "cv_float_bits(UINT32_C(" << std::bit_cast<uint32_t>(float(v)) << "))";
+        else
+            out << "cv_double_bits(UINT64_C(" << std::bit_cast<uint64_t>(v) << "))";
+        return out.str();
+    }
+    char text[64];
+    std::snprintf(text, sizeof text, "%a", v);
+    return text + std::string(narrow ? "f" : "");
 }
 
-void functions(const Program& p, std::ostream& out, const native::Plan& plan, bool optimize) {
-    const char* prefix = optimize ? "fast" : "fn";
-    for (size_t i = 0; i < p.functions.size(); ++i)
-        if (!p.functions[i].code.empty())
-            out << "static CvValue " << prefix << i << "(CvContext*, const CvValue*);\n";
-    out << "static const CvCode " << (optimize ? "optimized" : "code") << "[] = {";
-    for (size_t i = 0; i < p.functions.size(); ++i)
-        if (p.functions[i].code.empty())
-            out << "NULL, ";
-        else
-            out << prefix << i << ", ";
-    out << "};\n";
-    for (size_t i = 0; i < p.functions.size(); ++i) {
-        auto& f = p.functions[i];
-        if (f.code.empty()) continue;
-        out << "\nstatic CvValue " << prefix << i << "(CvContext* ctx, const CvValue* params) {\n";
-        const auto& info = plan.functions[i];
-        // Avoid growing the native stack for unusually large bytecode frames.
-        if (optimize && f.regs.size() > 512) {
-            out << "    return fn" << i << "(ctx, params);\n}\n";
-            continue;
-        }
-        // At the stack boundary run the original calls so overflow occurs
-        // only if a particular path actually enters the elided frames.
-        if (optimize && (info.kernel || info.frames > 1))
-            out << "    if (!cv_stack_fits(ctx, " << info.frames << ", " << info.slots
-                << ")) return fn" << i << "(ctx, params);\n";
-        if (optimize && info.kernel) {
-            // Calls with managed receivers must preserve aliases and object identity.
-            bool simple = f.result == "Void" || native::scalarType(f.result);
-            for (int j = 0; j < f.params; ++j)
-                if (!native::scalarType(f.regs[j].type)) simple = false;
-            if (!simple) {
-                out << "    return fn" << i << "(ctx, params);\n}\n";
-                continue;
+struct Module {
+    const Program& p;
+    std::ostream& out;
+    const native::Plan plan;
+    const std::vector<int> reserve;
+    std::vector<std::vector<uint32_t>> sites; // By function and instruction.
+    std::map<int, int> selectors;             // Number of an interface method.
+
+    Module(const Program& p, std::ostream& out)
+        : p(p), out(out), plan(p), reserve(p.reservedFields()) {}
+    std::string signature(int function, const std::string& name) const;
+    void tables();
+    void records();
+    void methods(char variant);
+    void interfaces(char variant);
+    void write();
+};
+
+enum class Mode { Checked, Optimized, Kernel };
+constexpr char prefix(Mode m) {
+    return m == Mode::Checked ? 'c' : m == Mode::Optimized ? 'f' : 'k';
+}
+// One function. Registers become typed locals. Records and arrays that never leave the
+// function live on the C stack, and other references are found there by the collector.
+struct Body {
+    const Module& m;
+    const int id;
+    const Mode mode;
+    const Program& p = m.p;
+    const Function& f = p.functions[id];
+    std::ostream& out = m.out;
+    const FunctionPlan plan = mode == Mode::Checked  ? FunctionPlan{}
+                              : mode == Mode::Kernel ? m.plan.functions[id]
+                                                     : m.plan.general(id);
+    std::vector<int> tags{};
+    int copies = 0, level = 0; // Bodies inside each other, to call less in a recursion.
+
+    int tag(int r) const { return r < 0 ? int(CV_VOID) : tags[r]; }
+    bool aggregate(int r) const {
+        return r >= 0 && size_t(r) < plan.layout.size() && plan.layout[r] >= 0;
+    }
+    bool borrowed(int r) const {
+        return aggregate(r) && size_t(r) < plan.borrowed.size() && plan.borrowed[r];
+    }
+    static std::string local(int r) { return "v" + to_string(r); }
+    std::string value(int r) const {
+        const bool pointer = borrowed(r) || (mode == Mode::Kernel && r < f.params && aggregate(r));
+        return pointer ? "(*" + local(r) + ")" : local(r);
+    }
+    std::string box(int r) const { return boxed(tag(r), value(r)); }
+    std::string arguments(const Ins& i) const {
+        if (i.args.empty()) return "NULL";
+        std::string list = "(CvValue[]){";
+        for (size_t j = 0; j < i.args.size(); ++j)
+            list += (j ? ", " : "") + box(i.args[j]);
+        return list + "}";
+    }
+    // Publish the location, which counted code has already done.
+    std::string at(size_t pc) const {
+        return mode == Mode::Checked ? "" : "CV_AT(" + to_string(m.sites[id][pc]) + "); ";
+    }
+    void line(const std::string& text) const { out << "    " << text << "\n"; }
+    void assign(const Ins& i, const std::string& text) const {
+        line((i.a < 0 ? "" : value(i.a) + " = ") + text + ";");
+    }
+    void unbox(const Ins& i, size_t pc, const std::string& call) const {
+        line(at(pc) + (i.a < 0 ? call + ";" : value(i.a) + " = " + call + member(tag(i.a)) + ";"));
+    }
+    void fail(size_t pc, const std::string& condition, const std::string& call) const {
+        line("if (" + condition + ") { " + at(pc) + call + "; }");
+    }
+
+    std::string storage(int r) const { return "data" + to_string(r); }
+    bool localArray(size_t pc) const {
+        const auto& i = f.code[pc];
+        if (i.op == Op::Move && plan.array(i.a)) return true;
+        if (i.op != Op::Array && i.op != Op::Length && i.op != Op::Load && i.op != Op::Store &&
+            i.op != Op::Push)
+            return false;
+        const int r = i.op == Op::Load || i.op == Op::Length ? i.b : i.a;
+        if (!plan.array(r)) return false;
+        const auto& buffer = plan.arrays[r];
+        const auto data = storage(buffer.root);
+        const auto length = buffer.dynamic() ? local(buffer.counter) : to_string(buffer.length);
+        if (i.op == Op::Array) {
+            for (size_t j = 0; j < i.args.size(); ++j)
+                line(data + "[" + to_string(j) + "] = " + value(i.args[j]) + ";");
+        } else if (i.op == Op::Length) {
+            assign(i, length);
+        } else if (i.op == Op::Push) {
+            if (buffer.dynamic()) {
+                const auto cap = "cap" + to_string(buffer.root);
+                line("if (" + length + " == " + cap + ") { " + at(pc) + "keep" +
+                     to_string(buffer.root) + " = " + data + " = cv_grow_buffer(ctx, " + data +
+                     ", &" + cap + ", sizeof *" + data + ", " + local(buffer.limit) + "); }");
             }
-            out << "    ";
-            if (f.result != "Void") out << "return " << native::scalarBox(f.result) << "(";
-            out << "k" << i << "(";
-            for (int j = 0; j < f.params; ++j) {
-                if (j) out << ", ";
-                out << "params[" << j << "]" << native::scalarMember(f.regs[j].type);
+            line(data + "[" + local(buffer.counter) + "] = " + value(i.b) + ";");
+        } else {
+            const auto index = local(i.op == Op::Load ? i.c : i.b);
+            if (!plan.safe(pc))
+                fail(pc, "CV_OUTSIDE(" + index + ", " + length + ")",
+                     "cv_bounds_error(" + index + ", " + length + ")");
+            const auto item = data + "[" + index + "]";
+            if (i.op == Op::Store)
+                line(item + " = " + value(i.c) + ";");
+            else
+                line(local(i.a) + " = " + (borrowed(i.a) ? "&" : "") + item + ";");
+        }
+        return true;
+    }
+
+    void call(const Ins& i, size_t pc) const {
+        const int target = i.op == Op::Call        ? int(i.imm)
+                           : mode == Mode::Checked ? -1
+                                                   : plan.targets[pc];
+        std::string list;
+        bool records = aggregate(i.a);
+        for (int r : i.args)
+            records |= aggregate(r);
+        if (target >= 0 && mode != Mode::Checked && m.plan.functions[target].kernel &&
+            (records || m.plan.managed[target].targets.empty())) {
+            if (m.plan.functions[target].copy) return assign(i, value(i.args[0]));
+            for (int r : i.args)
+                list += (aggregate(r) ? ", &" : ", ") + value(r);
+            return assign(i, "k" + to_string(target) + "(ctx" + list + ")");
+        }
+        for (int r : i.args)
+            list += ", " + value(r);
+        const auto site =
+            mode == Mode::Checked ? "" : "top->site = " + to_string(m.sites[id][pc]) + "; ";
+        std::string code;
+        if (target >= 0) {
+            code = prefix(mode) + to_string(target);
+            if (target == id && level < copies) code += "_" + to_string(level + 1);
+        } else {
+            int declared = int(i.imm);
+            if (i.op == Op::Virtual)
+                declared = p.classes[p.classId(f.regs[i.args[0]].type)].methods[i.imm];
+            const auto kind = std::string(1, prefix(mode));
+            const auto slot =
+                i.op == Op::Virtual ? to_string(i.imm) : to_string(m.selectors.at(int(i.imm)));
+            code = "((" + m.signature(declared, "(*)") + ")CV_METHOD(" + kind +
+                   (i.op == Op::Virtual ? "_methods, " : "_interfaces, ") + value(i.args[0]) +
+                   ", " + slot + "))";
+        }
+        line(site + (i.a < 0 ? "" : value(i.a) + " = ") + code + "(ctx, top + 1" + list + ");");
+    }
+
+    void create(const Ins& i, size_t pc) const {
+        if (aggregate(i.a)) {
+            auto init = "(R" + to_string(plan.layout[i.a]) + "){";
+            for (size_t j = 0; j < i.args.size(); ++j)
+                init += (j ? ", " : "") + value(i.args[j]);
+            return assign(i, init + "}");
+        }
+        const auto& cls = p.classes[i.imm];
+        size_t first = 0;
+        std::string text = "{ ";
+        if (i.op == Op::New) {
+            text += at(pc) + "CvObject* o = cv_object(ctx, " +
+                    to_string(sizeof(CvHeader) + size_t(m.reserve[i.imm]) * 8) + ", " +
+                    to_string(i.imm) + ");";
+        } else {
+            text += "CvObject* o = " + value(i.b) +
+                    "; if (CV_UNLIKELY(o->head.cls != " + to_string(cls.base) + ")) { " + at(pc) +
+                    "cv_layout_error(); } o->head.cls = " + to_string(i.imm) + ";";
+            first = cls.fields.size() - i.args.size();
+        }
+        for (size_t j = 0; j < i.args.size(); ++j)
+            text += " CV_FIELD(" + std::string(fieldName(tag(i.args[j]))) + ", o, " +
+                    to_string(first + j) + ") = " + value(i.args[j]) + ";";
+        if (i.a >= 0) text += " " + value(i.a) + " = o;";
+        line(text + " }");
+    }
+
+    void builtin(const Ins& i, size_t pc) const {
+        const auto x = i.args.size() > 0 ? value(i.args[0]) : "",
+                   y = i.args.size() > 1 ? value(i.args[1]) : "",
+                   z = i.args.size() > 2 ? value(i.args[2]) : "";
+        auto call = [&](const char* name) {
+            assign(i, name + ("(" + x) + (i.args.size() > 1 ? ", " + y : "") + ")");
+        };
+        if (i.imm == CV_Collect) return line(at(pc) + "cv_wipe(); cv_collect(ctx);");
+        const auto general = "cv_builtin(ctx, " + to_string(i.imm) + ", " + arguments(i) + ")";
+        switch (i.a < 0 && i.imm != CV_StdBytesSet ? -1 : i.imm) {
+        case CV_ToInt:
+            line("if (CV_LIKELY(" + x + " >= -0x1p63 && " + x + " < 0x1p63)) " + value(i.a) +
+                 " = (int64_t)" + x + "; else { " + at(pc) + general + "; }");
+            return;
+        case CV_ToFloat:
+            return assign(i, "(double)" + x);
+        case CV_ToFloat32:
+            return call("cv_narrow");
+        case CV_Min:
+            return assign(i, y + " < " + x + " ? " + y + " : " + x);
+        case CV_Max:
+            return assign(i, y + " > " + x + " ? " + y + " : " + x);
+        case CV_Clamp:
+            line("if (CV_LIKELY(" + y + " <= " + z + ")) { const double low = " + y + " > " + x +
+                 " ? " + y + " : " + x + "; " + value(i.a) + " = " + z + " < low ? " + z +
+                 " : low; } else { " + at(pc) + general + "; }");
+            return;
+        case CV_Sqrt:
+            return call("sqrt");
+        case CV_Abs:
+            return call("fabs");
+        case CV_Floor:
+            return call("floor");
+        case CV_Ceil:
+            return call("ceil");
+        case CV_Sin:
+            return call("sin");
+        case CV_Cos:
+            return call("cos");
+        case CV_Atan2:
+            return call("atan2");
+        case CV_Pow:
+            return call("pow");
+        case CV_StdTrunc:
+            return call("trunc");
+        case CV_StdRound:
+            return call("round");
+        case CV_StdTan:
+            return call("tan");
+        case CV_StdAsin:
+            return call("asin");
+        case CV_StdAcos:
+            return call("acos");
+        case CV_StdAtan:
+            return call("atan");
+        case CV_StdExp:
+            return call("exp");
+        case CV_StdLog:
+            return call("log");
+        case CV_StdLog2:
+            return call("log2");
+        case CV_StdLog10:
+            return call("log10");
+        case CV_StdHypot:
+            return call("hypot");
+        case CV_StdFmod:
+            return call("fmod");
+        case CV_StdBytesGet:
+        case CV_StdBytesSet: {
+            const auto data = "CV_BYTES_AT(" + x + ", 0)";
+            const bool get = i.imm == CV_StdBytesGet;
+            line("if (CV_LIKELY((uint64_t)" + y + " < (uint64_t)(CV_BYTES_AT(" + x + ", 1) - " +
+                 data + ")" + (get ? "" : " && (uint64_t)" + z + " < 256") + ")) " +
+                 (get ? value(i.a) + " = " : "") + data + "[" + y + "]" +
+                 (get ? "" : " = (uint8_t)" + z) + "; else { " + at(pc) + general + "; }");
+            return;
+        }
+        default:
+            return unbox(i, pc, general);
+        }
+    }
+
+    void instruction(size_t pc) const {
+        const auto& i = f.code[pc];
+        if (mode == Mode::Checked) line("cv_tick(ctx, top, " + to_string(m.sites[id][pc]) + ");");
+        if (localArray(pc)) return;
+        const auto a = i.a < 0 ? "" : value(i.a), b = i.b < 0 ? "" : value(i.b),
+                   c = i.c < 0 ? "" : value(i.c);
+        // Integers wrap around.
+        auto wrapping = [&](const char* op) {
+            if (plan.safe(pc))
+                assign(i, b + op + c);
+            else
+                assign(i, "(int64_t)((uint64_t)" + b + op + "(uint64_t)" + c + ")");
+        };
+        auto bounds = [&](const std::string& array, const std::string& index) {
+            fail(pc, "CV_OUTSIDE(" + index + ", " + array + "->length)",
+                 "cv_bounds_error(" + index + ", " + array + "->length)");
+        };
+        auto item = [&](int array, const std::string& index) {
+            const int kind = tagOf(element(f.regs[array].type));
+            return "CV_DATA(" + std::string(elementName(kind)) + ", " + value(array) + ")[" +
+                   index + "]" + elementMember(kind);
+        };
+        switch (i.op) {
+        case Op::Int:
+            return assign(i, integer(i.imm));
+        case Op::Bool:
+            return assign(i, to_string(i.imm));
+        case Op::Float:
+            return assign(i, number(std::bit_cast<double>(i.imm), false));
+        case Op::Float32:
+            return assign(i, number(std::bit_cast<float>(uint32_t(i.imm)), true));
+        case Op::String:
+            return assign(i, "CV_TEXT_AT(" + to_string(i.imm) + ")");
+        case Op::Move:
+            if (borrowed(i.a)) return line(local(i.a) + " = " + local(i.b) + ";");
+            return assign(i, b);
+        case Op::Widen:
+        case Op::WidenF32:
+            return assign(i, "(double)" + b);
+        case Op::AddI:
+            return wrapping(" + ");
+        case Op::SubI:
+            return wrapping(" - ");
+        case Op::MulI:
+            return wrapping(" * ");
+        case Op::AndI:
+            return assign(i, b + " & " + c);
+        case Op::OrI:
+            return assign(i, b + " | " + c);
+        case Op::XorI:
+            return assign(i, b + " ^ " + c);
+        case Op::NegI:
+            return assign(i, "(int64_t)(0 - (uint64_t)" + b + ")");
+        case Op::ShlI:
+        case Op::ShrI:
+            if (mode != Mode::Kernel && !plan.safe(pc))
+                fail(pc, "CV_UNLIKELY((uint64_t)" + c + " > 63)", "cv_shift_error(" + c + ")");
+            return assign(i, i.op == Op::ShlI ? "(int64_t)((uint64_t)" + b + " << " + c + ")"
+                                              : b + " >> " + c);
+        case Op::DivI:
+        case Op::ModI:
+        case Op::DivF:
+        case Op::DivF32:
+            if (mode != Mode::Kernel)
+                fail(pc, "CV_UNLIKELY(" + c + " == 0)",
+                     i.op == Op::ModI ? "cv_division_error(1)" : "cv_division_error(0)");
+            if (i.op == Op::DivF || i.op == Op::DivF32) return assign(i, b + " / " + c);
+            if (i.op == Op::ModI) return assign(i, c + " == -1 ? 0 : " + b + " % " + c);
+            return assign(i, c + " == -1 ? (int64_t)(0 - (uint64_t)" + b + ") : " + b + " / " + c);
+        case Op::AddF:
+        case Op::AddF32:
+            return assign(i, b + " + " + c);
+        case Op::SubF:
+        case Op::SubF32:
+            return assign(i, b + " - " + c);
+        case Op::MulF:
+        case Op::MulF32:
+            return assign(i, b + " * " + c);
+        case Op::NegF:
+        case Op::NegF32:
+            return assign(i, "-" + b);
+        case Op::Not:
+            return assign(i, "!" + b);
+        case Op::LessI:
+        case Op::LessF:
+        case Op::LessF32:
+            return assign(i, b + " < " + c);
+        case Op::LeI:
+        case Op::LeF:
+        case Op::LeF32:
+            return assign(i, b + " <= " + c);
+        case Op::Equal:
+            if (tag(i.b) != tag(i.c)) return assign(i, "0");
+            if (tag(i.b) == CV_STRING) return assign(i, "cv_same_text(" + b + ", " + c + ")");
+            if (tag(i.b) == CV_BYTES) return assign(i, "cv_same_bytes(" + b + ", " + c + ")");
+            return assign(i, b + " == " + c);
+        case Op::Concat:
+            return line(at(pc) + a + " = cv_join(ctx, " + b + ", " + c + ");");
+        case Op::Jump:
+            if (m.plan.stopPoint(f, pc)) line("if (cv_stopped(ctx)) cv_stop();");
+            return line("goto L" + to_string(i.imm) + ";");
+        case Op::Unless:
+            return line("if (!" + a + ") goto L" + to_string(i.imm) + ";");
+        case Op::Return:
+            if (mode == Mode::Checked)
+                line("cv_profile_leave(ctx, top, " +
+                     (tag(i.a) == CV_BOOL && f.result == "Bool" ? a : "0") + ");");
+            return line("return" + (i.a < 0 ? "" : " " + a) + ";");
+        case Op::Get:
+            if (aggregate(i.b)) return assign(i, b + ".f" + to_string(i.imm));
+            return assign(i, std::string(tag(i.a) == CV_BOOL ? "(int)" : "") + "CV_FIELD(" +
+                                 fieldName(tag(i.a)) + ", " + b + ", " + to_string(i.imm) + ")");
+        case Op::Set:
+            if (aggregate(i.a)) return line(a + ".f" + to_string(i.imm) + " = " + b + ";");
+            return line("CV_FIELD(" + std::string(fieldName(tag(i.b))) + ", " + a + ", " +
+                        to_string(i.imm) + ") = " + b + ";");
+        case Op::Load:
+            bounds(b, c);
+            return assign(i, item(i.b, c));
+        case Op::Store:
+            bounds(a, b);
+            return line(item(i.a, b) + " = " + c + ";");
+        case Op::Length:
+            if (tag(i.b) == CV_ARRAY) return assign(i, b + "->length");
+            if (tag(i.b) == CV_BYTES) return assign(i, "cv_bytes_length(" + b + ")");
+            return line(at(pc) + a + " = cv_text_length(" + b + ");");
+        case Op::Push:
+            line("if (CV_UNLIKELY(" + a + "->length == " + a + "->capacity)) { " + at(pc) +
+                 "cv_grow(ctx, " + a + ", " + to_string(tagOf(element(f.regs[i.a].type))) + "); }");
+            return line(item(i.a, a + "->length++") + " = " + b + ";");
+        case Op::Pop:
+            fail(pc, "CV_UNLIKELY(" + b + "->length == 0)", "cv_pop_error()");
+            if (i.a < 0) return line("--" + b + "->length;");
+            return assign(i, item(i.b, "--" + b + "->length"));
+        case Op::Remove:
+            return line(at(pc) + "cv_remove_at(" + a + ", " + b + ");");
+        case Op::Clear:
+            return line(a + "->length = 0;");
+        case Op::Array: {
+            const int kind = tagOf(element(f.regs[i.a].type));
+            std::string text = "{ " + at(pc) + "CvArray* o = cv_new_array(ctx, " + to_string(kind) +
+                               ", " + to_string(i.args.size()) + ");";
+            for (size_t j = 0; j < i.args.size(); ++j)
+                text += " CV_DATA(" + std::string(elementName(kind)) + ", o)[" + to_string(j) +
+                        "]" + elementMember(kind) + " = " + value(i.args[j]) + ";";
+            return line(text + " " + a + " = o; }");
+        }
+        case Op::New:
+        case Op::Extend:
+            return create(i, pc);
+        case Op::Call:
+        case Op::Virtual:
+        case Op::Dispatch:
+            return call(i, pc);
+        case Op::Builtin:
+            return builtin(i, pc);
+        case Op::External: {
+            const auto& fn = p.externals[i.imm];
+            return unbox(i, pc,
+                         "cv_external(ctx, " + to_string(i.imm) + ", " + quote(fn.name) +
+                             ", (CvTag)" + to_string(tagOf(fn.result)) + ", " + arguments(i) +
+                             ", " + to_string(i.args.size()) + ")");
+        }
+        default:
+            throw std::runtime_error("cannot emit opcode");
+        }
+    }
+
+    std::string head() const {
+        if (mode != Mode::Kernel) return "static " + m.signature(id, prefix(mode) + to_string(id));
+        std::string text = "static inline ";
+        const int result = tagOf(f.result);
+        text += result == CV_OBJECT ? "R" + to_string(p.classId(f.result)) : typeName(result);
+        text += " k" + to_string(id) + "(CvContext* ctx";
+        for (int r = 0; r < f.params; ++r)
+            text += ", " +
+                    (aggregate(r) ? "R" + to_string(plan.layout[r]) + "*"
+                                  : typeName(tagOf(f.regs[r].type))) +
+                    " " + local(r);
+        return text + ")";
+    }
+    void declare() const {
+        for (int r = f.params; r < int(f.regs.size()); ++r) {
+            if (plan.array(r)) {
+                const auto& buffer = plan.arrays[r];
+                if (buffer.root != r) continue;
+                const auto type = buffer.recordId >= 0
+                                      ? "R" + to_string(buffer.recordId)
+                                      : std::string(typeName(tagOf(element(f.regs[r].type))));
+                if (!buffer.dynamic()) {
+                    line(type + " " + storage(r) + "[" + to_string(buffer.length) + "];");
+                    continue;
+                }
+                line(type + "* " + storage(r) + " = NULL;");
+                line("int64_t cap" + to_string(r) + " = 0;");
+                // The collector looks for the address in memory.
+                line("void* volatile keep" + to_string(r) + " = NULL;");
+            } else if (aggregate(r)) {
+                line("R" + to_string(plan.layout[r]) + (borrowed(r) ? "* " : " ") + local(r) + ";");
+            } else {
+                line(std::string(typeName(tag(r))) + " " + local(r) + " = 0;");
             }
-            out << (f.result == "Void" ? ");\n    return cv_void();\n" : "));\n") << "}\n";
-            continue;
         }
-        out << "    CvValue* r = cv_enter(ctx, " << i << ", params);\n";
-        bool fast = optimize;
-        native::Body body{p, f, out, plan, info};
-        if (fast) body.declareLocals();
-        plan.declareStop(f, out);
-        std::set<size_t> targets;
-        size_t maxArgs = 0;
-        for (auto& ins : f.code) {
-            if (ins.op == Op::Jump || ins.op == Op::Unless) targets.insert(ins.imm);
-            maxArgs = std::max(maxArgs, ins.args.size());
-        }
-        if (maxArgs) {
-            out << "    CvValue* args;\n";
-            if (fast) out << "    CvValue local_args[" << std::min(size_t(16), maxArgs) << "];\n";
-        }
-        out << "    (void)r;\n";
+    }
+    int target(size_t pc) const {
+        const auto& i = f.code[pc];
+        return i.op == Op::Call                              ? int(i.imm)
+               : i.op == Op::Virtual || i.op == Op::Dispatch ? plan.targets[pc]
+                                                             : -1;
+    }
+    int unrolling() const {
+        if (mode != Mode::Optimized || plan.kernel || taskMethod(f)) return 0;
+        size_t calls = 0;
         for (size_t pc = 0; pc < f.code.size(); ++pc) {
-            if (targets.contains(pc)) out << "L" << pc << ":\n";
-            emit(body, pc, fast);
+            if (f.code[pc].op == Op::Array && plan.array(f.code[pc].a)) return 0;
+            calls += target(pc) == id;
+        }
+        if (!calls || calls > 4) return 0;
+        size_t total = 1, bodies = 1;
+        for (int depth = 0;; ++depth) {
+            bodies *= calls;
+            total += bodies;
+            if (depth == 5 || total * f.code.size() > 1000) return depth;
+        }
+    }
+    void write() {
+        for (auto& slot : f.regs)
+            tags.push_back(tagOf(slot.type));
+        copies = unrolling();
+        for (level = copies; level > 0; --level) {
+            out << "\nstatic inline CV_INLINE "
+                << m.signature(id, "f" + to_string(id) + "_" + to_string(level)) << " {\n";
+            body();
+        }
+        out << "\n" << head() << " {\n";
+        auto forward = [&](const std::string& target, const char* extra) {
+            std::string text = (f.result == "Void" ? "" : "return ") + target + "(ctx" + extra;
+            for (int r = 0; r < f.params; ++r)
+                text += ", " + local(r);
+            return text + ");" + (f.result == "Void" ? " return;" : "");
+        };
+        const int frames = mode == Mode::Optimized ? plan.frames + copies : 1;
+        if (mode == Mode::Kernel) {
+            line("(void)ctx;");
+        } else if (frames > 1) {
+            // Near the end of the stack, run the calls that this code leaves out.
+            line("if (!CV_FITS(" + to_string(frames) + ")) { " +
+                 forward("c" + to_string(id), ", top") + " }");
+        } else {
+            line("if (!CV_FITS(1)) cv_overflow(ctx, top);");
+        }
+        if (mode == Mode::Optimized && plan.kernel) {
+            line(forward("k" + to_string(id), ""));
+            out << "}\n";
+            return;
+        }
+        body();
+    }
+    void body() const {
+        if (mode != Mode::Kernel && taskMethod(f)) line("top->self = v0;");
+        if (mode == Mode::Checked) line("cv_profile_enter(ctx, top, " + to_string(id) + ");");
+        declare();
+        std::set<size_t> targets;
+        for (auto& i : f.code)
+            if (i.op == Op::Jump || i.op == Op::Unless) targets.insert(size_t(i.imm));
+        for (size_t pc = 0; pc < f.code.size(); ++pc) {
+            if (targets.contains(pc)) out << "L" << pc << ":;\n";
+            instruction(pc);
         }
         out << "}\n";
     }
-}
-} // namespace
-void emitC(const Program& p, std::ostream& out) {
-    verify(p);
-    out << R"(/* Generated by RookLang. Compile as C11 with exception unwinding. */
-#include <rook/castle.h>
-#ifdef ROOK_STATIC_PLUGINS
-#include <rook_static_plugins.h>
-#endif
-#include <string.h>
-#include <math.h>
+};
 
-static inline CvValue rook_float(uint64_t bits) {
-    double value;
-    memcpy(&value, &bits, sizeof(value));
-    return cv_float(value);
+std::string Module::signature(int function, const std::string& name) const {
+    const auto& f = p.functions[function];
+    const bool pointer = name == "(*)";
+    auto text = std::string(typeName(tagOf(f.result))) + " " + name + "(CvContext*" +
+                (pointer ? "" : " ctx") + ", CvCall*" + (pointer ? "" : " top");
+    for (int r = 0; r < f.params; ++r) {
+        text += std::string(", ") + typeName(tagOf(f.regs[r].type));
+        if (!pointer) text += " v" + to_string(r);
+    }
+    return text + ")";
 }
-static inline CvValue rook_float32(uint32_t bits) {
-    float value;
-    memcpy(&value, &bits, sizeof(value));
-    return cv_float32(value);
-}
-)";
+void Module::tables() {
     out << "static const char* const files[] = {\n";
     for (auto& file : p.files)
         out << "    " << quote(file) << ",\n";
-    out << "};\nstatic const CvFunction functions[] = {\n";
+    out << "    NULL};\nstatic const CvFunction functions[] = {\n";
     for (auto& f : p.functions)
-        out << "    {" << quote(f.name) << ", " << f.regs.size() << ", " << f.params << "},\n";
-    out << "};\n";
+        out << "    {" << quote(f.name) << ", " << f.regs.size() << ", " << f.params << ", "
+            << taskMethod(f) << "},\n";
+    out << "    {NULL, 0, 0, 0}};\nstatic const CvSite sites[] = {\n";
+    uint32_t count = 0;
+    for (size_t i = 0; i < p.functions.size(); ++i) {
+        std::map<std::tuple<int, int, int>, uint32_t> known;
+        auto& list = sites.emplace_back();
+        for (auto& ins : p.functions[i].code) {
+            const auto& at = ins.loc;
+            auto [it, fresh] = known.emplace(std::tuple(at.file, at.line, at.column), count);
+            if (fresh) {
+                out << "{" << i << "," << at.file << "," << at.line << "," << at.column << "},"
+                    << (++count % 8 ? "" : "\n");
+            }
+            list.push_back(it->second);
+        }
+    }
+    out << "{0,0,0,0}};\nstatic const CvText strings[] = {\n";
+    for (auto& s : p.strings)
+        out << "    {" << quote(s) << ", " << s.size() << "},\n";
+    out << "    {NULL, 0}};\n";
     for (size_t i = 0; i < p.classes.size(); ++i) {
+        const auto& cls = p.classes[i];
         out << "static const int methods" << i << "[] = {";
-        for (int m : p.classes[i].methods)
-            out << m << ", ";
-        out << "-1};\n";
-        out << "static const int dispatch" << i << "[] = {";
-        for (int n : p.dispatchTable(p.classes[i]))
+        for (int method : cls.methods)
+            out << method << ", ";
+        out << "-1};\nstatic const int dispatch" << i << "[] = {";
+        for (int n : p.dispatchTable(cls))
             out << n << ", ";
-        out << "};\n";
+        out << "};\nstatic const uint8_t fields" << i << "[] = {";
+        for (auto& field : cls.fields)
+            out << tagOf(field.type) << ", ";
+        out << "0};\n";
     }
     out << "static const CvClass classes[] = {\n";
     for (size_t i = 0; i < p.classes.size(); ++i)
         out << "    {" << quote(p.classes[i].name) << ", methods" << i << ", dispatch" << i
+            << ", fields" << i << ", " << p.classes[i].fields.size() << ", " << reserve[i]
             << "},\n";
-    out << "    {NULL, NULL, NULL}\n};\n";
-    // Profiling and instruction limits retain the exact original instruction stream.
-    native::Plan plan(p);
+    out << "    {NULL, NULL, NULL, NULL, 0, 0}};\n";
+    for (auto& cls : p.classes) {
+        const auto contracts = p.dispatchTable(cls);
+        for (size_t k = 0; k + 1 < contracts.size(); k += 2)
+            selectors.emplace(contracts[k], int(selectors.size()));
+    }
     for (auto& f : p.functions)
         for (auto& ins : f.code)
-            if (ins.op == Op::Builtin && ins.imm == CV_StdThreadStart) plan.threaded = true;
-    if (plan.threaded)
-        out << "static inline void rook_check_stop(const int* flag) {\n"
-               "    if (__builtin_expect(__atomic_load_n(flag, __ATOMIC_RELAXED), 0)) cv_stop();\n"
-               "}\n";
-    plan.declarations(p, out);
-    functions(p, out, plan, false);
-    functions(p, out, plan, true);
+            if (ins.op == Op::Dispatch) selectors.emplace(int(ins.imm), int(selectors.size()));
+}
+void Module::records() {
+    for (int id : plan.layouts) {
+        const auto& fields = p.classes[id].fields;
+        out << "typedef struct {";
+        for (size_t i = 0; i < fields.size(); ++i)
+            out << " " << typeName(tagOf(fields[i].type)) << " f" << i << ";";
+        out << " } R" << id << ";\n";
+    }
+}
+// Code of the methods by class, and of the interface methods by class and selector.
+void Module::methods(char variant) {
+    for (size_t i = 0; i < p.classes.size(); ++i) {
+        out << "static const CvCode " << variant << "m" << i << "[] = {";
+        for (int method : p.classes[i].methods)
+            if (p.functions[method].code.empty())
+                out << "NULL, ";
+            else
+                out << "(CvCode)" << variant << method << ", ";
+        out << "NULL};\n";
+    }
+    out << "static const CvCode* const " << variant << "_methods[] = {\n";
+    for (size_t i = 0; i < p.classes.size(); ++i)
+        out << variant << "m" << i << ", ";
+    out << "NULL};\n";
+}
+void Module::interfaces(char variant) {
+    std::vector<int> lowest(p.classes.size(), -1);
+    for (size_t i = 0; i < p.classes.size(); ++i) {
+        std::map<int, int> row;
+        const auto contracts = p.dispatchTable(p.classes[i]);
+        for (size_t k = 0; k + 1 < contracts.size(); k += 2)
+            if (!p.functions[contracts[k + 1]].code.empty())
+                row[selectors.at(contracts[k])] = contracts[k + 1];
+        if (row.empty()) continue;
+        lowest[i] = row.begin()->first;
+        out << "static const CvCode " << variant << "i" << i << "[] = {";
+        for (int s = lowest[i]; s <= row.rbegin()->first; ++s)
+            if (auto it = row.find(s); it == row.end())
+                out << "NULL, ";
+            else
+                out << "(CvCode)" << variant << it->second << ", ";
+        out << "};\n";
+    }
+    out << "static const CvCode* const " << variant << "_interfaces[] = {\n";
+    for (size_t i = 0; i < p.classes.size(); ++i)
+        if (lowest[i] < 0)
+            out << "NULL, ";
+        else
+            out << variant << "i" << i << " - " << lowest[i] << ", ";
+    out << "NULL};\n";
+}
+void Module::write() {
+    out << "/* Generated by RookLang. Compile as C11 with exception unwinding. */\n"
+           "#include <rook/compiled.h>\n"
+           "#ifdef ROOK_STATIC_PLUGINS\n#include <rook_static_plugins.h>\n#endif\n"
+           "#ifdef __GNUC__\n#pragma GCC diagnostic ignored \"-Wunused-function\"\n"
+           "#pragma GCC diagnostic ignored \"-Wunused-variable\"\n"
+           "#pragma GCC diagnostic ignored \"-Wunused-but-set-variable\"\n"
+           "#pragma GCC diagnostic ignored \"-Wunused-value\"\n#endif\n\n";
+    tables();
+    records();
+    const int count = int(p.functions.size());
+    // A collection would find what inlined calls left in the frame.
+    std::vector<bool> apart(p.functions.size());
+    for (auto& f : p.functions) {
+        if (std::ranges::none_of(
+                f.code, [](const Ins& i) { return i.op == Op::Builtin && i.imm == CV_Collect; }))
+            continue;
+        for (auto& i : f.code)
+            if (i.op == Op::Call) apart[i.imm] = true;
+    }
+    for (char variant : {'c', 'f'})
+        for (int i = 0; i < count; ++i)
+            if (!p.functions[i].code.empty())
+                out << (apart[i] ? "CV_APART " : "") << "static "
+                    << signature(i, variant + to_string(i)) << ";\n";
+    for (char variant : {'c', 'f'}) {
+        methods(variant);
+        interfaces(variant);
+    }
+    for (int i : plan.kernels)
+        if (!plan.functions[i].copy) Body{*this, i, Mode::Kernel}.write();
+    for (auto mode : {Mode::Checked, Mode::Optimized})
+        for (int i = 0; i < count; ++i)
+            if (!p.functions[i].code.empty()) Body{*this, i, mode}.write();
+    out << "\n";
+    for (char variant : {'c', 'f'}) {
+        out << "static int64_t " << variant << "_main(CvContext* ctx, CvCall* top) {\n    "
+            << (p.functions[p.entry].result == "Void" ? "" : "return ") << variant << p.entry
+            << "(ctx, top);\n"
+            << (p.functions[p.entry].result == "Void" ? "    return 0;\n" : "") << "}\n";
+        if (!plan.threaded) continue;
+        auto runs = [&](const Function& f) {
+            return f.params == 1 && !f.code.empty() && tagOf(f.regs[0].type) == CV_OBJECT;
+        };
+        for (int i = 0; i < count; ++i)
+            if (runs(p.functions[i]))
+                out << "static void " << variant << "t" << i
+                    << "(CvContext* ctx, CvCall* top, void* self) {\n    " << variant << i
+                    << "(ctx, top, self);\n}\n";
+        out << "static const CvEntry " << variant << "_threads[] = {";
+        for (int i = 0; i < count; ++i)
+            if (runs(p.functions[i]))
+                out << variant << "t" << i << ", ";
+            else
+                out << "NULL, ";
+        out << "};\n";
+    }
     for (auto& fn : p.externals) {
         if (fn.name.starts_with(plugin::prefix)) continue;
         if (!std::ranges::all_of(fn.name,
@@ -378,18 +824,23 @@ static inline CvValue rook_float32(uint32_t bits) {
         else
             out << "    cv_bind(ctx, " << quote(fn.name) << ", rook_" << fn.name << ", NULL);\n";
     }
-    if (plan.threaded) out << "    cv_threads(ctx, code, optimized);\n";
+    if (plan.threaded) out << "    cv_threads(ctx, c_threads, f_threads);\n";
     out << "#ifdef ROOK_STATIC_PLUGINS\n    rook_register_plugins(ctx);\n#endif\n"
            "}\n#ifdef ROOK_EMBEDDED\n#define main rook_game_main\n#endif\n"
-           "int main(int argc, char** argv) {\n    static const CvModule m = {files, functions, "
-           "classes};\n"
-        << "    const CvCode *entry = optimized;\n"
-        << "    for (int i = 1; i < argc; ++i) {\n"
-        << "        if (!strcmp(argv[i], \"--\")) break;\n"
-        << "        if (!strcmp(argv[i], \"--limit\") || !strcmp(argv[i], \"--profile\")) "
-           "entry = code;\n"
-        << "    }\n"
-        << "    return cv_start(argc, argv, &m, entry[" << p.entry << "], setup);\n}\n";
+           "int main(int argc, char** argv) {\n"
+        << "    static const CvModule module = {files, functions, classes, sites, " << count << ", "
+        << p.classes.size() << "};\n"
+        << "    CvMain start = f_main;\n"
+           "    for (int i = 1; i < argc && strcmp(argv[i], \"--\"); ++i)\n"
+           "        if (!strcmp(argv[i], \"--limit\") || !strcmp(argv[i], \"--profile\")) start = "
+           "c_main;\n"
+        << "    return cv_start(argc, argv, &module, strings, " << p.strings.size()
+        << ", start, setup);\n}\n";
+}
+} // namespace
+void emitC(const Program& p, std::ostream& out) {
+    verify(p);
+    Module(p, out).write();
     if (!out) throw std::runtime_error("writing C source failed");
 }
 } // namespace rook

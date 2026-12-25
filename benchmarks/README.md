@@ -28,6 +28,8 @@ For every measured Castrel target sample, the runner records backend and availab
 - `entity` updates a single object through a method call.
 - `allocation` rotates 50,000 new objects through a live set of 128 references.
 - `retained` performs the allocation workload while preserving the first object and comparing identities.
+- `recursion` computes a Fibonacci number with two calls per level.
+- `trees` builds binary trees of 32,767 objects and counts them through virtual methods.
 - `replay` applies a fixed sequence of inputs over 200,000 simulation steps.
 
 The C11 and C++20 references use the same loop order, input data and arithmetic. They use fixed local storage where dimensions are known and explicitly free replaced objects in the allocation test. Both compile at `-O3 -ffp-contract=off`. The native test uses the actual CLI defaults. The probe is a separate translation unit. The runner rotates execution order and compares every result against the other targets for the same seed.

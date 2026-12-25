@@ -96,7 +96,7 @@ CvValue rook_twice(CvContext* ctx, const CvValue* args, int count, void* user) {
     (void)ctx;
     (void)user;
     if (count != 1 || args[0].tag != CV_INT) return cv_void();
-    return cv_add(args[0], args[0]);
+    return cv_int(2 * args[0].i);
 }
 ```
 

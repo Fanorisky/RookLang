@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- Run programs with a JIT compiler. `rook run`, `rook test` and `castlevm` compile functions to machine code on x86-64 and ARM64. The [benchmark results](benchmarks/RESULTS.md) list its speed. `--debug`, `--profile` and `--limit` still use the interpreter, and so does `--interpret`. In a browser, the same compiler turns the program into WebAssembly.
+- Generate typed C for native builds. Numbers, fields and array elements are plain C values, method calls go through a table, and small functions and records need no runtime calls.
+- Collect garbage with shorter pauses, and allocate small objects several times faster.
+- Test compiled code against the interpreter with random programs.
+
+Native callbacks in C need a change:
+
+- `rook/castle.h` no longer has `cv_add` and the other arithmetic helpers. Calculate with the members of `CvValue`, for example `cv_int(2 * args[0].i)`.
+- C++ callbacks read numeric arrays with `rook::elements<T>(value)`.
+- Rebuild C code from `rook emit-c` with this release. Older output does not link.
+
+- Give every module its own names. Two modules, packages, or SDK modules can declare the same type or function without a conflict, and [the rules for names and identity](docs/language.md#modules-and-imports) are now specified.
+- Export another module's names with `public import`.
+- Show the declaring files when two types with the same name do not match, and say which module declares an unknown name.
+- Show source names in stack traces, profiles, disassembly, and `str(object)`. This part needs the matching CastleVM.
+
+Some programs that compiled by accident need a change:
+
+- Names from a module that is only imported indirectly are no longer visible. Import that module, or have the module in between use `public import`.
+- Enum variants follow the same rule. After `import a as b`, write `b.Side.Left`, or use `Left` where a `Side` is expected.
+- An import that names both a dependency and a file of the same project or package is an error. The dependency used to win.
+- A file of the project no longer replaces an SDK module inside the SDK itself.
+- A module no longer imports itself. Its name reaches a dependency or the SDK instead.
+
 ## 2.3.0 (2026-12-24)
 
 Existing Rook 2.0 source compiles unchanged.

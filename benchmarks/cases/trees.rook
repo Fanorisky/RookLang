@@ -1,0 +1,20 @@
+class Leaf {
+    fn count() -> Int { return 1 }
+}
+class Branch extends Leaf {
+    var left: Leaf
+    var right: Leaf
+    override fn count() -> Int { return 1 + this.left.count() + this.right.count() }
+}
+
+fn build(depth: Int) -> Leaf {
+    if depth == 0 { return Leaf() }
+    return Branch(build(depth - 1), build(depth - 1))
+}
+
+fn main() {
+    let n = beginSample(0)
+    var sum = 0
+    for i in 0..n { sum += build(14).count() }
+    endSample(sum)
+}

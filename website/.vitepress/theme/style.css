@@ -195,12 +195,15 @@ h3 { font-size: 21px; }
 .path-ends strong img { margin-block: 0 4px; }
 .path-ends span { color: var(--soft); }
 
+.claims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 44px; margin: 64px 0 0; }
+.claims dt { font: 720 26px/1.2 var(--head); }
+.claims dd { margin: 10px 0 0; color: var(--soft); }
 .bench { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 32px 64px; margin-top: 64px; }
 .bench h3 { font-size: 26px; }
 .bars { position: relative; padding-top: 30px; align-self: start; --name: 150px; }
 .bars-ref { position: absolute; inset: 0 56px 0 var(--name); pointer-events: none; }
-.bars-ref::before { content: ""; position: absolute; left: 33.333%; top: 26px; bottom: 0; border-left: 1.5px dashed var(--soft); z-index: 1; }
-.bars-ref span { position: absolute; left: 33.333%; transform: translateX(-50%); font-size: 14px; white-space: nowrap; }
+.bars-ref::before { content: ""; position: absolute; left: 50%; top: 26px; bottom: 0; border-left: 1.5px dashed var(--soft); z-index: 1; }
+.bars-ref span { position: absolute; left: 50%; transform: translateX(-50%); font-size: 14px; white-space: nowrap; }
 .bar { position: relative; display: grid; grid-template-columns: var(--name) minmax(0, 1fr); align-items: center; height: 38px; margin-right: 56px; font-size: 15px; }
 .track { position: relative; height: 18px; }
 .track i { display: block; height: 100%; background: var(--green); border-radius: 0 4px 4px 0; }
@@ -309,7 +312,7 @@ h3 { font-size: 21px; }
 }
 
 @media (max-width: 960px) {
-  .hero-grid, .split, .bench { grid-template-columns: minmax(0, 1fr); }
+  .hero-grid, .split, .bench, .claims { grid-template-columns: minmax(0, 1fr); }
   .hero-grid { gap: 28px; padding-bottom: calc(var(--sq) + 28px); }
   .board { --sq: 72px; }
   .march img { width: 60px; height: 63px; bottom: 5px; left: 0; }

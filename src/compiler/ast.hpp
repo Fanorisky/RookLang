@@ -124,6 +124,7 @@ struct Import {
     Token path;
     std::string alias;
     int module = -1;
+    bool reexport = false;
 };
 struct Macro {
     Token name;

@@ -16,10 +16,6 @@ bool primitive(const std::string& s) {
     return s == "Int" || s == "Bool" || s == "Float" || s == "Float32" || s == "String" ||
            s == "Bytes";
 }
-bool reserved(const std::string& s) {
-    return s == "Void" || s == "Coroutine" || s == "Task" || primitive(s) ||
-           std::ranges::any_of(builtins(), [&](auto& b) { return b.name == s; });
-}
 fs::path normalizePath(const fs::path& path) {
     std::error_code ec;
     auto c = fs::canonical(path, ec);
@@ -45,7 +41,23 @@ bool hasNoSymlinkInside(const fs::path& rawPath, const fs::path& canonicalRoot) 
     }
     return true;
 }
+std::string encode(const std::string& text, bool path) {
+    constexpr char digits[] = "0123456789abcdef";
+    std::string out;
+    for (unsigned char ch : text)
+        if (std::isalnum(ch) || ch == '_')
+            out += char(ch);
+        else if (path && ch == '/')
+            out += '$';
+        else
+            out += {':', digits[ch >> 4], digits[ch & 15]};
+    return out;
+}
 } // namespace
+bool reserved(const std::string& s) {
+    return s == "Void" || s == "Coroutine" || s == "Task" || primitive(s) ||
+           std::ranges::any_of(builtins(), [&](auto& b) { return b.name == s; });
+}
 void Compilation::checkType(std::string t, Loc loc) {
     while (arrayType(t))
         t = element(t);
@@ -414,25 +426,93 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
         fs::path entry;
         std::string declaredName;
         std::map<std::string, std::string> imports;
+        std::string identity;
     };
     std::map<std::string, NormalizedPackage> pkgGraph;
+    std::set<std::string> identities;
     for (auto& [id, ctx] : opts.packageGraph) {
         pkgGraph.emplace(id, NormalizedPackage{ctx.root.empty() ? fs::path{} : normalizePath(ctx.root),
                                                ctx.entry.empty() ? fs::path{} : normalizePath(ctx.entry),
                                                ctx.declaredName,
-                                               ctx.imports});
+                                               ctx.imports,
+                                               ctx.identity.empty() ? id : ctx.identity});
+        if (!identities.insert(pkgGraph.at(id).identity).second)
+            throw std::runtime_error("two packages share the identity '" +
+                                     pkgGraph.at(id).identity + "'");
     }
+    const auto inputCanon = normalizePath(input);
+    struct Base {
+        fs::path root;
+        std::string owner;
+    };
+    std::vector<Base> bases{{inputCanon.parent_path(), ""}};
+    std::vector<fs::path> sdkRoots, projectRoots;
+    for (auto& root : opts.sdkRoots)
+        sdkRoots.push_back(normalizePath(root));
+    for (auto& path : opts.roots) {
+        auto root = normalizePath(path);
+        if (std::ranges::find(sdkRoots, root) != sdkRoots.end()) continue;
+        if (opts.sdkRoots.empty() && !isInsideRoot(inputCanon, root))
+            sdkRoots.push_back(root);
+        else
+            projectRoots.push_back(root);
+    }
+    auto base = [&](const fs::path& root, const std::string& owner) {
+        if (std::ranges::any_of(bases, [&](auto& b) { return isInsideRoot(root, b.root); })) return;
+        if (isInsideRoot(bases.front().root, root))
+            bases.front().root = root;
+        else
+            bases.push_back({root, owner});
+    };
+    for (size_t i = 0; i < projectRoots.size(); ++i)
+        base(projectRoots[i], ":r" + std::to_string(i));
+    for (auto& [alias, path] : opts.packages) {
+        auto entry = normalizePath(path);
+        if (std::ranges::none_of(pkgGraph, [&](auto& pkg) { return pkg.second.entry == entry; }))
+            base(entry.parent_path(), ":p" + encode(alias, false));
+    }
+    // The identity of a module, from its owner and its path inside that owner.
+    auto identify = [&](const fs::path& file, const std::string& owner, bool sdk) {
+        auto name = [](const fs::path& path, const fs::path& root) {
+            return encode(path.lexically_relative(root).replace_extension().generic_string(), true);
+        };
+        if (sdk) {
+            for (auto& root : sdkRoots)
+                if (isInsideRoot(file, root)) return "$file:sdk$" + name(file, root);
+        } else if (!owner.empty()) {
+            auto& pkg = pkgGraph.at(owner);
+            const auto root = pkg.root.empty() ? pkg.entry.parent_path() : pkg.root;
+            return "$file" + encode(pkg.identity, false) + "$" + name(file, root);
+        } else
+            for (auto& [root, prefix] : bases)
+                if (isInsideRoot(file, root)) return "$file" + prefix + "$" + name(file, root);
+        return std::string();
+    };
+    auto inSdk = [&](const fs::path& file) {
+        return std::ranges::any_of(sdkRoots, [&](auto& root) { return isInsideRoot(file, root); });
+    };
     std::map<fs::path, int> seen;
-    auto add = [&](const fs::path& path, const std::string& ownerPkgId) {
+    std::map<std::string, int> ids;
+    auto add = [&](const fs::path& path, const std::string& owner, Loc loc = {}) {
         auto file = normalizePath(path);
+        // A link that leaves its root is known by the path of the link.
+        auto link = normalizePath(fs::absolute(path).parent_path()) / path.filename();
         auto [it, inserted] = seen.emplace(file, int(c.p.files.size()));
         if (inserted) {
+            const bool sdk = owner.empty() && (inSdk(file) || inSdk(link));
+            auto id = identify(file, owner, sdk);
+            if (id.empty()) id = identify(link, owner, sdk);
+            if (id.empty()) id = "$file$" + encode(file.stem().string(), true);
             c.p.files.push_back(file.string());
-            c.moduleOwners.push_back(ownerPkgId);
+            c.moduleOwners.push_back(owner);
+            c.sdkOwned.push_back(sdk);
+            c.moduleIds.push_back(id);
+            if (auto [same, unique] = ids.emplace(id, it->second); !unique)
+                c.fail(loc, "cannot tell " + c.p.files[same->second] + " and " + file.string() +
+                                " apart, move one of them inside the project");
         }
         return it->second;
     };
-    auto inputCanon = normalizePath(input);
     std::string initialOwner;
     for (auto& [id, pkg] : pkgGraph) {
         if (!pkg.entry.empty() && pkg.entry == inputCanon) {
@@ -453,9 +533,6 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
         }
     }
     add(input, initialOwner);
-    auto existsOrOverlay = [&](const fs::path& path) {
-        return fs::is_regular_file(path) || (opts.overlay && opts.overlay(normalizePath(path)));
-    };
     auto validatePackageEntry = [&](const NormalizedPackage& target, Loc loc) {
         if (!target.root.empty()) {
             if (target.entry.empty() || !isInsideRoot(target.entry, target.root) ||
@@ -485,102 +562,85 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
             }
         }
         auto& imports = c.modules.back().imports;
+        const auto* pkg = ownerPkgId.empty() ? nullptr : &pkgGraph.at(ownerPkgId);
         for (size_t j = 0; j < imports.size(); ++j) {
             auto& imported = imports[j];
             auto& t = imported.path;
-            if (ownerPkgId.empty()) {
-                if (auto rp = opts.rootPackages.find(t.text); rp != opts.rootPackages.end()) {
-                    if (auto git = pkgGraph.find(rp->second); git != pkgGraph.end()) {
-                        validatePackageEntry(git->second, t.loc);
-                        imported.module = add(git->second.entry, rp->second);
-                        c.packageImports.emplace(std::pair{int(i), j},
-                                                 Compilation::PackageImport{t.text, git->second.declaredName});
-                        continue;
-                    }
-                }
-                if (auto pkg = opts.packages.find(t.text); pkg != opts.packages.end()) {
-                    std::string depOwner;
-                    auto pkgEntryCanon = normalizePath(pkg->second);
-                    for (auto& [id, pctx] : pkgGraph) {
-                        if (pctx.entry == pkgEntryCanon) {
-                            depOwner = id;
-                            break;
-                        }
-                    }
-                    imported.module = add(pkg->second, depOwner);
-                    c.packageImports.emplace(
-                        std::pair{int(i), j},
-                        Compilation::PackageImport{
-                            t.text, depOwner.empty() ? t.text : pkgGraph.at(depOwner).declaredName});
-                    continue;
-                }
-                std::vector<fs::path> roots{fs::path(file).parent_path()};
-                roots.insert(roots.end(), opts.roots.begin(), opts.roots.end());
-                roots.insert(roots.end(), opts.sdkRoots.begin(), opts.sdkRoots.end());
-                bool found = false;
+            // A module never imports itself, so its name can still reach
+            // another owner's module.
+            auto find = [&](const std::vector<fs::path>& roots) {
                 for (auto& root : roots) {
-                    auto path = root / (t.text + ".rook");
-                    if (existsOrOverlay(path)) {
-                        imported.module = add(path, "");
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    if (t.text == "game" || t.text.starts_with("game/"))
-                        c.fail(t.loc, "module '" + t.text +
-                                          "' not found (requires a platform SDK such as Castrel Engine)");
-                    c.fail(t.loc, "module '" + t.text + "' not found");
-                }
-            } else {
-                const auto& pkg = pkgGraph.at(ownerPkgId);
-                if (auto dep = pkg.imports.find(t.text); dep != pkg.imports.end()) {
-                    auto git = pkgGraph.find(dep->second);
-                    if (git == pkgGraph.end())
-                        c.fail(t.loc, "module '" + t.text + "' not found");
-                    validatePackageEntry(git->second, t.loc);
-                    imported.module = add(git->second.entry, dep->second);
-                    c.packageImports.emplace(std::pair{int(i), j},
-                                             Compilation::PackageImport{t.text, git->second.declaredName});
-                    continue;
-                }
-                std::vector<fs::path> internalRoots{fs::path(file).parent_path(), pkg.root / "src", pkg.root};
-                bool found = false;
-                for (auto& root : internalRoots) {
                     if (root.empty()) continue;
                     auto candidate = root / (t.text + ".rook");
-                    bool overlayHit = opts.overlay && opts.overlay(normalizePath(candidate));
                     std::error_code ec;
-                    auto st = fs::symlink_status(candidate, ec);
-                    bool diskExists = isLink(candidate) || (!ec && fs::exists(st));
-                    if (!diskExists && !overlayHit) continue;
-                    if (!pkg.root.empty()) {
-                        auto resolved = normalizePath(candidate);
-                        if (!isInsideRoot(resolved, pkg.root) ||
-                            (diskExists && (!fs::is_regular_file(candidate) ||
-                                            !hasNoSymlinkInside(candidate, pkg.root))))
-                            c.fail(t.loc, "module '" + t.text + "' escapes package root");
-                    }
-                    imported.module = add(candidate, ownerPkgId);
-                    found = true;
-                    break;
+                    bool onDisk = pkg ? isLink(candidate) ||
+                                            fs::exists(fs::symlink_status(candidate, ec))
+                                      : fs::is_regular_file(candidate);
+                    if ((onDisk || (opts.overlay && opts.overlay(normalizePath(candidate)))) &&
+                        normalizePath(candidate).string() != file)
+                        return std::pair{candidate, onDisk};
                 }
-                if (found) continue;
-                for (auto& root : opts.sdkRoots) {
-                    auto path = root / (t.text + ".rook");
-                    if (existsOrOverlay(path)) {
-                        imported.module = add(path, "");
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    if (t.text == "game" || t.text.starts_with("game/"))
-                        c.fail(t.loc, "module '" + t.text +
-                                          "' not found (requires a platform SDK such as Castrel Engine)");
+                return std::pair{fs::path(), false};
+            };
+            std::vector<fs::path> roots;
+            if (!c.sdkOwned[i]) roots.push_back(fs::path(file).parent_path());
+            if (pkg)
+                roots.insert(roots.end(), {pkg->root.empty() ? fs::path() : pkg->root / "src",
+                                           pkg->root});
+            else if (!c.sdkOwned[i])
+                roots.insert(roots.end(), projectRoots.begin(), projectRoots.end());
+            auto [own, onDisk] = find(roots);
+
+            fs::path entry;
+            std::string depOwner, depName = t.text;
+            if (!c.sdkOwned[i]) {
+                auto& declared = pkg ? pkg->imports : opts.rootPackages;
+                auto dep = declared.find(t.text);
+                auto node = dep == declared.end() ? pkgGraph.end() : pkgGraph.find(dep->second);
+                if (node != pkgGraph.end()) {
+                    validatePackageEntry(node->second, t.loc);
+                    entry = node->second.entry;
+                    depOwner = node->first;
+                    depName = node->second.declaredName;
+                } else if (pkg && dep != declared.end()) {
                     c.fail(t.loc, "module '" + t.text + "' not found");
+                } else if (auto it = opts.packages.find(t.text); !pkg && it != opts.packages.end()) {
+                    entry = it->second;
+                    for (auto& [id, ctx] : pkgGraph)
+                        if (ctx.entry == normalizePath(entry)) {
+                            depOwner = id;
+                            depName = ctx.declaredName;
+                            break;
+                        }
                 }
             }
+            if (!entry.empty()) {
+                if (!own.empty() && normalizePath(own) != normalizePath(entry))
+                    c.fail(t.loc, "import '" + t.text + "' is ambiguous: it names a dependency and " +
+                                      moduleLabel(identify(normalizePath(own), ownerPkgId, false)) +
+                                      ". Rename the dependency in rook.json, or import the file "
+                                      "by a longer path such as 'src." + t.text + "'");
+                imported.module = add(entry, depOwner, t.loc);
+                c.packageImports.emplace(std::pair{int(i), j},
+                                         Compilation::PackageImport{t.text, depName});
+                continue;
+            }
+            if (!own.empty()) {
+                if (pkg && !pkg->root.empty() &&
+                    (!isInsideRoot(normalizePath(own), pkg->root) ||
+                     (onDisk && (!fs::is_regular_file(own) || !hasNoSymlinkInside(own, pkg->root)))))
+                    c.fail(t.loc, "module '" + t.text + "' escapes package root");
+                imported.module = add(own, ownerPkgId, t.loc);
+                continue;
+            }
+            if (auto sdk = find(sdkRoots).first; !sdk.empty()) {
+                imported.module = add(sdk, "", t.loc);
+                continue;
+            }
+            if (t.text == "game" || t.text.starts_with("game/"))
+                c.fail(t.loc, "module '" + t.text +
+                                  "' not found (requires a platform SDK such as Castrel Engine)");
+            c.fail(t.loc, "module '" + t.text + "' not found");
         }
     }
     if (opts.symbol) c.describe(opts.symbol);

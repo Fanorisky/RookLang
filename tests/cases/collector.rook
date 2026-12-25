@@ -1,0 +1,79 @@
+// Values stay alive across collections, wherever compiled code keeps them.
+import core
+
+class Node {
+    var name: String
+    var next: Int
+}
+class Tree {
+    var left: core.Option<Tree>
+    var right: core.Option<Tree>
+}
+
+fn make(i: Int) -> Node {
+    return Node("n${i}", i)
+}
+
+fn inner(a: Node, k: Int) -> Int {
+    let b = make(k)
+    collect()
+    var junk: [Node] = []
+    for i in 0..50 {
+        junk.push(make(i))
+    }
+    return a.next + b.next + a.name.length + b.name.length + junk.length
+}
+
+fn build(depth: Int) -> Tree {
+    if depth == 0 {
+        return Tree(None, None)
+    }
+    return Tree(Some(build(depth - 1)), Some(build(depth - 1)))
+}
+
+fn count(tree: Tree) -> Int {
+    var n = 1
+    match tree.left {
+        Some(t) => { n += count(t) }
+        None => {}
+    }
+    match tree.right {
+        Some(t) => { n += count(t) }
+        None => {}
+    }
+    return n
+}
+
+fn ackermann(m: Int, n: Int) -> Int {
+    if m == 0 {
+        return n + 1
+    }
+    if n == 0 {
+        return ackermann(m - 1, 1)
+    }
+    return ackermann(m - 1, ackermann(m, n - 1))
+}
+
+fn main() {
+    var keep: [Node] = []
+    var total = 0
+    for i in 0..300 {
+        let mine = make(i)
+        total += inner(mine, i * 2)
+        assert(mine.name == "n${i}", "lost")
+        if i % 7 == 0 {
+            keep.push(mine)
+        }
+    }
+    for node in keep {
+        assert(node.name == "n${node.next}", "kept")
+    }
+    assert(total == 151785, "sum ${total}")
+    var nodes = 0
+    for i in 0..20 {
+        nodes += count(build(10))
+    }
+    assert(nodes == 40940, "nodes ${nodes}")
+    assert(ackermann(2, 300) == 603, "recursion")
+    print("ok")
+}

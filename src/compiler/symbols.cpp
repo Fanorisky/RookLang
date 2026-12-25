@@ -41,15 +41,23 @@ std::string visibility(Access access) {
 // lowerer generates specializations, helper methods and anonymous classes.
 void Compilation::describe(const std::function<void(const SourceSymbol&)>& report) const {
     const auto& root = modules.front();
-    std::map<int, std::set<std::string>> prefixes{{0, {""}}};
-    for (auto& imp : root.imports) {
-        auto prefix = imp.alias.empty() ? modules[imp.module].space : imp.alias;
-        if (prefix == root.space && imp.alias.empty()) prefix.clear();
-        prefixes[imp.module].insert(prefix.empty() ? "" : prefix + ".");
+    std::map<int, std::set<std::string>> prefixes;
+    // A public import passes the prefix on to the modules it exports.
+    auto reach = [&](auto& self, int module, const std::string& prefix) -> void {
+        if (!prefixes[module].insert(prefix).second) return;
+        for (auto& imported : modules[module].imports)
+            if (imported.reexport) self(self, imported.module, prefix);
+    };
+    reach(reach, 0, "");
+    for (size_t j = 0; j < root.imports.size(); ++j) {
+        auto [qualifier, unqualified] = importScope(0, j);
+        if (unqualified)
+            reach(reach, root.imports[j].module, "");
+        else
+            reach(reach, root.imports[j].module, qualifier + ".");
     }
     for (size_t i = 0; i < modules.size(); ++i) {
         auto& m = modules[i];
-        if (m.space.empty() && !prefixes.contains(int(i))) prefixes[int(i)].insert("");
         for (auto& prefix : prefixes[int(i)]) {
             auto add = [&](const Token& name, Access access, K kind, const std::string& sig,
                            const std::string& parent = "") {

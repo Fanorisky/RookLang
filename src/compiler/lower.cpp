@@ -1,5 +1,5 @@
 #include "compiler.hpp"
-#include "native_flow.hpp"
+#include "rook/native.hpp"
 #include "rook/castle.h"
 #include <algorithm>
 #include <bit>
@@ -139,6 +139,11 @@ class Lower {
             hint += " or use process.runBlocking for synchronous calls";
         return hint;
     }
+    [[noreturn]] void undefinedOperator(const std::string& op, const std::string& a,
+                                        const std::string& b) const {
+        auto [left, right] = c.distinct(a, b);
+        error("operator '" + op + "' is undefined for " + left + " and " + right);
+    }
     int coerce(int r, const std::string& expected) {
         auto t = type(r);
         if (t == "Void") error("expected a value, got Void");
@@ -154,7 +159,8 @@ class Lower {
             emit(Op::Builtin, dst, -1, -1, CV_ToFloat32, {wide});
             return dst;
         }
-        auto message = "expected " + displayType(expected) + ", got " + displayType(t);
+        auto [wanted, given] = c.distinct(expected, t);
+        auto message = "expected " + wanted + ", got " + given;
         if (t == "Task<" + expected + ">") message += ". " + taskHint(t);
         error(message);
     }
@@ -199,8 +205,7 @@ class Lower {
         auto lt = type(lhs), rt = type(rhs);
         if (auto code = bitwise(op); code != Op::Count) {
             if (lt != "Int" || rt != "Int")
-                error("operator '" + op + "' is undefined for " + displayType(lt) + " and " +
-                      displayType(rt));
+                undefinedOperator(op, lt, rt);
             int dst = reg("Int");
             emit(code, dst, lhs, rhs);
             return dst;
@@ -249,8 +254,7 @@ class Lower {
             if (op == "<=" || op == ">=")
                 return result("Bool", numeric(Op::LeI, Op::LeF, Op::LeF32));
         }
-        error("operator '" + op + "' is undefined for " + displayType(lt) + " and " +
-              displayType(rt));
+        undefinedOperator(op, lt, rt);
     }
     static std::vector<std::string> paramTypes(const Function& fn, int skip = 0) {
         std::vector<std::string> types;
@@ -294,14 +298,16 @@ class Lower {
                 continue;
             auto& variants = c.objects[i]->variants;
             if (variants.empty()) continue;
-            if (qualifier < 0) {
-                auto& space = c.modules.at(c.objects[i]->name.loc.file).space;
-                if (!space.empty() && space != c.modules.at(target.token.loc.file).space) continue;
-            }
+            if (qualifier < 0 &&
+                !c.visible.at(target.token.loc.file).contains(baseName(p.classes[i].name)))
+                continue;
             for (size_t j = 0; j < variants.size(); ++j)
                 if (variants[j].name.text == name) {
-                    if (cls >= 0)
-                        error("ambiguous enum variant '" + name + "', qualify with its type");
+                    if (cls >= 0) {
+                        auto [first, second] = c.distinct(p.classes[cls].name, p.classes[i].name);
+                        error("ambiguous enum variant '" + name + "' of " + first + " and " +
+                              second + ", qualify with its type");
+                    }
                     cls = int(i);
                     tag = int(j);
                 }

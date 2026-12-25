@@ -28,6 +28,29 @@ typedef struct {
     int64_t value;
 } Node;
 
+typedef struct Tree {
+    struct Tree *left, *right;
+} Tree;
+
+static int64_t fib(int64_t n) {
+    return n < 2 ? n : fib(n - 1) + fib(n - 2);
+}
+static Tree* build(int depth) {
+    Tree* tree = (Tree*)benchAlloc(sizeof(Tree));
+    tree->left = depth ? build(depth - 1) : 0;
+    tree->right = depth ? build(depth - 1) : 0;
+    return tree;
+}
+static int64_t count(const Tree* tree) {
+    return tree->left ? 1 + count(tree->left) + count(tree->right) : 1;
+}
+static void release(Tree* tree) {
+    if (tree->left) {
+        release(tree->left);
+        release(tree->right);
+    }
+    free(tree);
+}
 static int64_t mix(int64_t x, int64_t y) {
     return (x * 31 + y) % 1000003;
 }
@@ -56,6 +79,16 @@ int main(void) {
     for (int64_t i = 0; i < 400000; ++i)
         n = (n * 48271 + i) % 2147483647;
     endSample(n);
+#elif defined(RECURSION)
+    endSample(fib(28 + n % 3));
+#elif defined(TREES)
+    int64_t sum = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        Tree* tree = build(14);
+        sum += count(tree);
+        release(tree);
+    }
+    endSample(sum);
 #elif defined(VECTOR)
     Vec3 pos = {(double)n, n * 2.0, n * 3.0};
     const Vec3 delta = {0.125, n * 0.25, -0.75};
