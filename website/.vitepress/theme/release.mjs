@@ -1,15 +1,21 @@
 // The site reads every version label and download link from here.
-const tag = 'plugin-sdk-v1.0.0-rc.1'
-const files = `https://github.com/Fanorisky/RookLang/releases/download/${tag}`
+const version = '3.0.0'
+const files = `https://github.com/Fanorisky/RookLang/releases/download/v${version}`
 
 export const release = {
-  stable: false,
-  version: '2.0.0',
-  label: 'Rook 2.0.0 preview',
-  page: `https://github.com/Fanorisky/RookLang/releases/tag/${tag}`,
-  linux: `${files}/rook-2.0.0-linux-x86_64.tar.gz`,
-  linuxSize: '4.1 MB',
-  source: `${files}/rook-2.0.0-source.tar.gz`,
-  sourceSize: '1.8 MB',
-  checksums: `${files}/rook-2.0.0-SHA256SUMS.txt`
+  version,
+  label: `Rook ${version}`,
+  page: `https://github.com/Fanorisky/RookLang/releases/tag/v${version}`,
+  linux: `${files}/rook-${version}-linux-x86_64.tar.gz`,
+  linuxSize: '8.6 MB',
+  windows: `${files}/rook-${version}-windows-x86_64.zip`,
+  windowsSize: '9 MB',
+  source: `${files}/rook-${version}-source.tar.gz`,
+  sourceSize: '4.8 MB',
+  checksums: `${files}/rook-${version}-SHA256SUMS.txt`,
+  windowsChecksums: `${files}/rook-${version}-windows-SHA256SUMS.txt`
+}
+export const install = {
+  linux: 'curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh',
+  windows: 'irm https://fanorisky.github.io/RookLang/install.ps1 | iex'
 }

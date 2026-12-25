@@ -13,7 +13,7 @@ const pages = {
   'docs/toolchain.md': ['toolchain', 'Create, test, run, and compile a Rook project.'],
   'docs/plugins.md': ['plugins', 'Typed native plugins and the Rook registry.'],
   'docs/embedding.md': ['embedding', 'Host the Rook compiler or CastleVM from C and C++.'],
-  'SDK.md': ['sdk', 'Linux SDK notes for Rook and CastleVM.']
+  'SDK.md': ['sdk', 'SDK notes for Rook and CastleVM.']
 }
 const repo = 'https://github.com/Fanorisky/RookLang/blob/main/'
 const raw = 'https://raw.githubusercontent.com/Fanorisky/RookLang/main/'
@@ -79,6 +79,7 @@ async function publishRegistry() {
 
 await mkdir(path.join(site, 'documentation'), { recursive: true })
 await mkdir(path.join(site, 'public/generated'), { recursive: true })
+for (const name of ['install.sh', 'install.ps1']) await copyFile(path.join(root, 'tools', name), path.join(site, 'public', name))
 
 const releases = await publishRegistry()
 
@@ -87,7 +88,7 @@ const index = [
   { title: 'Language tour', url: '/tour.html', summary: 'Short Rook programs with their output.', haystack: 'tour learn examples enum match struct class generics closure coroutine async json comptime test http server' },
   { title: 'Playground', url: '/playground.html', summary: 'Edit and run Rook in your browser.', haystack: 'playground try online editor run browser example' },
   { title: 'Packages', url: '/packages.html', summary: 'Find Rook packages and publish your own.', haystack: ('packages registry library publish add ' + releases.map((item) => item.name + ' ' + item.description).join(' ')).toLowerCase() },
-  { title: 'Download', url: '/download.html', summary: 'Get the Linux SDK or build Rook from source.', haystack: 'install build download source sdk linux macos windows' },
+  { title: 'Download', url: '/download.html', summary: 'Install Rook on Linux or Windows, or build it from source.', haystack: 'install update upgrade build download source sdk linux macos windows' },
   { title: 'Targets', url: '/targets.html', summary: 'CastleVM, C11, desktop hosts, Castrel game targets, and later platforms.', haystack: 'targets castlevm c11 linux macos windows cygwin web android emulator ios later wasm' },
   { title: 'Documentation', url: '/documentation/', summary: 'Rook manuals for the language, tools, plugins, and embedding.', haystack: 'documentation manuals' }
 ]

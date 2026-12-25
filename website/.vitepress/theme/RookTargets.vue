@@ -8,7 +8,7 @@ const groups = [
   ] },
   { title: 'Computers', lead: 'These systems run the compiler, CastleVM and native programs.', items: [
     ['Linux', 'Available', 'CI covers x86_64 with glibc. A ready-made SDK is on the download page.'],
-    ['Windows', 'Available', 'Build with MSYS2 MinGW-w64 and x86-64 GCC. Programs use the MinGW runtime.'],
+    ['Windows', 'Available', 'Install a ready SDK on x86-64. Native builds use the GCC of MSYS2.'],
     ['macOS', 'Available', 'Build with Homebrew GCC, Ninja and nlohmann-json. Set CC and CXX to the versioned GCC tools.']
   ] },
   { title: 'Phones and browsers', lead: 'Reached through Castrel Engine, which packages Rook applications for these systems.', items: [
