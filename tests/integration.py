@@ -209,9 +209,32 @@ print(json.dumps([sys.argv[1], sys.argv[3:], project["name"], project["release"]
         assert json.loads(built.stdout) == ["build", ["--abi", "x"], "demo", True,
                                             {"id": "org.example.demo"}]
         assert json.loads(run(rook, "run", "demo", "--target", "fake").stdout)[:2] == ["run", []]
-        assert "not supported" in run(rook, "run", "demo", "--target", "fake", "--watch", code=1).stderr
         assert run(rook, "doctor", "fake", code=3).stdout == "tools ready\n"
         assert "tools ready" in run(rook, "doctor", code=1).stdout
+        run(rook, "build", "demo", "--target", "fake", "--watch", code=1)
+        # A device gets every compatible version of the sources.
+        tool.write_text("""#!/usr/bin/env python3
+import json, os, pathlib, sys, time
+stage = pathlib.Path(sys.argv[2])
+assert json.loads((stage / "project.json").read_text())["watch"]
+main = pathlib.Path("demo/src/main.rook")
+update = stage / "update.rbc"
+def change(text, arrives):
+    main.write_text(text)
+    end = time.monotonic() + (20 if arrives else 1)
+    while time.monotonic() < end and not update.exists(): time.sleep(0.02)
+    assert update.exists() == arrives, text
+    if arrives: update.rename("demo/update.rbc")
+source = "enum Kind { A, B }\\nfn main() { print(1) }"
+change(source, True)
+change(source.replace("1", "2"), True)
+change("fn main() {", False)
+change(source.replace("A, B", "B, A"), False)
+change(source.replace("1", "3"), True)
+""")
+        watched = run(rook, "run", "demo", "--target", "fake", "--watch").stderr
+        assert "variants changed" in watched and watched.count("keeping current code") == 2, watched
+        assert run(vm, "demo/update.rbc").stdout == "3\n"
     del os.environ["ROOK_PLATFORM_TOOLS"]
     failed = run(rook, "new", "needs_engine", "--game", code=1)
     assert "Castrel Engine SDK" in failed.stderr and not Path("needs_engine").exists()

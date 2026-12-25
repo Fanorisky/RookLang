@@ -323,7 +323,7 @@ int execute(int argc, char** argv) {
     if (platform) {
         if (cmd != "build" && cmd != "run")
             throw std::runtime_error("--target " + plugins.target + " requires build or run");
-        if (native || watch || (!runtime.empty() && runtime[0] != "--"))
+        if (native || (!runtime.empty() && runtime[0] != "--"))
             throw std::runtime_error("option not supported with --target " + plugins.target);
     } else {
         if (release) throw std::runtime_error("--release requires --target PLATFORM");
@@ -352,7 +352,9 @@ int execute(int argc, char** argv) {
     } else
         p = compile(proj.entry, proj.opts);
     if (platform) {
-        PlatformOptions options{release, output, {}, projOpts.offline};
+        PlatformOptions options{release, output, {}, projOpts.offline, {}};
+        if (watcher) options.update = [&] { return watcher->pollRemote(); };
+        else if (watch) throw std::runtime_error("--watch requires Rook source");
         if (!runtime.empty()) options.args.assign(runtime.begin() + 1, runtime.end());
         return runPlatform(cmd, plugins.target, proj, p, options);
     }
