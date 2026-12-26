@@ -148,7 +148,7 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
             tokens.push_back({Kind::String, std::move(str), start});
             if (resumed) symbol(")", loc);
         } else {
-            constexpr std::string_view symbols = "(){}[],:;.+-*/%<>=!&|^~?";
+            constexpr std::string_view symbols = "(){}[],:;.+-*/%<>=!&|^~?@";
             char c = advance();
             if (!splices.empty()) {
                 if (c == '{') ++splices.back().depth;

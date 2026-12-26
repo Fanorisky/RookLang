@@ -100,6 +100,12 @@ int Compilation::declare(const ast::Fn& f, int owner) {
         fn.regs.push_back(a);
     }
     fn.params = int(fn.regs.size());
+    AssetParameter asset{};
+    if (f.asset) {
+        while (f.params[asset.index].type != "String")
+            ++asset.index;
+        asset.types = &*f.asset;
+    }
     if (f.external) {
         if (!f.plugin.empty()) {
             try {
@@ -110,10 +116,12 @@ int Compilation::declare(const ast::Fn& f, int owner) {
         }
         int index = int(p.externals.size());
         externals.emplace(fn.name, index);
+        if (f.asset) assetExternals.emplace(index, asset);
         p.externals.push_back(std::move(fn));
         return index;
     }
     int index = int(p.functions.size());
+    if (f.asset) assetFunctions.emplace(index, asset);
     if (owner < 0) globals.emplace(fn.name, index);
     p.functions.push_back(std::move(fn));
     bodies.push_back({&f, nullptr, owner});
@@ -648,6 +656,7 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
     c.inferParameters();
     c.evaluateConstants();
     c.recordClosures = opts.identity;
+    c.reportAsset = opts.asset;
     c.link(opts.requireMain);
     if (c.p.entry >= 0) verify(c.p);
     if (opts.test) {

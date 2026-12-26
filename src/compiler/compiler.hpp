@@ -85,6 +85,12 @@ struct Compilation {
     // Function -> one helper per trailing default value. Each helper takes the
     // receiver and the parameters before its own.
     std::map<int, std::vector<int>> argumentDefaults;
+    struct AssetParameter {
+        size_t index;
+        const std::vector<std::string>* types;
+    };
+    std::map<int, AssetParameter> assetFunctions, assetExternals;
+    std::function<void(const AssetUse&)> reportAsset;
 
     [[noreturn]] void fail(Loc loc, const std::string& message) const;
     // Two types that read alike are followed by the file that declares them.

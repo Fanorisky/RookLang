@@ -34,11 +34,20 @@ struct SourceSymbol {
     Kind kind;
     std::string name, prefix, signature;
     Loc loc;
+    // The function takes the name of a file.
+    bool asset = false;
 };
 struct TestCase {
     std::string name;
     Loc loc;
     int function;
+};
+// A file named by a literal or constant argument of a function marked with @asset.
+struct AssetUse {
+    std::string name;
+    // Accepted extensions without the dot. Empty accepts any file.
+    std::vector<std::string> types;
+    Loc loc;
 };
 struct PackageContext {
     fs::path root;
@@ -67,6 +76,8 @@ struct CompileOptions {
     // Optional declaration index in source spelling, before specialization.
     std::function<void(const SourceSymbol&)> symbol;
     std::function<void(const TestCase&)> test;
+    // Only the project's own code is reported, not packages or the SDK.
+    std::function<void(const AssetUse&)> asset{};
     std::vector<fs::path> sdkRoots;
     std::map<std::string, PackageContext> packageGraph;
     std::map<std::string, std::string> rootPackages;

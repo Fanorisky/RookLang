@@ -1,3 +1,4 @@
+#include "assets.hpp"
 #include "project.hpp"
 #include <algorithm>
 #include <cctype>
@@ -5,6 +6,7 @@
 #include <iomanip>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <sstream>
 #if defined(_WIN32)
 #include <fcntl.h>
@@ -102,6 +104,7 @@ struct Server {
     struct Index {
         std::map<std::string, Symbol> symbols;
         J document = J::array();
+        std::set<std::string> loaders{};
     };
     std::map<fs::path, Index> indices;
     Index index(const Program& p, const std::vector<SourceSymbol>& symbols) const {
@@ -141,6 +144,7 @@ struct Server {
             auto label = member ? s.name : s.prefix + s.name;
             Symbol sym{s.signature, location, itemKind};
             result.symbols.try_emplace(label, sym);
+            if (s.asset) result.loaders.insert(s.name);
             if (s.loc.file == 0)
                 result.document.push_back(
                     {{"name", s.name},
@@ -163,8 +167,27 @@ struct Server {
             };
             std::vector<SourceSymbol> symbols;
             proj.opts.symbol = [&](const auto& s) { symbols.push_back(s); };
+            AssetLog named;
+            named.collect(proj.opts);
             auto program = compile(file, proj.opts);
             indices[file] = index(program, symbols);
+            const auto directory = proj.assets();
+            if (fs::is_directory(directory) || fs::is_regular_file(proj.root / "rook.json")) {
+                const AssetCheck check(directory);
+                for (auto& use : named.uses) {
+                    if (use.loc.file != 0) continue;
+                    const auto problem = check.problem(use);
+                    if (problem.empty()) continue;
+                    int width = 2;
+                    for (unsigned char ch : use.name)
+                        width += units(ch);
+                    diagnostics.push_back(
+                        {{"range", range(use.loc.line - 1, column(files.at(file), use.loc), width)},
+                         {"severity", 1},
+                         {"source", "rook"},
+                         {"message", problem}});
+                }
+            }
         } catch (const Diagnostic& e) {
             bool local = fs::path(e.path) == file;
             auto r = local ? range(e.loc.line - 1, column(files.at(file), e.loc)) : range(0, 0);
@@ -181,6 +204,35 @@ struct Server {
         send({{"jsonrpc", "2.0"},
               {"method", "textDocument/publishDiagnostics"},
               {"params", {{"uri", uri}, {"diagnostics", diagnostics}}}});
+    }
+    // The asset files, if the position is inside the quotes of an argument that names one.
+    std::optional<J> assets(const fs::path& file, const J& pos) const {
+        if (!indices.contains(file)) return std::nullopt;
+        auto line = lineAt(files.at(file), pos.at("line"));
+        int left = pos.at("character");
+        size_t end = 0;
+        while (end < line.size() && left > 0)
+            left -= units(line[end++]);
+        line = line.substr(0, end);
+        const auto quote = line.rfind('"');
+        if (quote == line.npos || std::ranges::count(line, '"') % 2 == 0) return std::nullopt;
+        size_t open = quote;
+        for (int depth = 1; depth && open;) {
+            --open;
+            if (line[open] == ')') ++depth;
+            if (line[open] == '(') --depth;
+        }
+        if (line[open] != '(') return std::nullopt;
+        size_t start = open;
+        while (start && (std::isalnum(static_cast<unsigned char>(line[start - 1])) || line[start - 1] == '_'))
+            --start;
+        if (!indices.at(file).loaders.contains(std::string(line.substr(start, open - start))))
+            return std::nullopt;
+        J items = J::array();
+        const AssetCheck check(project(file).assets());
+        for (auto& name : check.files())
+            items.push_back({{"label", name}, {"kind", 17}});
+        return items;
     }
     std::map<std::string, Symbol> symbols(const fs::path& file) const {
         std::map<std::string, Symbol> names;
@@ -209,7 +261,7 @@ struct Server {
                       {"documentSymbolProvider", true},
                       {"definitionProvider", true},
                       {"documentFormattingProvider", true},
-                      {"completionProvider", J::object()}};
+                      {"completionProvider", {{"triggerCharacters", J::array({"\""})}}}};
             return reply({{"capabilities", caps},
                           {"serverInfo", {{"name", "rook"}, {"version", ROOK_VERSION}}}});
         }
@@ -253,6 +305,7 @@ struct Server {
             }
             auto names = symbols(file);
             if (method == "textDocument/completion") {
+                if (auto items = assets(file, params.at("position"))) return reply(*items);
                 J items = J::array();
                 for (auto& [name, sym] : names)
                     items.push_back(

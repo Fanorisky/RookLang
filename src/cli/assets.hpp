@@ -1,0 +1,30 @@
+#pragma once
+#include "rook/compiler.hpp"
+#include <set>
+
+namespace rook::cli {
+// Compares the files that a program names with its asset directory.
+class AssetCheck {
+    fs::path directory;
+    bool readable = false, links = false;
+    std::set<std::string> names;
+
+  public:
+    explicit AssetCheck(const fs::path& directory);
+    const std::set<std::string>& files() const { return names; }
+    // Returns an empty string if the file can be loaded.
+    std::string problem(const AssetUse&) const;
+};
+// Collects what a compilation reports, and the problems of the asset directory with it.
+struct AssetLog {
+    std::vector<AssetUse> uses;
+    std::set<std::string> known;
+    void collect(CompileOptions& options) {
+        options.asset = [this](const AssetUse& use) { uses.push_back(use); };
+    }
+    std::vector<std::string> problems(const std::vector<std::string>& files, const fs::path& directory) const;
+    void require(const std::vector<std::string>& files, const fs::path& directory) const;
+    // Prints each problem once and forgets the uses.
+    void warn(const std::vector<std::string>& files, const fs::path& directory);
+};
+} // namespace rook::cli

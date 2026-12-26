@@ -501,7 +501,98 @@ fn main() {}
     assert "no public declarations" in run(rook, "doc", "empty.rook", code=1).stderr
 
 
+def assets():
+    for folder in ("src", "assets/sub", "other"):
+        Path(folder).mkdir(parents=True)
+    for name in ("hero.png", "sub/a.ogg", "../other/late.png", "../other/hero.png"):
+        Path("assets", name).write_text("")
+    Path("rook.json").write_text('{"name": "game", "entry": "src/main.rook", "dependencies": {}}')
+    library = """namespace %s
+@asset("png", "jpg")
+fn load(scale: Int, path: String = "none.png") -> Int { return path.length }
+class Loader {
+    @asset() fn any(path: String) -> Int { return path.length }
+    @asset("ogg") private fn hidden(path: String) -> Int { return 1 }
+}
+fn own() -> Int { return %s }
+"""
+    Path("src/files.rook").write_text(library % ("files", 'load(1, "hero.png")'))
+
+    def main(body):
+        Path("src/main.rook").write_text(
+            f'import files\nconst NAME = "hreo.png"\nfn main() {{\nlet l = files.Loader()\n{body}\n}}\n')
+
+    good = """print(files.load(1, "hero.png") + files.load(2) + l.any("sub/a.ogg") + l.any("sub/../hero.png"))
+print(files.load(1, "${1}.png"))
+let NAME = "local"
+print(files.load(1, NAME))"""
+    main(good)
+    for command in ("check", "run"):
+        result = run(rook, command, ".")
+        assert not result.stderr, result.stderr
+    cases = [
+        ('files.load(1, NAME)', '5:21: error: asset "hreo.png" does not exist. Did you mean "hero.png"?'),
+        ('l.any("a.ogg")', 'Did you mean "sub/a.ogg"?'),
+        ('l.any("nothing like it")', 'asset "nothing like it" does not exist\n'),
+        ('l.any("Hero.png")', 'differs from "hero.png" in upper and lower case'),
+        ('files.load(1, "sub/a.ogg")', "has the wrong type, expected .png, .jpg"),
+        ('texture("x.ogg")', 'asset "x.ogg" does not exist'),
+        ('sound("hero.png")', "has the wrong type, expected .wav, .ogg"),
+        ('l.any("../rook.json")', "does not exist"),
+    ]
+    for code, message in cases:
+        main(f"print({code})")
+        for command in (("check", "."), ("build", "."), ("bundle", ".", "-o", "never")):
+            assert message in run(rook, *command, code=1).stderr, (code, message)
+        if code.startswith(("texture", "sound")):
+            continue
+        shown = run(rook, "run", ".").stderr
+        assert message.replace("error:", "warning:") in shown, shown
+    main("".join(f"print({code})\n" for code, _ in cases))
+    assert run(rook, "check", ".", code=1).stderr.count(": error: ") == len(cases)
+    main('print(files.load(1, "late.png"))')
+    assert not run(rook, "run", ".", "--assets", "other").stderr
+    main('}\ntest "one" { print(files.load(1, "late.png"))')
+    assert "late.png" in run(rook, "test", ".", code=1).stderr
+    main('print("ok")')
+    Path("src/files.rook").write_text(library % ("files", 'load(1, "gone.png")'))
+    assert "files.rook:8:" in run(rook, "check", ".", code=1).stderr
+
+    # A package checks its own files, not those of the game that uses it.
+    Path("dep/src").mkdir(parents=True)
+    Path("dep/rook.json").write_text('{"name": "dep", "version": "1.0.0", "type": "library", "entry": "src/lib.rook"}')
+    Path("dep/src/lib.rook").write_text(library % ("dep", 'load(1, "gone.png")'))
+    Path("src/files.rook").unlink()
+    Path("rook.json").write_text(
+        '{"name": "game", "entry": "src/main.rook", "dependencies": {"dep": "./dep"}}')
+    Path("src/main.rook").write_text('import dep\nfn main() { print(dep.own()) }')
+    run(rook, "check", ".")
+    Path("src/main.rook").write_text('import dep\nfn main() { print(dep.load(1, "gone.png")) }')
+    assert "main.rook:2:" in run(rook, "check", ".", code=1).stderr
+
+    # Loose files without an asset directory are not checked.
+    Path("rook.json").unlink()
+    Path("assets").rename("art")
+    Path("loose").mkdir()
+    Path("loose/a.rook").write_text('@asset("png") fn f(s: String) {}\nfn main() { f("x.png") }')
+    run(rook, "check", "loose/a.rook")
+    for text, message in [
+        ("@other() fn a() {}", "unknown annotation, expected @asset"),
+        ('@asset("png") fn a(n: Int) {}', "@asset requires a String parameter"),
+        ('@asset("png") class A {}', "@asset requires a function"),
+        ('class A { @asset() var a: Int }', "@asset requires a function"),
+        ('@asset(".png") fn a(s: String) {}', "@asset expects file extensions"),
+    ]:
+        Path("loose/b.rook").write_text(text)
+        assert message in run(rook, "check", "loose/b.rook", code=1).stderr, text
+
+
 def lsp():
+    Path("game/assets").mkdir(parents=True)
+    Path("game/assets/hero.png").write_text("")
+    Path("game/rook.json").write_text('{"name": "game", "entry": "main.rook", "dependencies": {}}')
+    asset = {"uri": (Path.cwd() / "game/main.rook").as_uri(), "version": 1, "languageId": "rook"}
+    loads = '@asset("png") fn load(name: String) {}\nfn main() { load("🌙.png"); print("") }'
     uri = (Path.cwd() / "new file.rook").as_uri()
     doc = {"uri": uri, "version": 1, "languageId": "rook"}
     position = {"textDocument": doc, "position": {"line": 1, "character": 19}}
@@ -528,6 +619,9 @@ fn main() { let x = t.Rank(4);  print(x.amount) }
         {"id": 7, "method": "textDocument/documentSymbol", "params": {"textDocument": doc}},
         {"id": 8, "method": "textDocument/definition", "params": {"textDocument": doc, "position": {"line": 7, "character": 24}}},
         {"id": 9, "method": "textDocument/formatting", "params": {"textDocument": doc, "options": {}}},
+        {"method": "textDocument/didOpen", "params": {"textDocument": {**asset, "text": loads}}},
+        {"id": 10, "method": "textDocument/completion", "params": {"textDocument": asset, "position": {"line": 1, "character": 18}}},
+        {"id": 11, "method": "textDocument/completion", "params": {"textDocument": asset, "position": {"line": 1, "character": 35}}},
         {"id": 5, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -563,7 +657,12 @@ fn main() { let x = t.Rank(4);  print(x.amount) }
     edit = results[10]["result"][0]
     assert "\nfn main() { let x = t.Rank(4); print(x.amount) }\n" in edit["newText"]
     assert "enum Action { Wait, Hit(amount: Int) }" in edit["newText"]
-    assert results[11]["result"] is None
+    missing = results[11]["params"]["diagnostics"][0]
+    assert "does not exist" in missing["message"], missing
+    assert [missing["range"][end]["character"] for end in ("start", "end")] == [17, 25], missing
+    assert [item["label"] for item in results[12]["result"]] == ["hero.png"]
+    assert len(results[13]["result"]) > 20
+    assert results[14]["result"] is None
 
 
 def native():

@@ -1,3 +1,4 @@
+#include "assets.hpp"
 #include "platform.hpp"
 #include "plugins.hpp"
 #include "upgrade.hpp"
@@ -68,6 +69,10 @@ void api() {
         std::cout << ") -> " << b.result << "\n";
     }
 }
+// A loose source file may belong to assets elsewhere.
+bool checksAssets(const Project& proj, const fs::path& directory) {
+    return fs::is_directory(directory) || fs::is_regular_file(proj.root / "rook.json");
+}
 int runTests(Project proj, const std::string& filter, const std::vector<std::string>& flags,
              const PluginOptions& plugins, bool offline) {
     if (proj.entry.extension() == ".rbc") throw std::runtime_error("test requires Rook source");
@@ -83,7 +88,10 @@ int runTests(Project proj, const std::string& filter, const std::vector<std::str
     proj.opts.test = [&](const TestCase& t) {
         if (t.name.find(filter) != std::string::npos) tests.push_back(t);
     };
+    AssetLog named;
+    named.collect(proj.opts);
     auto program = compile(proj.entry, proj.opts);
+    if (checksAssets(proj, options.assets)) named.require(program.files, options.assets);
     auto root = fs::weakly_canonical(proj.root);
     std::vector<std::pair<std::string, int>> cases;
     for (auto& test : tests) {
@@ -360,6 +368,8 @@ int execute(int argc, char** argv) {
     proj.opts.requireMain = cmd != "check";
     Program p;
     std::optional<Watcher> watcher;
+    AssetLog named;
+    if (cmd != "disasm" && cmd != "emit-c" && !staging) named.collect(proj.opts);
     bool bytecode = proj.entry.extension() == ".rbc";
     if (bytecode) {
         std::ifstream in(proj.entry, std::ios::binary);
@@ -370,11 +380,25 @@ int execute(int argc, char** argv) {
         p = watcher->start();
     } else
         p = compile(proj.entry, proj.opts);
+    auto shown = proj.assets();
+    if (run && !platform)
+        for (size_t i = 0; i + 1 < runtime.size() && runtime[i] != "--"; ++i)
+            if (runtime[i] == "--assets") shown = runtime[i + 1];
+    if (!checksAssets(proj, shown)) named.uses.clear();
+    if (run)
+        named.warn(p.files, shown);
+    else
+        named.require(p.files, shown);
+    auto refresh = [&](std::optional<Program> next) {
+        if (next && checksAssets(proj, shown)) named.warn(next->files, shown);
+        named.uses.clear();
+        return next;
+    };
     if (platform) {
         PlatformOptions options{release, output, {}, projOpts.offline, native,
                                 nativeOptions.optimizeMore, plugins.trusted, {}};
         if (watch && native) throw std::runtime_error("--watch reloads bytecode, so leave out --native");
-        if (watcher) options.update = [&] { return watcher->pollRemote(); };
+        if (watcher) options.update = [&] { return refresh(watcher->pollRemote()); };
         else if (watch) throw std::runtime_error("--watch requires Rook source");
         if (!runtime.empty()) options.args.assign(runtime.begin() + 1, runtime.end());
         return runPlatform(cmd, plugins.target, proj, p, options);
@@ -402,7 +426,7 @@ int execute(int argc, char** argv) {
         if (watch && bytecode) throw std::runtime_error("--watch requires Rook source");
         if (watch) announceWatch();
         VM vm(std::move(p), opts);
-        if (watch) vm.watch([&] { return watcher->poll(vm); });
+        if (watch) vm.watch([&] { return refresh(watcher->poll(vm)); });
         return vm.run();
     }
     if (native) preparePlugins(proj, p, plugins, nullptr, &nativeOptions);

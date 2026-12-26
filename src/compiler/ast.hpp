@@ -91,6 +91,8 @@ struct Fn {
     std::string plugin;
     bool coroutine = false, async = false, compileOnly = false;
     bool overrideMethod = false, external = false, required = false;
+    // The first String argument names a file with one of these extensions.
+    std::optional<std::vector<std::string>> asset;
     const Expr* fallback(size_t param) const {
         size_t first = params.size() - defaults.size();
         return param < first ? nullptr : &defaults[param - first];

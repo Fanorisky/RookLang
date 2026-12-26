@@ -58,7 +58,7 @@ target_include_directories(rook_pkg PUBLIC
 target_link_libraries(rook_pkg PUBLIC rook_compiler nlohmann_json::nlohmann_json)
 target_compile_definitions(rook_pkg PUBLIC ROOK_VERSION="${PROJECT_VERSION}")
 
-add_executable(rook src/cli/native.cpp src/cli/libraries.cpp src/cli/plugins.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp
+add_executable(rook src/cli/native.cpp src/cli/assets.cpp src/cli/libraries.cpp src/cli/plugins.cpp src/cli/main.cpp src/cli/project.cpp src/cli/lsp.cpp
     src/cli/watch.cpp src/cli/platform.cpp src/cli/upgrade.cpp
     src/cli/format.cpp src/cli/document.cpp)
 target_link_libraries(rook PRIVATE rook_compiler rook_pkg nlohmann_json::nlohmann_json)

@@ -60,9 +60,9 @@ void Compilation::describe(const std::function<void(const SourceSymbol&)>& repor
         auto& m = modules[i];
         for (auto& prefix : prefixes[int(i)]) {
             auto add = [&](const Token& name, Access access, K kind, const std::string& sig,
-                           const std::string& parent = "") {
+                           const std::string& parent = "", bool asset = false) {
                 if ((i && access != Access::Public) || name.text.starts_with("$")) return;
-                report({kind, name.text, prefix + parent, visibility(access) + sig, name.loc});
+                report({kind, name.text, prefix + parent, visibility(access) + sig, name.loc, asset});
             };
             auto function = [&](const Fn& fn, const std::string& parent = "") {
                 auto ret = displayType(fn.result);
@@ -83,7 +83,8 @@ void Compilation::describe(const std::function<void(const SourceSymbol&)>& repor
                     head = "override fn ";
                 auto sig = head + parent + fn.name.text + parameters(fn.generics, true) +
                            parameters(fn.params, false, fn.defaults) + " -> " + ret;
-                add(fn.name, fn.access, parent.empty() ? K::Function : K::Method, sig, parent);
+                add(fn.name, fn.access, parent.empty() ? K::Function : K::Method, sig, parent,
+                    fn.asset.has_value());
             };
             for (auto& fn : m.functions)
                 function(fn);
