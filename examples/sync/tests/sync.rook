@@ -152,3 +152,41 @@ test "deep and empty values" {
         None => assert(false, "the first message is never skipped")
     }
 }
+
+test "random damage is refused or gives a valid value" {
+    let sender = sync.Sender<Everything>()
+    var value = Everything()
+    value.marks.set("k", (4, true))
+    let first = sent(sender, value)
+    value.name = "other"
+    value.bag.push(Slot<Int>(9, 9))
+    let second = sent(sender, value)
+    let marks = ["0", "1", "9", "-", ",", ";", ":", "%", "*", "n", "a", ".", "e", "é", ""]
+    var random = 12345
+    var accepted = 0
+    for round in 0..400 {
+        var text = second
+        if round % 2 == 0 { text = first }
+        for i in 0..1 + round % 4 {
+            random = (random * 1103515245 + 12345) % 2147483648
+            let at = (random >> 16) % (text.length + 1)
+            random = (random * 1103515245 + 12345) % 2147483648
+            var skip = (random >> 16) % 3
+            if skip > text.length - at { skip = text.length - at }
+            random = (random * 1103515245 + 12345) % 2147483648
+            text = substring(text, 0, at) + marks[(random >> 16) % marks.length] +
+                substring(text, at + skip, text.length - at - skip)
+        }
+        let receiver = sync.Receiver<Everything>(Everything())
+        apply(receiver, first)
+        let before = describe(receiver.value)
+        if apply(receiver, text) == "" {
+            // What was accepted survives another trip.
+            accepted += 1
+            let again = sync.Receiver<Everything>(Everything())
+            assert(apply(again, sent(sync.Sender<Everything>(), receiver.value)) == "", text)
+            assert(describe(again.value) == describe(receiver.value), text)
+        } else { assert(describe(receiver.value) == before, "changed by " + text) }
+    }
+    assert(accepted > 0 && accepted < 400, str(accepted))
+}
