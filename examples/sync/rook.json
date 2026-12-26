@@ -3,5 +3,6 @@
   "version": "1.0.0",
   "type": "library",
   "entry": "src/lib.rook",
+  "rook": "^3.1.0",
   "dependencies": {}
 }
