@@ -11,12 +11,12 @@
 
 namespace rook::cli {
 namespace {
-// Platforms can read this variable to adapt to live reloading.
-void announceWatch() {
+// Platforms can read ROOK_RUN to offer tools for developers, and ROOK_WATCH to reload assets.
+void announce(const char* name) {
 #if defined(_WIN32)
-    _putenv_s("ROOK_WATCH", "1");
+    _putenv_s(name, "1");
 #else
-    setenv("ROOK_WATCH", "1", 1);
+    setenv(name, "1", 1);
 #endif
 }
 void usage() {
@@ -430,7 +430,8 @@ int execute(int argc, char** argv) {
         parseOptions(opts, runtime);
         preparePlugins(proj, p, plugins, &opts, nullptr);
         if (watch && bytecode) throw std::runtime_error("--watch requires Rook source");
-        if (watch) announceWatch();
+        announce("ROOK_RUN");
+        if (watch) announce("ROOK_WATCH");
         VM vm(std::move(p), opts);
         if (watch) vm.watch([&] { return refresh(watcher->poll(vm)); });
         return vm.run();
