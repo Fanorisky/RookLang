@@ -1,0 +1,332 @@
+{
+	"sheets": [
+		{
+			"name": "items",
+			"columns": [
+				{
+					"typeStr": "0",
+					"name": "id"
+				},
+				{
+					"typeStr": "1",
+					"name": "name"
+				},
+				{
+					"typeStr": "3",
+					"name": "price"
+				},
+				{
+					"typeStr": "4",
+					"name": "weight"
+				},
+				{
+					"typeStr": "2",
+					"name": "magic",
+					"opt": true
+				},
+				{
+					"typeStr": "5:common,very rare",
+					"name": "rarity"
+				},
+				{
+					"typeStr": "10:heavy,two handed,class",
+					"name": "traits"
+				},
+				{
+					"typeStr": "6:items",
+					"name": "upgrade",
+					"opt": true
+				},
+				{
+					"typeStr": "9:Effect",
+					"name": "effect"
+				},
+				{
+					"typeStr": "11",
+					"name": "tint"
+				},
+				{
+					"typeStr": "14",
+					"name": "icon"
+				},
+				{
+					"typeStr": "13",
+					"name": "sound",
+					"opt": true
+				},
+				{
+					"typeStr": "8",
+					"name": "parts"
+				},
+				{
+					"typeStr": "17",
+					"name": "stats"
+				},
+				{
+					"typeStr": "16",
+					"name": "extra",
+					"opt": true
+				},
+				{
+					"typeStr": "7",
+					"name": "picture",
+					"opt": true
+				}
+			],
+			"lines": [
+				{
+					"id": "sword",
+					"name": "Iron sword",
+					"price": 30,
+					"weight": 2.5,
+					"rarity": 0,
+					"traits": 3,
+					"upgrade": "moon_blade",
+					"effect": [
+						1,
+						4,
+						2.5
+					],
+					"tint": 16711680,
+					"icon": {
+						"file": "items.png",
+						"size": 16,
+						"x": 2,
+						"y": 3
+					},
+					"parts": [
+						{
+							"item": "herb",
+							"count": 2
+						}
+					],
+					"stats": {
+						"damage": 7
+					},
+					"extra": {
+						"any": [
+							1,
+							null
+						]
+					},
+					"picture": "abc"
+				},
+				{
+					"id": "moon_blade",
+					"name": "Moon blade",
+					"price": 300,
+					"weight": 1,
+					"magic": true,
+					"rarity": 1,
+					"traits": 4,
+					"effect": [
+						2,
+						"bat"
+					],
+					"tint": 255,
+					"icon": {
+						"file": "items.png",
+						"size": 16,
+						"x": 0,
+						"y": 0,
+						"width": 2,
+						"height": 2
+					},
+					"sound": "swing.wav",
+					"parts": [],
+					"stats": {
+						"damage": 20,
+						"reach": 1.5
+					}
+				},
+				{
+					"id": "herb",
+					"name": "Herb",
+					"price": 2,
+					"weight": 0.1,
+					"rarity": 0,
+					"traits": 0,
+					"effect": [
+						0
+					],
+					"tint": 0,
+					"icon": {
+						"file": "items.png",
+						"size": 16,
+						"x": 1,
+						"y": 1
+					},
+					"parts": [],
+					"stats": {
+						"damage": 0
+					}
+				}
+			],
+			"separators": [],
+			"props": {}
+		},
+		{
+			"name": "items@parts",
+			"columns": [
+				{
+					"typeStr": "6:items",
+					"name": "item"
+				},
+				{
+					"typeStr": "3",
+					"name": "count"
+				}
+			],
+			"lines": [],
+			"separators": [],
+			"props": {
+				"hide": true
+			}
+		},
+		{
+			"name": "items@stats",
+			"columns": [
+				{
+					"typeStr": "3",
+					"name": "damage"
+				},
+				{
+					"typeStr": "4",
+					"name": "reach",
+					"opt": true
+				}
+			],
+			"lines": [],
+			"separators": [],
+			"props": {
+				"hide": true,
+				"isProps": true
+			}
+		},
+		{
+			"name": "table",
+			"columns": [
+				{
+					"typeStr": "0",
+					"name": "id"
+				},
+				{
+					"typeStr": "1",
+					"name": "type"
+				},
+				{
+					"typeStr": "5:Cave,Forest",
+					"name": "home",
+					"enumStr": true
+				},
+				{
+					"name": "stats",
+					"structRef": "items@stats"
+				},
+				{
+					"typeStr": "8",
+					"name": "drops"
+				}
+			],
+			"lines": [
+				{
+					"id": "bat",
+					"type": "small",
+					"home": "Forest",
+					"stats": {
+						"damage": 1
+					},
+					"drops": []
+				},
+				{
+					"id": "wolf",
+					"type": "big",
+					"home": 0,
+					"stats": {
+						"damage": 4
+					},
+					"drops": [
+						{
+							"item": "herb"
+						}
+					]
+				}
+			],
+			"separators": [],
+			"props": {}
+		},
+		{
+			"name": "table@drops",
+			"columns": [
+				{
+					"typeStr": "6:items",
+					"name": "item"
+				},
+				{
+					"typeStr": "4",
+					"name": "chance",
+					"opt": true
+				}
+			],
+			"lines": [],
+			"separators": [],
+			"props": {
+				"hide": true
+			}
+		},
+		{
+			"name": "notes",
+			"columns": [
+				{
+					"typeStr": "1",
+					"name": "text"
+				}
+			],
+			"lines": [
+				{
+					"text": "first"
+				},
+				{
+					"text": "second"
+				}
+			],
+			"separators": [],
+			"props": {}
+		}
+	],
+	"customTypes": [
+		{
+			"name": "Effect",
+			"cases": [
+				{
+					"name": "none",
+					"args": []
+				},
+				{
+					"name": "Burn",
+					"args": [
+						{
+							"typeStr": "3",
+							"name": "time"
+						},
+						{
+							"typeStr": "4",
+							"name": "power",
+							"opt": true
+						}
+					]
+				},
+				{
+					"name": "Summon",
+					"args": [
+						{
+							"typeStr": "6:table",
+							"name": "who"
+						}
+					]
+				}
+			]
+		}
+	],
+	"compress": false
+}

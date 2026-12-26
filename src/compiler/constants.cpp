@@ -90,6 +90,7 @@ void Compilation::evaluateConstants() {
     stage.visible = visible;
     stage.ambiguous = ambiguous;
     stage.exporters = exporters;
+    stage.origins = origins;
     auto& code = stage.modules.emplace_back();
     for (auto& m : modules) {
         for (auto& decl : m.constants) {

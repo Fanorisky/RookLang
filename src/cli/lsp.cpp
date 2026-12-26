@@ -143,9 +143,13 @@ struct Server {
             bool member = s.kind == K::Field || s.kind == K::Method;
             auto label = member ? s.name : s.prefix + s.name;
             Symbol sym{s.signature, location, itemKind};
-            result.symbols.try_emplace(label, sym);
+            // The method that a library wrote says more than the interface it implements.
+            if (member && s.generated)
+                result.symbols.insert_or_assign(label, sym);
+            else
+                result.symbols.try_emplace(label, sym);
             if (s.asset) result.loaders.insert(s.name);
-            if (s.loc.file == 0)
+            if (s.loc.file == 0 && !s.generated)
                 result.document.push_back(
                     {{"name", s.name},
                      {"kind", symbolKind},
@@ -190,7 +194,10 @@ struct Server {
             }
         } catch (const Diagnostic& e) {
             bool local = fs::path(e.path) == file;
-            auto r = local ? range(e.loc.line - 1, column(files.at(file), e.loc)) : range(0, 0);
+            const auto loc = local ? e.loc : e.fromLoc;
+            auto r = local || fs::path(e.from) == file
+                         ? range(loc.line - 1, column(files.at(file), loc))
+                         : range(0, 0);
             diagnostics.push_back({{"range", r},
                                    {"severity", 1},
                                    {"source", "rook"},

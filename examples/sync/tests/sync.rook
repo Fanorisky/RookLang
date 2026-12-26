@@ -1,0 +1,154 @@
+import collections
+import core
+import src.lib as sync
+
+private enum Mood {
+    Calm
+    Angry(at: Int, why: String)
+    Group(members: [Mood])
+}
+private enum Chain { Link(value: Int, next: Chain), End }
+private struct Point { var x: Float; var y: Float = 2 }
+private struct Slot<T> { var item: T; var count: Int }
+private struct Node { var name: String; var next: [Node] = [] }
+
+@derive(sync.Synced)
+private struct Everything {
+    var id: Int = 7
+    var speed: Float = 1.5
+    private var secret: Int = 0
+    var small: Float32 = float32(0.25)
+    var alive: Bool = true
+    var name: String = "a,b;c%d:e*"
+    var at: Point = Point(3)
+    var mood: Mood = Mood.Angry(3, "50%")
+    var bag: [Slot<Int>] = [Slot<Int>(1, 2), Slot<Int>(3, 4)]
+    var pet: core.Option<Point> = Some(Point(1))
+    var pair: (Int, [String]) = (1, ["", "x"])
+    var marks: collections.Map<String, (Int, Bool)> = collections.Map<String, (Int, Bool)>()
+    var tree: Node = Node("root")
+    var chain: Chain = Chain.Link(1, Chain.Link(2, Chain.End))
+    fn faster() { this.secret += 1 }
+    fn pace() -> Int { return this.secret }
+}
+@derive(sync.Synced)
+private struct Empty {}
+
+// The library's names do not reach this file, and these do not reach the library.
+private class Writer {}
+private fn escape() {}
+
+private fn sent(sender: sync.Sender<Everything>, value: Everything) -> String {
+    return match sender.changes(value) { Some(text) => text, None => "" }
+}
+private fn apply(receiver: sync.Receiver<Everything>, text: String) -> String {
+    return match receiver.apply(text) { Ok(_) => "", Err(problem) => problem }
+}
+private fn describe(value: Everything) -> String {
+    let writer = sync.Writer()
+    value.pack(writer)
+    var text = ""
+    for part in writer.parts { text += "[" + part + "]" }
+    return text
+}
+
+test "a receiver follows a sender" {
+    let sender = sync.Sender<Everything>()
+    let receiver = sync.Receiver<Everything>(Everything())
+    var value = Everything()
+    value.marks.set("k,;", (4, true))
+    value.tree.next.push(Node("leaf", [Node("tip")]))
+    value.mood = Mood.Group([Mood.Calm, Mood.Angry(1, "")])
+    assert(apply(receiver, sent(sender, value)) == "", "first")
+    assert(describe(receiver.value) == describe(value), "whole value")
+    assert(sent(sender, value) == "", "nothing changed")
+
+    value.id = 8
+    value.faster()
+    let message = sent(sender, value)
+    assert(message.length < 20, message)
+    assert(apply(receiver, message) == "", "second")
+    assert(receiver.value.id == 8 && receiver.value.pace() == 1, "changed fields")
+
+    for step in 0..60 {
+        if step % 3 == 0 { value.bag.push(Slot<Int>(step, step)) }
+        if step % 5 == 0 { value.bag.remove(0) }
+        if step % 7 == 0 { value.pet = None }
+        if step % 7 == 3 { value.pet = Some(Point(step)) }
+        if step % 4 == 0 { value.name += "%,;" }
+        if step % 11 == 0 { value.mood = Mood.Calm }
+        if step % 11 == 5 { value.mood = Mood.Angry(step, "é") }
+        value.at.x += 0.1
+        assert(apply(receiver, sent(sender, value)) == "", "step ${step}")
+        assert(describe(receiver.value) == describe(value), "value ${step}")
+    }
+    let late = sync.Receiver<Everything>(Everything())
+    match sender.full() {
+        Some(text) => assert(apply(late, text) == "", "late")
+        None => assert(false, "none")
+    }
+    assert(describe(late.value) == describe(value), "late value")
+}
+
+test "decimals shorten numbers" {
+    let sender = sync.Sender<Everything>()
+    sender.decimals = 2
+    var value = Everything()
+    sent(sender, value)
+    value.at.x += 0.001
+    assert(sent(sender, value) == "", "too small to matter")
+    value.at.x = 1.23456
+    let receiver = sync.Receiver<Everything>(Everything())
+    sent(sender, value)
+    match sender.full() {
+        Some(text) => { apply(receiver, text) }
+        None => {}
+    }
+    assert(receiver.value.at.x == 1.23, str(receiver.value.at.x))
+}
+
+test "a broken message changes nothing" {
+    let sender = sync.Sender<Everything>()
+    let value = Everything()
+    let whole = sent(sender, value)
+    let fresh = sync.Receiver<Everything>(Everything())
+    assert(apply(fresh, substring(whole, 1, whole.length - 1)) != "", "needs the whole value first")
+    let receiver = sync.Receiver<Everything>(Everything())
+    assert(apply(receiver, whole) == "", "whole")
+    let before = describe(receiver.value)
+    for text in ["", "*", "x", "-1", "*3", "99999999", "40", "2;0:1", "1;;", "28;5", "28;-1:0", "28;40:1",
+        "28;3:1;2:1", "*2;0:1", "28;0:x", "28;0:1,2,3,4,5,6,7,8,9,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1"] {
+        assert(apply(receiver, text) != "", "accepted " + text)
+        assert(describe(receiver.value) == before, "changed by " + text)
+    }
+    // Every shorter message and every changed digit must be refused or give a valid value.
+    for cut in 0..whole.length {
+        let other = sync.Receiver<Everything>(Everything())
+        apply(other, substring(whole, 0, cut))
+        apply(other, substring(whole, 0, cut) + "9" + substring(whole, cut, whole.length - cut))
+    }
+}
+
+test "deep and empty values" {
+    var text = "*2000;0:7,1.5,0,0.25,1,n,3,2,0,0,0,1,0,0"
+    for i in 0..900 { text += ",a,1" }
+    let receiver = sync.Receiver<Everything>(Everything())
+    assert(apply(receiver, text) != "", "too deep")
+    let far = sync.Sender<Everything>()
+    var value = Everything()
+    value.speed = pow(10, 400)
+    value.at = Point(-value.speed, value.speed - value.speed)
+    assert(apply(receiver, sent(far, value)) == "", "infinite values")
+    assert(describe(receiver.value) == describe(value), describe(receiver.value))
+    let sender = sync.Sender<Empty>()
+    let nothing = sync.Receiver<Empty>(Empty())
+    match sender.changes(Empty()) {
+        Some(message) => {
+            match nothing.apply(message) {
+                Ok(_) => {}
+                Err(problem) => assert(false, problem)
+            }
+        }
+        None => assert(false, "the first message is never skipped")
+    }
+}

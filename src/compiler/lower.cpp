@@ -294,7 +294,7 @@ class Lower {
         for (size_t i = 0; i < c.objects.size(); ++i) {
             if (qualifier >= 0 && int(i) != qualifier) continue;
             if (c.objects[i]->access == Access::Private &&
-                c.objects[i]->name.loc.file != target.token.loc.file)
+                !c.sameFile(c.objects[i]->name.loc.file, target.token.loc.file))
                 continue;
             auto& variants = c.objects[i]->variants;
             if (variants.empty()) continue;
@@ -595,7 +595,7 @@ class Lower {
         if (!c.reportAsset || asset.index + 1 >= e.children.size()) return;
         const auto* argument = &e.children[asset.index + 1];
         const auto loc = argument->token.loc;
-        if (loc.file < 0 || c.sdkOwned.at(loc.file) || !c.moduleOwners.at(loc.file).empty()) return;
+        if (loc.file < 0 || c.origins.contains(loc.file) || c.sdkOwned.at(loc.file) || !c.moduleOwners.at(loc.file).empty()) return;
         if (argument->kind == E::Name && !local(argument->token.text))
             if (auto it = c.constants.find(argument->token.text); it != c.constants.end())
                 argument = &it->second;

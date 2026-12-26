@@ -1,0 +1,2 @@
+import src.lib as cdb
+@generate cdb.types("bestiary.cdb", "items.picture")

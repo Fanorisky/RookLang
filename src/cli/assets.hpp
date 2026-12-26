@@ -30,4 +30,6 @@ struct AssetLog {
     // Prints each problem once and forgets the uses.
     void warn(const Project&, const Program&, const fs::path& directory);
 };
+// Lets @generate read the files of a project.
+void connectAssets(CompileOptions&, const fs::path& directory);
 } // namespace rook::cli

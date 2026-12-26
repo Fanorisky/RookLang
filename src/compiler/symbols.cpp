@@ -35,8 +35,34 @@ std::string visibility(Access access) {
     if (access == Access::Protected) return "protected ";
     return "";
 }
+std::string signature(const Fn& fn, const std::string& parent) {
+    auto ret = displayType(fn.result);
+    std::string head = "fn ";
+    if (fn.async) {
+        head = "async fn ";
+        ret = ret.substr(5, ret.size() - 6);
+    } else if (fn.coroutine) {
+        head = "coroutine fn ";
+        ret = ret.substr(10, ret.size() - 11);
+    } else if (fn.compileOnly)
+        head = "comptime fn ";
+    else if (!fn.plugin.empty())
+        head = "extern plugin \"" + fn.plugin + "\" fn ";
+    else if (fn.external)
+        head = "extern fn ";
+    else if (fn.overrideMethod)
+        head = "override fn ";
+    return head + parent + fn.name.text + parameters(fn.generics, true) +
+               parameters(fn.params, false, fn.defaults) + " -> " + ret;
+}
 } // namespace
 
+void Compilation::describeMethod(const Object& object, const Fn& fn,
+                                 const std::function<void(const SourceSymbol&)>& report) const {
+    const auto parent = displayType(object.name.text) + ".";
+    report({K::Method, fn.name.text, parent, signature(fn, parent), origins.at(fn.name.loc.file).at,
+            false, true});
+}
 // Describe declarations before the resolver replaces source names and the
 // lowerer generates specializations, helper methods and anonymous classes.
 void Compilation::describe(const std::function<void(const SourceSymbol&)>& report) const {
@@ -62,27 +88,13 @@ void Compilation::describe(const std::function<void(const SourceSymbol&)>& repor
             auto add = [&](const Token& name, Access access, K kind, const std::string& sig,
                            const std::string& parent = "", bool asset = false) {
                 if ((i && access != Access::Public) || name.text.starts_with("$")) return;
-                report({kind, name.text, prefix + parent, visibility(access) + sig, name.loc, asset});
+                auto written = origins.find(int(i));
+                report({kind, name.text, prefix + parent, visibility(access) + sig,
+                        written == origins.end() ? name.loc : written->second.at, asset,
+                        written != origins.end()});
             };
             auto function = [&](const Fn& fn, const std::string& parent = "") {
-                auto ret = displayType(fn.result);
-                std::string head = "fn ";
-                if (fn.async) {
-                    head = "async fn ";
-                    ret = ret.substr(5, ret.size() - 6);
-                } else if (fn.coroutine) {
-                    head = "coroutine fn ";
-                    ret = ret.substr(10, ret.size() - 11);
-                } else if (fn.compileOnly)
-                    head = "comptime fn ";
-                else if (!fn.plugin.empty())
-                    head = "extern plugin \"" + fn.plugin + "\" fn ";
-                else if (fn.external)
-                    head = "extern fn ";
-                else if (fn.overrideMethod)
-                    head = "override fn ";
-                auto sig = head + parent + fn.name.text + parameters(fn.generics, true) +
-                           parameters(fn.params, false, fn.defaults) + " -> " + ret;
+                auto sig = signature(fn, parent);
                 add(fn.name, fn.access, parent.empty() ? K::Function : K::Method, sig, parent,
                     fn.asset.has_value());
             };

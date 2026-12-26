@@ -1,0 +1,65 @@
+import collections
+import core
+import fixtures.describe as d
+
+// These hide nothing from the generated code, which uses the names of its own library.
+class Lines {}
+private fn helper(text: String) -> String { return "wrong" }
+
+private enum Mood { Calm, Angry(reason: String) }
+struct Pair<T> { var left: T; var right: core.Option<T> }
+
+@derive(d.Described, d.Resettable)
+private struct Hero {
+    var hp: Int = 5
+    private var mood: Mood = Mood.Angry("x")
+    var pairs: [Pair<Int>] = []
+    var names: collections.Map<String, (Int, Mood)> = collections.Map<String, (Int, Mood)>()
+    var act: fn(Int) -> Bool = fn(n: Int) -> Bool { return n > 0 }
+    // A method with the name of a generated helper.
+    fn show() -> String { return "mine" }
+}
+@derive(d.Described)
+enum Shape implements Named {
+    Dot, Line(length: Int)
+    fn name() -> String { return match this { Dot => "dot", Line(n) => "line ${n}" } }
+}
+interface Named { fn name() -> String }
+@derive(d.Described)
+struct Box<T> {
+    var item: T
+    var others: [T]
+}
+@derive(d.Described)
+class Base { var a: Int = 1 }
+@derive(d.Described)
+class Sub extends Base { var b: Float = 2 }
+class Plain extends Base {}
+@derive(d.Described)
+struct Own {
+    var x: Int = 1
+    fn describe(out: d.Lines) { out.add("by hand") }
+}
+
+fn named(value: Named) -> String { return value.name() }
+
+fn main() {
+    var hero = Hero()
+    let text = d.lines(hero)
+    assert(text == "<Hero \"\${1}\" \\><hp:Int=><mood:Mood=><Angry><pairs:[Pair<Int>]=>" +
+        "<names:collections.Map<String, (Int, Mood)>=><act:fn(Int) -> Bool=>", text)
+    assert(hero.show() == "mine" && hero.size() == 2, "own method")
+    hero.reset()
+    assert(hero.hp == 0, "changed in place")
+    let described: d.Described = hero
+    assert(described.size() == 2, "interface")
+
+    assert(d.lines(Shape.Line(3)) == "<Shape \"\${1}\" \\><Line>", d.lines(Shape.Line(3)))
+    assert(named(Shape.Line(3)) == "line 3" && named(Shape.Dot) == "dot", "enum methods")
+    assert(d.lines(Box<Int>(1, [2])) == "<Box<T> \"\${1}\" \\><item:T><others:[T]>", d.lines(Box<Int>(1, [2])))
+    let bases = [Base(), Sub(), Plain()]
+    assert(d.lines(bases[1]) == "<Sub \"\${1}\" \\><b:Float=>", d.lines(bases[1]))
+    assert(d.lines(bases[2]) == d.lines(bases[0]), "inherited")
+    assert(d.lines(Own()) == "<by hand>", "written methods win")
+    print("ok")
+}

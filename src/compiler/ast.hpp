@@ -84,6 +84,10 @@ struct AssetMark {
     std::vector<std::string> types;
     Token check;
 };
+// Names the library function that writes declarations from the text of a file.
+struct GeneratorMark {
+    std::vector<std::string> types;
+};
 struct Fn {
     Token name;
     std::vector<Slot> generics;
@@ -98,6 +102,7 @@ struct Fn {
     bool coroutine = false, async = false, compileOnly = false;
     bool overrideMethod = false, external = false, required = false;
     std::optional<AssetMark> asset;
+    std::optional<GeneratorMark> generator;
     const Expr* fallback(size_t param) const {
         size_t first = params.size() - defaults.size();
         return param < first ? nullptr : &defaults[param - first];
@@ -126,6 +131,10 @@ struct Object {
     std::vector<Fn> methods;
     std::optional<Fn> constructor;
     std::vector<Variant> variants;
+    // Interfaces whose library writes the methods of this type.
+    std::vector<Token> derives;
+    // The function that writes the methods for types that derive this interface.
+    std::optional<Token> derivable;
 };
 struct Import {
     Token path;
@@ -145,8 +154,14 @@ struct Constant {
     std::string type;
     Expr init;
 };
+// A request for the declarations that a library function writes from a file.
+struct Generate {
+    Token function;
+    std::vector<Expr> arguments;
+};
 struct Module {
     std::string space;
+    std::vector<Generate> generates;
     std::vector<Import> imports;
     std::vector<Constant> constants;
     std::vector<Macro> macros;

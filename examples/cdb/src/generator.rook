@@ -1,0 +1,199 @@
+// Writes a struct for each sheet, a constant for each ID and the function that loads the file.
+import collections
+import core
+import json
+import meta
+import rows
+import schema
+import strings
+
+private const Keywords = " as async await break class comptime const constructor continue coroutine else enum extends extern false fn for if implements import in interface let macro match namespace operator override private protected public return struct super test this trait true var while yield "
+// Names that the written code needs for something else.
+private const Taken = " Database Table Tile File Sheet Column Case Custom Kind Int Float Float32 Bool String Bytes Void Coroutine Task Option Result Value Map Set "
+
+private fn letter(point: Int) -> Bool {
+    return point >= 97 && point <= 122 || point >= 65 && point <= 90 || point >= 48 && point <= 57
+}
+// Joins the words of a name: "items@big ring" becomes "ItemsBigRing", or "itemsBigRing".
+private fn camel(name: String, upper: Bool) -> String {
+    var result = ""
+    var raise = upper
+    for char in strings.chars(name) {
+        let point = strings.codePoints(char)[0]
+        if !letter(point) {
+            raise = raise || result != ""
+            continue
+        }
+        if raise { result += strings.upper(char) } else { result += char }
+        raise = false
+    }
+    if result == "" || strings.codePoints(result)[0] < 65 { return "_" + result }
+    return result
+}
+private fn typeName(name: String) -> String {
+    let result = camel(name, true)
+    if strings.contains(Taken, " ${result} ") { return result + "Row" }
+    return result
+}
+private fn fieldName(name: String) -> String {
+    var result = ""
+    for char in strings.chars(name) {
+        let point = strings.codePoints(char)[0]
+        if letter(point) || point == 95 { result += char } else { result += "_" }
+    }
+    if result == "" || strings.codePoints(result)[0] < 65 { result = "_" + result }
+    if strings.contains(Keywords, " ${result} ") { return result + "_" }
+    return result
+}
+
+class Generator {
+    var file: File
+    var code: String = ""
+    var problem: String = ""
+
+    private fn refuse(owner: String, column: Column, message: String) {
+        if this.problem != "" { return }
+        var place = "$"
+        for i in 0..this.file.sheets.length {
+            let sheet = this.file.sheets[i]
+            for j in 0..sheet.columns.length {
+                if sheet.name == owner && sheet.columns[j].name == column.name { place = "$.sheets[${i}].columns[${j}]" }
+            }
+        }
+        this.problem = "${place}: the column ${owner}.${column.name} ${message}"
+    }
+    private fn list(names: [String]) -> String {
+        var quoted: [String] = []
+        for name in names { quoted.push(meta.quote(name)) }
+        return "[${strings.join(quoted, ", ")}]"
+    }
+    private fn choice(type: String, names: [String]) {
+        var variants: [String] = []
+        for name in names { variants.push(camel(name, true)) }
+        this.code += "enum ${type} { ${strings.join(variants, ", ")} }\n"
+        this.code += "private fn read${type}(value: json.Value) -> ${type} {\nmatch position(value, ${this.list(names)}) {\n"
+        for i in 1..names.length { this.code += "${i} => { return ${type}.${variants[i]} }\n" }
+        this.code += "_ => { return ${type}.${variants[0]} }\n}\n}\n"
+    }
+    private fn flags(type: String, names: [String]) {
+        this.code += "struct ${type} {\n"
+        for name in names { this.code += "var ${fieldName(name)}: Bool = false\n" }
+        this.code += "}\nprivate fn read${type}(value: json.Value) -> ${type} {\nlet bits = wholeOf(value)\nreturn ${type}("
+        for i in 0..names.length {
+            if i > 0 { this.code += ", " }
+            this.code += "bits >> ${i} & 1 == 1"
+        }
+        this.code += ")\n}\n"
+    }
+    // The Rook type of a column and the function that reads it. Writes the types it needs.
+    private fn column(owner: String, column: Column) -> (String, String) {
+        let own = typeName("${owner} ${column.name}")
+        match this.file.kind(owner, column) {
+            Id => { return ("String", "textOf") }
+            Text => { return ("String", "textOf") }
+            Ref(_) => { return ("String", "textOf") }
+            Bool => { return ("Bool", "flagOf") }
+            Int => { return ("Int", "wholeOf") }
+            Color => { return ("Int", "wholeOf") }
+            Float => { return ("Float", "realOf") }
+            Any => { return ("json.Value", "anyOf") }
+            Part => { return ("Tile", "tileOf") }
+            Choice(names) => {
+                if names.length == 0 { this.refuse(owner, column, "has no values") }
+                else { this.choice(own, names) }
+                return (own, "read${own}")
+            }
+            Flags(names) => {
+                this.flags(own, names)
+                return (own, "read${own}")
+            }
+            Rows(sheet) => { return ("[${typeName(sheet)}]", "read${typeName(sheet)}") }
+            Object(sheet) => { return (typeName(sheet), "read${typeName(sheet)}") }
+            Variant(name) => { return (typeName(name), "read${typeName(name)}") }
+            Other(name) => { this.refuse(owner, column, "has a type that Rook cannot read (${name}). Leave it out with skip: \"${owner}.${column.name}\"") }
+        }
+        return ("String", "textOf")
+    }
+    // The declared type of a field and the expression that reads it.
+    private fn field(owner: String, column: Column, source: String) -> (String, String) {
+        let (type, read) = this.column(owner, column)
+        if strings.startsWith(type, "[") {
+            return (type, "rows<${substring(type, 1, type.length - 2)}>(${source}, ${read})")
+        }
+        if core.valueOr(column.opt, false) {
+            return ("core.Option<${type}>", "optional<${type}>(${source}, ${read})")
+        }
+        return (type, "${read}(${source})")
+    }
+    private fn sheet(sheet: Sheet) {
+        let type = typeName(sheet.name)
+        var fields = ""
+        var reads: [String] = []
+        for column in this.file.columns(sheet) {
+            let (kind, read) = this.field(sheet.name, column, "find(row, ${meta.quote(column.name)})")
+            fields += "var ${fieldName(column.name)}: ${kind}\n"
+            reads.push(read)
+        }
+        this.code += "struct ${type} {\n${fields}}\n"
+        this.code += "private fn read${type}(row: json.Value) -> ${type} {\nreturn ${type}(${strings.join(reads, ",\n")})\n}\n"
+    }
+    private fn custom(custom: Custom) {
+        let type = typeName(custom.name)
+        var variants = ""
+        var cases = ""
+        for i in 0..custom.cases.length {
+            let item = custom.cases[i]
+            var slots: [String] = []
+            var reads: [String] = []
+            for j in 0..item.args.length {
+                let (kind, read) = this.field(custom.name, item.args[j], "part(value, ${j + 1})")
+                slots.push("${fieldName(item.args[j].name)}: ${kind}")
+                reads.push(read)
+            }
+            let name = camel(item.name, true)
+            variants += name + group(slots) + "\n"
+            // The rows are checked before, so any other number is the first case.
+            let label = match i { 0 => "_", _ => str(i) }
+            cases = "${label} => { return ${type}.${name}${group(reads)} }\n" + cases
+        }
+        if variants == "" { this.problem = "$: the type ${custom.name} has no cases"; return }
+        this.code += "enum ${type} {\n${variants}}\nprivate fn read${type}(value: json.Value) -> ${type} {\n"
+        this.code += "match wholeOf(part(value, 0)) {\n${cases}}\n}\n"
+    }
+    fn write() {
+        var tables = ""
+        var reads: [String] = []
+        var ids = ""
+        for custom in this.file.customs { this.custom(custom) }
+        for sheet in this.file.sheets {
+            if !this.file.uses(sheet) { continue }
+            this.sheet(sheet)
+            if strings.contains(sheet.name, "@") { continue }
+            let type = typeName(sheet.name)
+            let name = fieldName(sheet.name)
+            let key = collections.find(this.file.columns(sheet), fn(column: Column) -> Bool { return column.typeStr == "0" })
+            match key {
+                None => {
+                    tables += "var ${name}: [${type}]\n"
+                    reads.push("lines<${type}>(file, ${meta.quote(sheet.name)}, read${type})")
+                }
+                Some(column) => {
+                    tables += "var ${name}: Table<${type}>\n"
+                    reads.push("table<${type}>(file, ${meta.quote(sheet.name)}, ${meta.quote(column.name)}, read${type})")
+                    for line in sheet.lines {
+                        let id = textOf(find(line, column.name))
+                        if id != "" { ids += "const ${camel(sheet.name, false)}${camel(id, true)} = ${meta.quote(id)}\n" }
+                    }
+                }
+            }
+        }
+        this.code = "class Database {\n${tables}}\nfn load(text: String) -> core.Result<Database, String> {\n" +
+            "let file = matching(text, ${meta.quote(strings.join(this.file.skipped, ","))}, ${meta.quote(this.file.signature())})?\n" +
+            "return Ok(Database(${strings.join(reads, ",\n")}))\n}\n" + ids + this.code
+    }
+}
+
+private fn group(items: [String]) -> String {
+    if items.length == 0 { return "" }
+    return "(${strings.join(items, ", ")})"
+}

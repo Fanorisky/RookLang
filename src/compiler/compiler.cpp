@@ -432,9 +432,9 @@ void Compilation::link(bool requireMain) {
             fail(bound.loc, bound.type + " does not satisfy " + bound.required);
 }
 Program compile(const fs::path& input, const CompileOptions& opts) {
-    return compile(input, opts, nullptr);
+    return compile(input, opts, Extend{});
 }
-Program compile(const fs::path& input, const CompileOptions& opts, const Contents* contents) {
+Program compile(const fs::path& input, const CompileOptions& opts, const Extend& extend) {
     Compilation c;
     struct NormalizedPackage {
         fs::path root;
@@ -566,6 +566,7 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Content
             if (fs::file_size(file) > 16 * 1024 * 1024) c.fail({int(i)}, "source exceeds 16 MiB");
             source = std::string(std::istreambuf_iterator<char>(s), {});
         }
+        c.sourceHashes.push_back(std::hash<std::string>{}(*source));
         c.modules.push_back(ast::parse(file, int(i), *source, !opts.requireMain || opts.test));
         if (opts.nativeOwners) {
             for (const auto& fn : c.modules.back().functions) {
@@ -658,15 +659,18 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Content
             c.fail(t.loc, "module '" + t.text + "' not found");
         }
     }
+    c.generateModules(opts);
     if (opts.symbol) c.describe(opts.symbol);
     c.resolveModules();
+    c.derive(opts);
     c.inferParameters();
     c.evaluateConstants();
     c.recordClosures = opts.identity;
     c.reportAsset = opts.asset;
-    if (contents) c.addContents(contents->uses, contents->texts);
+    if (extend) extend(c);
     c.link(opts.requireMain);
-    if (contents) c.isolate();
+    if (extend) c.isolate();
+    c.removeOrigins();
     if (c.p.entry >= 0) verify(c.p);
     if (opts.test) {
         for (auto& m : c.modules)

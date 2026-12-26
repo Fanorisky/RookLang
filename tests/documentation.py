@@ -1,6 +1,7 @@
 """Check Markdown links and assets, then execute all Rook examples with the SDK."""
 from functools import lru_cache
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -79,6 +80,23 @@ with tempfile.TemporaryDirectory(prefix="rook docs ") as tmp:
     for doc in docs:
         text = doc.read_text(encoding="utf-8")
         links += check_links(doc, text)
+        # Blocks with a file name form one project per guide.
+        files = re.findall(r"^```rook \[([\w./]+)\]\n(.*?)^```", text, re.M | re.S)
+        if files:
+            project = Path(tmp) / doc.stem
+            for name, code in files:
+                (project / name).parent.mkdir(parents=True, exist_ok=True)
+                (project / name).write_text(code, encoding="utf-8")
+            entry = {"name": "guide", "entry": "src/main.rook", "dependencies": {}}
+            (project / "rook.json").write_text(json.dumps(entry))
+            (project / "assets").mkdir()
+            for name, data in re.findall(r"^```\w+ \[(assets/[\w.]+)\]\n(.*?)^```", text, re.M | re.S):
+                (project / name).write_text(data, encoding="utf-8")
+            result = subprocess.run([rook, "run", project], capture_output=True, text=True, timeout=20)
+            expected = re.search(r"^```text \[output\]\n(.*?)^```", text, re.M | re.S)[1]
+            if result.stdout != expected:
+                raise AssertionError(f"{doc}\n{result.stdout}\n{result.stderr}")
+            count += len(files)
         for block in fence.finditer(text):
             if block[1].strip() == "rook":
                 line = text[:block.start()].count("\n") + 2

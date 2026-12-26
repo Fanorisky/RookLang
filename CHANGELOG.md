@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Libraries can write code while a program compiles. `@derive(sync.Synced)` adds the methods of an interface to a struct, class or enum, and `@generate cdb.types("data.cdb")` declares types from a file. [Generated code](docs/generators.md) shows how to use and write them, and `rook expand` prints what they wrote.
+- Two new packages use this. `sync` sends only the changes of a struct over a network, and `cdb` reads the files of the CastleDB editor.
+- Enums can implement interfaces and have methods.
+- `core.expect` takes the value of a result that must not fail.
 - `@asset("png")` before a function says that it takes the name of a file. `rook check`, `build`, `bundle` and `test` then report names that do not exist in the project's `assets` directory, `rook run` warns about them, and the language server completes them. The built-in `texture()` and `sound()` are checked the same way.
 - `json` converts enums with values, as in `{"Poison": {"time": 3}}`, and structs that implement `json.Key`, as plain text. `json.links` lists the keys in a value.
 - `@asset("json", check)` runs a function on the text of the file while compiling, and reports mistakes with their line in that file.

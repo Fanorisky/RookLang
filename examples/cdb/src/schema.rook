@@ -1,0 +1,320 @@
+// The structure of a .cdb file, and the check of its rows.
+import collections
+import core
+import json
+import strings
+import table
+
+struct Column {
+    var name: String
+    var typeStr: String = ""
+    var opt: core.Option<Bool>
+    var structRef: core.Option<String>
+}
+struct Sheet {
+    var name: String
+    var columns: [Column]
+    var lines: [json.Value] = []
+}
+struct Case {
+    var name: String
+    var args: [Column]
+}
+struct Custom {
+    var name: String
+    var cases: [Case]
+}
+private struct Content {
+    var sheets: [Sheet]
+    var customTypes: [Custom] = []
+}
+
+enum Kind {
+    Id
+    Text
+    Bool
+    Int
+    Float
+    Color
+    Any
+    Part
+    Choice(names: [String])
+    Flags(names: [String])
+    Ref(sheet: String)
+    // Rows or one object with the columns of another sheet.
+    Rows(sheet: String)
+    Object(sheet: String)
+    Variant(name: String)
+    Other(name: String)
+}
+
+private fn names(text: String) -> [String] {
+    if text == "" { return [] }
+    return strings.split(text, ",")
+}
+
+class File {
+    var sheets: [Sheet]
+    var customs: [Custom]
+    // "sheet.column" for the columns that the program leaves out.
+    var skipped: [String]
+    var problem: String = ""
+    private var ids: collections.Map<String, collections.Set<String>> = collections.Map<String, collections.Set<String>>()
+    private var links: [(String, String, String)] = []
+
+    fn fail(path: String, message: String) { if this.problem == "" { this.problem = "${path}: ${message}" } }
+    fn sheet(name: String) -> core.Option<Sheet> {
+        return collections.find(this.sheets, fn(item: Sheet) -> Bool { return item.name == name })
+    }
+    fn custom(name: String) -> core.Option<Custom> {
+        return collections.find(this.customs, fn(item: Custom) -> Bool { return item.name == name })
+    }
+    // The rows of a column that is left out have a sheet too.
+    fn uses(sheet: Sheet) -> Bool {
+        return !collections.any(this.skipped, fn(name: String) -> Bool {
+            let inner = strings.replace(name, ".", "@")
+            return sheet.name == inner || strings.startsWith(sheet.name, inner + "@")
+        })
+    }
+    // The columns that the program uses.
+    fn columns(sheet: Sheet) -> [Column] {
+        return collections.filter(sheet.columns, fn(column: Column) -> Bool {
+            return !collections.contains(this.skipped, "${sheet.name}.${column.name}")
+        })
+    }
+    // `owner` is the sheet of the column, or the name of a custom type.
+    fn kind(owner: String, column: Column) -> Kind {
+        match column.structRef {
+            None => {}
+            Some(target) => {
+                let at = core.valueOr(strings.lastIndexOf(target, "@"), 0)
+                let home = substring(target, 0, at)
+                match this.sheet(home) {
+                    None => {}
+                    Some(sheet) => {
+                        for other in sheet.columns {
+                            if other.name == substring(target, at + 1, target.length - at - 1) && core.valueOr(other.structRef, "") == "" {
+                                return this.kind(home, other)
+                            }
+                        }
+                    }
+                }
+                return Kind.Other("shared type of ${target}")
+            }
+        }
+        let text = column.typeStr
+        let colon = core.valueOr(strings.indexOf(text, ":"), text.length)
+        let rest = after(text, colon)
+        match substring(text, 0, colon) {
+            "0" => { return Kind.Id }
+            "1" => { return Kind.Text }
+            "2" => { return Kind.Bool }
+            "3" => { return Kind.Int }
+            "4" => { return Kind.Float }
+            "5" => { return Kind.Choice(names(rest)) }
+            "6" => { return Kind.Ref(rest) }
+            "7" => { return Kind.Other("image") }
+            "8" => { return Kind.Rows("${owner}@${column.name}") }
+            "9" => { return Kind.Variant(rest) }
+            "10" => { return Kind.Flags(names(rest)) }
+            "11" => { return Kind.Color }
+            "12" => { return Kind.Other("layer") }
+            "13" => { return Kind.Text }
+            "14" => { return Kind.Part }
+            "15" => { return Kind.Other("tile layer") }
+            "16" => { return Kind.Any }
+            "17" => { return Kind.Object("${owner}@${column.name}") }
+            "18" => { return Kind.Other("gradient") }
+            "19" => { return Kind.Other("curve") }
+            "20" => { return Kind.Text }
+            "21" => { return Kind.Other("polymorph") }
+            _ => { return Kind.Other("type ${text}") }
+        }
+    }
+
+    // Text that changes with every change of the columns.
+    fn signature() -> String {
+        var text = ""
+        let add = fn(owner: String, columns: [Column]) -> String {
+            var part = "/" + owner
+            for column in columns {
+                part += ",${column.name}:${column.typeStr}:${core.valueOr(column.structRef, "")}"
+                if core.valueOr(column.opt, false) { part += "?" }
+            }
+            return part
+        }
+        for sheet in this.sheets { text += add(sheet.name, sheet.columns) }
+        for custom in this.customs {
+            for item in custom.cases { text += add("${custom.name}.${item.name}", item.args) }
+        }
+        return text
+    }
+
+    // Finds the first mistake in the rows.
+    fn check() {
+        for i in 0..this.sheets.length {
+            let sheet = this.sheets[i]
+            if strings.contains(sheet.name, "@") { continue }
+            for j in 0..sheet.lines.length { this.row(sheet, sheet.lines[j], "$.sheets[${i}].lines[${j}]") }
+        }
+        for (path, sheet, id) in this.links {
+            let known = match this.ids.get(sheet) {
+                Some(ids) => ids.contains(id)
+                None => false
+            }
+            if !known { this.fail(path, "no row of the sheet ${sheet} has the ID \"${id}\"") }
+        }
+    }
+    private fn row(sheet: Sheet, value: json.Value, path: String) {
+        match value {
+            Object(fields) => {
+                for column in this.columns(sheet) {
+                    let here = "${path}.${column.name}"
+                    let kind = this.kind(sheet.name, column)
+                    let content = core.valueOr(fields.get(column.name), json.Value.Null)
+                    if content != json.Value.Null { this.value(kind, content, here, sheet.name) }
+                    else if !core.valueOr(column.opt, false) { this.missing(kind, path, column.name) }
+                }
+            }
+            _ => this.fail(path, "expected an object")
+        }
+    }
+    private fn missing(kind: Kind, path: String, name: String) {
+        match kind {
+            Id => this.fail(path, "the row has no ${name}")
+            Ref(_) => this.fail(path, "the row has no ${name}")
+            Variant(_) => this.fail(path, "the row has no ${name}")
+            Part => this.fail(path, "the row has no ${name}")
+            _ => {}
+        }
+    }
+    private fn value(kind: Kind, value: json.Value, path: String, sheet: String) {
+        match kind {
+            Id => {
+                let id = this.text(value, path)
+                if id == "" { return }
+                match this.ids.get(sheet) {
+                    None => {
+                        let first = collections.Set<String>()
+                        first.add(id)
+                        this.ids.set(sheet, first)
+                    }
+                    Some(known) => {
+                        if !known.add(id) && !strings.contains(sheet, "@") {
+                            this.fail(path, "another row of the sheet ${sheet} has the ID \"${id}\"")
+                        }
+                    }
+                }
+            }
+            Ref(target) => {
+                let id = this.text(value, path)
+                if id != "" { this.links.push((path, target, id)) }
+            }
+            Text => { this.text(value, path) }
+            Bool => {
+                match value {
+                    Boolean(_) => {}
+                    _ => this.fail(path, "expected true or false")
+                }
+            }
+            Int => { this.whole(value, path) }
+            Color => { this.whole(value, path) }
+            Float => {
+                match json.asFloat(value) {
+                    Ok(_) => {}
+                    Err(problem) => this.fail(path, problem)
+                }
+            }
+            Any => {}
+            Part => {
+                match json.fromValue<Tile>(value) {
+                    Ok(_) => {}
+                    Err(problem) => this.fail(path, problem)
+                }
+            }
+            Choice(names) => {
+                match value {
+                    Text(name) => { if !collections.contains(names, name) { this.fail(path, "unknown value \"${name}\"") } }
+                    _ => { this.below(value, names.length, path) }
+                }
+            }
+            Flags(_) => { this.whole(value, path) }
+            Rows(target) => {
+                match value {
+                    Array(items) => {
+                        match this.sheet(target) {
+                            None => this.fail(path, "the file has no sheet ${target}")
+                            Some(found) => { for i in 0..items.length { this.row(found, items[i], "${path}[${i}]") } }
+                        }
+                    }
+                    _ => this.fail(path, "expected an array")
+                }
+            }
+            Object(target) => {
+                match this.sheet(target) {
+                    None => this.fail(path, "the file has no sheet ${target}")
+                    Some(found) => this.row(found, value, path)
+                }
+            }
+            Variant(name) => this.variant(name, value, path)
+            Other(_) => {}
+        }
+    }
+    private fn variant(name: String, value: json.Value, path: String) {
+        match value {
+            Array(parts) => {
+                match this.custom(name) {
+                    None => this.fail(path, "the file has no type ${name}")
+                    Some(custom) => {
+                        if parts.length == 0 { this.fail(path, "expected the number of a case"); return }
+                        let tag = this.below(parts[0], custom.cases.length, path)
+                        if tag < 0 { return }
+                        let item = custom.cases[tag]
+                        for i in 0..item.args.length {
+                            let kind = this.kind(name, item.args[i])
+                            let here = "${path}[${i + 1}]"
+                            if i + 1 < parts.length && parts[i + 1] != json.Value.Null {
+                                this.value(kind, parts[i + 1], here, name)
+                            } else if !core.valueOr(item.args[i].opt, false) { this.missing(kind, path, item.args[i].name) }
+                        }
+                    }
+                }
+            }
+            _ => this.fail(path, "expected an array")
+        }
+    }
+    private fn text(value: json.Value, path: String) -> String {
+        match value {
+            Text(text) => { return text }
+            _ => this.fail(path, "expected a string")
+        }
+        return ""
+    }
+    private fn whole(value: json.Value, path: String) -> Int {
+        match json.asInt(value) {
+            Ok(number) => { return number }
+            Err(problem) => this.fail(path, problem)
+        }
+        return -1
+    }
+    private fn below(value: json.Value, count: Int, path: String) -> Int {
+        let number = this.whole(value, path)
+        if number >= 0 && number < count { return number }
+        this.fail(path, "unknown value ${number}")
+        return -1
+    }
+}
+
+private fn after(text: String, colon: Int) -> String {
+    if colon >= text.length { return "" }
+    return substring(text, colon + 1, text.length - colon - 1)
+}
+
+// Reads a file and checks its rows.
+fn open(text: String, skip: String) -> core.Result<File, String> {
+    let content = json.decode<Content>(text)?
+    let file = File(content.sheets, content.customTypes, names(strings.replace(skip, " ", "")))
+    file.check()
+    if file.problem != "" { return Err(file.problem) }
+    return Ok(file)
+}

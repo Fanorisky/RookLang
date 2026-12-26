@@ -204,6 +204,15 @@ std::vector<std::string> AssetLog::problems(const Project& project, const Progra
             Position(texts[problem.use]).find(problem.message), problem.message);
     return result;
 }
+void connectAssets(CompileOptions& opts, const fs::path& directory) {
+    opts.assets = directory;
+    opts.assetProblem = [directory = opts.assets](const AssetUse& use) {
+        return AssetCheck(directory).problem(use);
+    };
+    opts.locate = [](const std::string& text, const std::string& message) {
+        return Position(text).find(message);
+    };
+}
 void AssetLog::require(const Project& project, const Program& program, const fs::path& directory) const {
     std::string text;
     for (auto& problem : problems(project, program, directory))

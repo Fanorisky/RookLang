@@ -1,0 +1,27 @@
+//! Reads the files of the CastleDB editor. `@generate cdb.types("data.cdb")` writes a struct for
+//! each sheet, a constant for each ID and `load(text)`, which gives the whole database.
+import collections
+import core
+import generator
+import json
+import meta
+import rows
+import schema
+public import table
+
+/// Writes the types of a .cdb file. `skip` names columns to leave out, such as `"items.icon"`,
+/// separated by commas.
+@generator("cdb")
+fn types(file: meta.File, skip: String = "") -> core.Result<String, String> {
+    let content = open(file.text, skip)?
+    for name in content.skipped {
+        let known = collections.any(content.sheets, fn(sheet: Sheet) -> Bool {
+            return collections.any(sheet.columns, fn(column: Column) -> Bool { return "${sheet.name}.${column.name}" == name })
+        })
+        if !known { return Err("$: there is no column ${name} to skip") }
+    }
+    let generator = Generator(content)
+    generator.write()
+    if generator.problem != "" { return Err(generator.problem) }
+    return Ok(generator.code)
+}

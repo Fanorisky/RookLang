@@ -26,6 +26,16 @@ fn main() {
 
 Write `Action.Idle` or use the short form when the variant is unambiguous. A type annotation can disambiguate generic variants. The read-only `.tag` field starts at zero in declaration order. Equality compares the tag and payload. Recursive payloads are supported.
 
+An enum can implement interfaces and have methods. They follow its variants:
+
+```rook
+enum Suit {
+    Hearts, Spades
+    fn red() -> Bool { return this == Suit.Hearts }
+}
+fn main() { print(Suit.Spades.red()) }
+```
+
 A match expression requires compatible result types. A match statement may call functions or run blocks. Patterns accept nested enum variants, [tuples](language.md#tuples) such as `(Some(x), 0)`, integer, Boolean and string literals, and the wildcard `_`. Guards and restricted payload patterns still need a fallback. Integer and string subjects require a wildcard. A tuple subject requires a wildcard or a pattern that accepts every element, such as `(x, y)`. See the [pattern tests](../tests/cases/match.rook).
 
 ## Construction and inheritance
@@ -238,6 +248,10 @@ fn main() { print(story("intro.txt")) }
 Rook runs `check` while it compiles, without access to files, the network or `extern` functions, and with a limit on instructions. It returns groups of four strings. `["error", message, "", ""]` reports a mistake, and a message that starts with a JSON path such as `$[2].name` points to that value. `["id", "", type, id]` declares an id, and `["link", path, type, id]` requires one. If the marked function is generic, `check` has the same type parameters, and `type` is the first type argument.
 
 Only string literals and constants are checked. A name that is put together while the program runs, as above, is not. Packages and loose files without an `assets` directory are skipped.
+
+## Generated code
+
+A library can write methods for your types with `@derive(library.Name)`, and types from your files with `@generate library.name("file")`. The [guide to generated code](generators.md) shows how to use and write such libraries.
 
 ## Expression macros
 
