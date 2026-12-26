@@ -593,14 +593,27 @@ class Lower {
     }
     void noteAsset(const Expr& e, const Compilation::AssetParameter& asset) {
         if (!c.reportAsset || asset.index + 1 >= e.children.size()) return;
-        const auto* argument = &e.children[asset.index + 1];
+        if (const auto* text = ownText(e.children[asset.index + 1]))
+            c.reportAsset(
+                {*text, *asset.types, e.children[asset.index + 1].token.loc, asset.check});
+    }
+    // The text of a literal or constant in the project's own code.
+    const std::string* ownText(const Expr& given) {
+        const auto* argument = &given;
         const auto loc = argument->token.loc;
-        if (loc.file < 0 || c.origins.contains(loc.file) || c.sdkOwned.at(loc.file) || !c.moduleOwners.at(loc.file).empty()) return;
+        if (loc.file < 0 || c.origins.contains(loc.file) || c.sdkOwned.at(loc.file) ||
+            !c.moduleOwners.at(loc.file).empty())
+            return nullptr;
         if (argument->kind == E::Name && !local(argument->token.text))
             if (auto it = c.constants.find(argument->token.text); it != c.constants.end())
                 argument = &it->second;
-        if (argument->kind == E::String)
-            c.reportAsset({argument->token.text, *asset.types, loc, asset.check});
+        return argument->kind == E::String ? &argument->token.text : nullptr;
+    }
+    void noteKey(const Expr& e) {
+        if (!c.warn || e.children.size() != 2) return;
+        if (const auto* text = ownText(e.children[1]))
+            if (const auto problem = keyProblem(*text); !problem.empty())
+                c.warn({e.children[1].token.loc, *text, problem});
     }
     int call(const Expr& e, const std::string& expected = {}, bool parentConstructor = false) {
         auto& target = e.children[0];
@@ -779,6 +792,7 @@ class Lower {
                 {"texture", {"png", "jpg", "jpeg"}}, {"sound", {"wav", "ogg"}},
                 {"meshLoad", {"obj", "gltf", "glb"}}};
             if (auto it = loaders.find(name); it != loaders.end()) noteAsset(e, {0, &it->second});
+            if (name == "down" || name == "pressed" || name == "released") noteKey(e);
             return invoke(Op::Builtin, int(i), b.result, b.params);
         }
         if (int dst = variant(target, &e, expected); dst >= 0) return dst;

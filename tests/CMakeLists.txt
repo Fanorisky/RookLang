@@ -30,7 +30,7 @@ set_tests_properties(benchmark_provenance PROPERTIES TIMEOUT 30)
 add_test(NAME modules COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/modules.py
     $<TARGET_FILE:rook> $<TARGET_FILE:castlevm>)
 set_tests_properties(modules PROPERTIES TIMEOUT 240)
-foreach(suite language errors cli runner packages folders formatter docs lsp assets generate native)
+foreach(suite language errors cli runner packages folders formatter docs lsp members assets generate native)
     add_test(NAME ${suite} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration.py
         ${suite} $<TARGET_FILE:rook> $<TARGET_FILE:castlevm> "${CMAKE_C_COMPILER}" "${castle_source}/include")
     set_tests_properties(${suite} PROPERTIES TIMEOUT 180)

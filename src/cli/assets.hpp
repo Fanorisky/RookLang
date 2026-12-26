@@ -30,6 +30,17 @@ struct AssetLog {
     // Prints each problem once and forgets the uses.
     void warn(const Project&, const Program&, const fs::path& directory);
 };
+// Prints each warning of the compiler once.
+class WarningLog {
+    std::vector<Warning> found;
+    std::set<std::string> known;
+
+  public:
+    void collect(CompileOptions& options) {
+        options.warning = [this](const Warning& warning) { found.push_back(warning); };
+    }
+    void print(const Program&);
+};
 // Lets @generate read the files of a project.
 void connectAssets(CompileOptions&, const fs::path& directory);
 } // namespace rook::cli

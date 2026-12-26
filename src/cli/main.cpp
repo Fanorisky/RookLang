@@ -117,7 +117,10 @@ int runTests(Project proj, const std::string& filter, const std::vector<std::str
     };
     AssetLog named;
     named.collect(proj.opts);
+    WarningLog warnings;
+    warnings.collect(proj.opts);
     auto program = compile(proj.entry, proj.opts);
+    warnings.print(program);
     if (checksAssets(proj, options.assets)) named.require(proj, program, options.assets);
     auto root = fs::weakly_canonical(proj.root);
     std::vector<std::pair<std::string, int>> cases;
@@ -410,6 +413,8 @@ int execute(int argc, char** argv) {
     std::optional<Watcher> watcher;
     AssetLog named;
     if (cmd != "disasm" && cmd != "emit-c" && !staging) named.collect(proj.opts);
+    WarningLog warnings;
+    if (cmd != "disasm" && cmd != "emit-c" && !staging) warnings.collect(proj.opts);
     bool bytecode = proj.entry.extension() == ".rbc";
     if (bytecode) {
         std::ifstream in(proj.entry, std::ios::binary);
@@ -421,12 +426,14 @@ int execute(int argc, char** argv) {
     } else
         p = compile(proj.entry, proj.opts);
     if (!checksAssets(proj, shown)) named.uses.clear();
+    if (!bytecode) warnings.print(p);
     if ((bundle || platform) && !bytecode) proj.unused = named.unused(p, shown);
     if (run)
         named.warn(proj, p, shown);
     else
         named.require(proj, p, shown);
     auto refresh = [&](std::optional<Program> next) {
+        if (next) warnings.print(*next);
         if (next && checksAssets(proj, shown)) named.warn(proj, *next, shown);
         named.uses.clear();
         return next;

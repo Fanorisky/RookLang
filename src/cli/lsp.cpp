@@ -1,4 +1,6 @@
+#include "lsp.hpp"
 #include "assets.hpp"
+#include "members.hpp"
 #include "project.hpp"
 #include <algorithm>
 #include <cctype>
@@ -16,10 +18,6 @@
 namespace rook::cli {
 namespace {
 using J = nlohmann::json;
-void send(const J& msg) {
-    auto body = msg.dump(-1, ' ', false, J::error_handler_t::replace);
-    std::cout << "Content-Length: " << body.size() << "\r\n\r\n" << body << std::flush;
-}
 fs::path pathOf(std::string_view uri) {
     if (!uri.starts_with("file://")) throw std::runtime_error("only file URIs are supported");
     std::string path;
@@ -99,18 +97,23 @@ struct Symbol {
     J location;
     int kind;
 };
-struct Server {
+} // namespace
+struct LanguageServer::State {
+    std::function<void(const std::string&)> output;
+    void send(const J& msg) const { output(msg.dump(-1, ' ', false, J::error_handler_t::replace)); }
     std::map<fs::path, std::string> files;
     struct Index {
         std::map<std::string, Symbol> symbols;
         J document = J::array();
         std::set<std::string> loaders{};
+        Members members{};
     };
     std::map<fs::path, Index> indices;
     Index index(const Program& p, const std::vector<SourceSymbol>& symbols) const {
         using K = SourceSymbol::Kind;
         Index result;
         for (auto& s : symbols) {
+            result.members.add(s);
             // CompletionItemKind and SymbolKind have distinct numberings.
             auto kinds = [](K kind) -> std::pair<int, int> {
                 switch (kind) {
@@ -173,8 +176,21 @@ struct Server {
             proj.opts.symbol = [&](const auto& s) { symbols.push_back(s); };
             AssetLog named;
             named.collect(proj.opts);
+            std::vector<Warning> warnings;
+            proj.opts.warning = [&](const Warning& warning) { warnings.push_back(warning); };
             auto program = compile(file, proj.opts);
             indices[file] = index(program, symbols);
+            for (auto& warning : warnings) {
+                if (warning.loc.file != 0) continue;
+                int width = 2;
+                for (unsigned char ch : warning.text)
+                    width += units(ch);
+                diagnostics.push_back({{"range", range(warning.loc.line - 1,
+                                                       column(files.at(file), warning.loc), width)},
+                                       {"severity", 2},
+                                       {"source", "rook"},
+                                       {"message", warning.message}});
+            }
             const auto directory = proj.assets();
             if (fs::is_directory(directory) || fs::is_regular_file(proj.root / "rook.json")) {
                 const AssetCheck check(directory);
@@ -233,12 +249,67 @@ struct Server {
         size_t start = open;
         while (start && (std::isalnum(static_cast<unsigned char>(line[start - 1])) || line[start - 1] == '_'))
             --start;
-        if (!indices.at(file).loaders.contains(std::string(line.substr(start, open - start))))
-            return std::nullopt;
+        const std::string function(line.substr(start, open - start));
         J items = J::array();
+        if (function == "down" || function == "pressed" || function == "released" ||
+            function == "heldFor") {
+            for (auto& name : keyNames())
+                items.push_back({{"label", name}, {"kind", 21}});
+            for (char c = 'a'; c <= 'z'; ++c)
+                items.push_back({{"label", "key." + std::string(1, c)}, {"kind", 21}});
+            return items;
+        }
+        if (!indices.at(file).loaders.contains(function)) return std::nullopt;
         const AssetCheck check(project(file).assets());
         for (auto& name : check.files())
             items.push_back({{"label", name}, {"kind", 17}});
+        return items;
+    }
+    // What follows a dot. Names behind an import or enum keep their full label, as in the list of
+    // all names, and insert only the rest. Nothing if the position has no dot before it.
+    std::optional<J> after(const fs::path& file, const J& pos,
+                           const std::map<std::string, Symbol>& names) const {
+        const auto& text = files.at(file);
+        const auto line = lineAt(text, pos.at("line"));
+        size_t at = 0;
+        for (int left = pos.at("character"); at < line.size() && left > 0; ++at)
+            left -= units(line[at]);
+        while (at < line.size() && (line[at] & 0xc0) == 0x80)
+            ++at;
+        auto id = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+        while (at && id(line[at - 1]))
+            --at;
+        if (!at || line[at - 1] != '.') return std::nullopt;
+        const auto dot = at - 1;
+        auto start = dot;
+        while (start && (id(line[start - 1]) || line[start - 1] == '.'))
+            --start;
+        J items = J::array();
+        // Not a number or a range.
+        if (start == dot ? dot && line[dot - 1] == '.'
+                         : std::isdigit(static_cast<unsigned char>(line[start])))
+            return items;
+        const auto prefix = std::string(line.substr(start, at - start));
+        if (prefix != ".")
+            for (auto it = names.lower_bound(prefix);
+                 it != names.end() && it->first.starts_with(prefix); ++it)
+                items.push_back({{"label", it->first},
+                                 {"insertText", it->first.substr(prefix.size())},
+                                 {"filterText", it->first.substr(prefix.size())},
+                                 {"sortText", "0" + it->first},
+                                 {"kind", it->second.kind},
+                                 {"detail", it->second.signature}});
+        if (!items.empty() || !indices.contains(file)) return items;
+        for (auto& item :
+             indices.at(file).members.of(text, size_t(line.data() - text.data()) + dot))
+            items.push_back({{"label", item.name},
+                             {"kind", item.kind == SourceSymbol::Kind::Method ? 2 : 5},
+                             {"detail", item.signature}});
+        if (items.empty())
+            for (auto& [name, sym] : names)
+                if (sym.kind == 2 || sym.kind == 5)
+                    items.push_back(
+                        {{"label", name}, {"kind", sym.kind}, {"detail", sym.signature}});
         return items;
     }
     std::map<std::string, Symbol> symbols(const fs::path& file) const {
@@ -268,7 +339,7 @@ struct Server {
                       {"documentSymbolProvider", true},
                       {"definitionProvider", true},
                       {"documentFormattingProvider", true},
-                      {"completionProvider", {{"triggerCharacters", J::array({"\""})}}}};
+                      {"completionProvider", {{"triggerCharacters", J::array({"\"", "."})}}}};
             return reply({{"capabilities", caps},
                           {"serverInfo", {{"name", "rook"}, {"version", ROOK_VERSION}}}});
         }
@@ -313,10 +384,18 @@ struct Server {
             auto names = symbols(file);
             if (method == "textDocument/completion") {
                 if (auto items = assets(file, params.at("position"))) return reply(*items);
-                J items = J::array();
+                auto items = after(file, params.at("position"), names).value_or(J());
+                if (items.is_array() && (items.empty() || !items[0].contains("insertText")))
+                    return reply(items);
+                // Names of an import or enum lead the list of all names.
+                std::set<std::string> listed;
+                for (auto& item : items)
+                    listed.insert(item.at("label"));
+                if (items.is_null()) items = J::array();
                 for (auto& [name, sym] : names)
-                    items.push_back(
-                        {{"label", name}, {"kind", sym.kind}, {"detail", sym.signature}});
+                    if (!listed.contains(name))
+                        items.push_back(
+                            {{"label", name}, {"kind", sym.kind}, {"detail", sym.signature}});
                 for (auto keyword :
                      {"let",     "var",         "fn",     "class",     "extends", "override",
                       "return",  "while",       "if",     "else",      "for",     "in",
@@ -334,6 +413,19 @@ struct Server {
             }
             if (method == "textDocument/hover" || method == "textDocument/definition") {
                 auto name = wordAt(files.at(file), params.at("position"));
+                if (const auto dot = name.rfind('.');
+                    dot != name.npos && !names.contains(name) && method == "textDocument/hover") {
+                    auto place = params.at("position");
+                    const auto items = after(file, place, names);
+                    if (items)
+                        for (auto& item : *items)
+                            if (item.value("insertText", item.at("label").get<std::string>()) ==
+                                    name.substr(dot + 1) &&
+                                item.contains("detail"))
+                                return reply(
+                                    {{"contents",
+                                      {{"kind", "plaintext"}, {"value", item.at("detail")}}}});
+                }
                 if (!names.contains(name)) name = name.substr(name.rfind('.') + 1);
                 if (!names.contains(name)) return reply(nullptr);
                 auto& sym = names.at(name);
@@ -347,14 +439,37 @@ struct Server {
                   {"error", {{"code", -32601}, {"message", "Method not found"}}}});
     }
 };
-} // namespace
+LanguageServer::LanguageServer(std::function<void(const std::string&)> send)
+    : state(std::make_unique<State>()) {
+    state->output = std::move(send);
+}
+LanguageServer::~LanguageServer() = default;
+bool LanguageServer::stopped() const {
+    return state->stopping;
+}
+bool LanguageServer::receive(const std::string& message) {
+    J msg;
+    try {
+        msg = J::parse(message);
+        if (msg.value("method", "") == "exit") return false;
+        state->receive(msg);
+    } catch (const std::exception& e) {
+        if (!msg.is_object() || msg.contains("id"))
+            state->send({{"jsonrpc", "2.0"},
+                         {"id", msg.is_object() ? msg.at("id") : J(nullptr)},
+                         {"error", {{"code", -32602}, {"message", e.what()}}}});
+    }
+    return true;
+}
 int lsp() {
 #if defined(_WIN32)
     // Text mode would rewrite the CRLF header separator and break Content-Length.
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
-    Server server;
+    LanguageServer server([](const std::string& body) {
+        std::cout << "Content-Length: " << body.size() << "\r\n\r\n" << body << std::flush;
+    });
     std::string line;
     while (std::getline(std::cin, line)) {
         size_t len = 0;
@@ -366,17 +481,7 @@ int lsp() {
         if (!len || len > 32 * 1024 * 1024) return 1;
         std::string body(len, 0);
         if (!std::cin.read(body.data(), len)) return 1;
-        J msg;
-        try {
-            msg = J::parse(body);
-            if (msg.value("method", "") == "exit") return server.stopping ? 0 : 1;
-            server.receive(msg);
-        } catch (const std::exception& e) {
-            if (!msg.is_object() || msg.contains("id"))
-                send({{"jsonrpc", "2.0"},
-                      {"id", msg.is_object() ? msg.at("id") : J(nullptr)},
-                      {"error", {{"code", -32602}, {"message", e.what()}}}});
-        }
+        if (!server.receive(body)) return server.stopped() ? 0 : 1;
     }
     return 0;
 }

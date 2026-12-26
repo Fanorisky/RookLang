@@ -667,6 +667,7 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Extend&
     c.evaluateConstants();
     c.recordClosures = opts.identity;
     c.reportAsset = opts.asset;
+    c.warn = opts.warning;
     if (extend) extend(c);
     c.link(opts.requireMain);
     if (extend) c.isolate();

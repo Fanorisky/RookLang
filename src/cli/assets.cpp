@@ -219,6 +219,18 @@ void AssetLog::require(const Project& project, const Program& program, const fs:
         text += (text.empty() ? "" : "\n") + problem;
     if (!text.empty()) throw std::runtime_error(text);
 }
+void WarningLog::print(const Program& program) {
+    std::set<std::string> current;
+    for (auto& warning : found) {
+        std::string text =
+            Diagnostic(program.files.at(warning.loc.file), warning.loc, warning.message).what();
+        text.replace(text.find(": error: "), 9, ": warning: ");
+        if (!known.contains(text) && current.insert(text).second) std::cerr << text << std::endl;
+        current.insert(std::move(text));
+    }
+    known = std::move(current);
+    found.clear();
+}
 void AssetLog::warn(const Project& project, const Program& program, const fs::path& directory) {
     std::set<std::string> current;
     for (auto& problem : problems(project, program, directory)) {
