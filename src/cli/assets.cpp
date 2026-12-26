@@ -1,4 +1,5 @@
 #include "assets.hpp"
+#include "../compiler/ast.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iostream>
@@ -159,11 +160,18 @@ std::string AssetCheck::problem(const AssetUse& use) const {
     return quoted + " has the wrong type, expected " + expected;
 }
 
-std::vector<std::string> AssetLog::unused(const fs::path& directory) const {
+std::vector<std::string> AssetLog::unused(const Program& program, const fs::path& directory) const {
     const AssetCheck check(directory);
     auto names = check.files();
+    auto named = [&](const std::string& name) { names.erase(utf8(wide(name).lexically_normal())); };
     for (auto& use : uses)
-        names.erase(utf8(wide(use.name).lexically_normal()));
+        named(use.name);
+    for (int i = 0; i < int(program.files.size()); ++i) {
+        std::ifstream file(wide(program.files[i]), std::ios::binary);
+        const std::string source{std::istreambuf_iterator<char>(file), {}};
+        for (auto& token : ast::lex(program.files[i], i, source))
+            if (token.kind == ast::Kind::String) named(token.text);
+    }
     return {names.begin(), names.end()};
 }
 std::vector<std::string> AssetLog::problems(const Project& project, const Program& program,

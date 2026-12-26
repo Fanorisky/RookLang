@@ -390,7 +390,7 @@ int execute(int argc, char** argv) {
         for (size_t i = 0; i + 1 < runtime.size() && runtime[i] != "--"; ++i)
             if (runtime[i] == "--assets") shown = runtime[i + 1];
     if (!checksAssets(proj, shown)) named.uses.clear();
-    if ((bundle || platform) && !bytecode) proj.unused = named.unused(shown);
+    if ((bundle || platform) && !bytecode) proj.unused = named.unused(p, shown);
     if (run)
         named.warn(proj, p, shown);
     else
