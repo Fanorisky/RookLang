@@ -25,6 +25,10 @@ struct Project {
     pkg::NativeComponents plugins{};
     std::string version{};
     std::map<std::string, std::string> platforms{};
+    // The `assets` field of rook.json, for the tools that pack them.
+    std::string packing = "{}";
+    // Assets that no literal or constant in the code names.
+    std::vector<std::string> unused{};
     fs::path assets() const { return root / "assets"; }
 };
 Project project(fs::path input);

@@ -28,7 +28,7 @@ Commands accept a source file, project directory, or manifest. Omitting the path
 | `rook disasm hello` | Print instructions and source locations |
 | `rook emit-c hello -o hello.c` | Generate C11 source that calls the Castle runtime |
 | `rook build hello --native` | Produce the executable `hello/out/hello` |
-| `rook bundle hello -o dist/hello` | Place a native executable, its shared libraries and project assets in a new or empty directory |
+| `rook bundle hello -o dist/hello` | Place a native executable, its shared libraries and project assets in a new or empty directory. A platform SDK can put the assets into one file, `game.pak`, unless you add `--loose`. `--patch old/game.pak` then writes only the assets that changed since that build |
 
 The run, build, disassembly, and bundle commands also accept bytecode. When bundling a file under `out/`, the CLI checks `out/assets` before the project's `assets` directory. Elsewhere, place the asset directory next to the bytecode. Choose a different executable name if the project contains a directory named `assets`.
 
@@ -77,7 +77,7 @@ rook test my_game --target android
 
 `rook doctor` without a name checks every platform of the SDK. Arguments after `--` go to the platform tool. Settings come from the `platforms` field of `rook.json`, whose fields each platform defines. Rook 2.0.0 rejects this field.
 
-A platform is an executable named `rook-platform-NAME` next to `rook`. Rook compiles the project, writes `game.rbc` and `project.json` to a temporary directory and starts the tool with `build DIR` or `run DIR`, followed by the arguments after `--`. `project.json` holds `format` (1), `rook`, `name`, `version`, `root`, `assets`, `output`, `release`, `offline`, `plugins` and the platform's `config`. With `--native`, `native` is true, `game.c` holds the program as C11 and `optimize` the compiler flag. With `--trust-plugins`, `components` lists the `sources`, `includes`, `defines` and `targets` of each plugin, whose files are in `plugins/components/NAME`. `plugins/rook_static_plugins.h` registers them. With `--watch`, `watch` is true, and every new version of the program appears as `update.rbc`. A tool must not use the network when `offline` is true. The tool's exit code becomes the exit code of `rook`. Set `ROOK_PLATFORM_TOOLS` to load tools from another directory.
+A platform is an executable named `rook-platform-NAME` next to `rook`. Rook compiles the project, writes `game.rbc` and `project.json` to a temporary directory and starts the tool with `build DIR` or `run DIR`, followed by the arguments after `--`. `project.json` holds `format` (1), `rook`, `name`, `version`, `root`, `assets`, `packing` (the `assets` field of `rook.json`), `unused` (files that the code does not name), `output`, `release`, `offline`, `plugins` and the platform's `config`. With `--native`, `native` is true, `game.c` holds the program as C11 and `optimize` the compiler flag. With `--trust-plugins`, `components` lists the `sources`, `includes`, `defines` and `targets` of each plugin, whose files are in `plugins/components/NAME`. `plugins/rook_static_plugins.h` registers them. With `--watch`, `watch` is true, and every new version of the program appears as `update.rbc`. A tool must not use the network when `offline` is true. The tool's exit code becomes the exit code of `rook`. An executable named `rook-pack` in the same place packs the assets of `rook bundle`. It starts as `rook-pack DIR`, and its `project.json` has `name`, `root`, `assets`, `output`, `patch`, `packing` and `unused`. Set `ROOK_PLATFORM_TOOLS` to load tools from another directory.
 
 ## Packages
 
@@ -187,6 +187,7 @@ To run the check yourself, use
 | `type` | `"library"` (required for Git packages), `"application"`, or `"game"` |
 | `rook` | Optional SemVer toolchain constraint checked against `rook --version` |
 | `dependencies` | Map of import alias to a local relative path or canonical Git specifier |
+| `assets` | Optional settings for packing the assets, as a JSON object. The platform SDK defines its fields |
 | `platforms` | Optional settings for each [platform target](#platform-targets), as JSON objects |
 
 ### Publishing a Git library

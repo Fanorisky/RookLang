@@ -400,6 +400,12 @@ void testManifestParsingValidationAndSerialization() {
     check(targeted.platforms.at("android") == R"({"id":"org.a"})", "platform settings");
     check(Manifest::parseJson(targeted.toJsonString()).platforms == targeted.platforms,
           "platform settings round trip");
+    auto packed = Manifest::parseJson(R"({"name":"a","entry":"src/main.rook","assets":{"ogg":true}})");
+    check(packed.assets == R"({"ogg":true})" &&
+              Manifest::parseJson(packed.toJsonString()).assets == packed.assets,
+          "asset settings");
+    expectPkgError([] { Manifest::parseJson(R"({"name":"a","entry":"a.rook","assets":true})"); },
+                   ErrorCode::RPKG002, "assets must be an object");
     expectPkgError([] { Manifest::parseJson(R"({"name":"a","entry":"a.rook","platforms":[]})"); },
                    ErrorCode::RPKG002, "platforms must be an object");
     expectPkgError(

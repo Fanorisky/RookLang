@@ -43,7 +43,7 @@ void usage() {
   rook run [DIR] --target PLATFORM [--release] [-- ARG...]   Run on a device or in a browser
   rook test [DIR] --target PLATFORM [--filter TEXT] [-- ARG...]
   rook doctor [PLATFORM]               Check the tools a platform needs
-  rook bundle [FILE | DIR] -o DIR [--frozen] [--offline]
+  rook bundle [FILE | DIR] -o DIR [--loose | --patch PAK] [--frozen] [--offline]
   rook emit-c [FILE | DIR] [-o FILE] [--frozen] [--offline]
   rook disasm [FILE | DIR] [--frozen] [--offline]
   rook api                             List built-in functions
@@ -280,7 +280,8 @@ int execute(int argc, char** argv) {
     NativeOptions nativeOptions;
     ProjectOptions projOpts;
     std::string nativeFlag;
-    bool native = bundle, watch = false, release = false;
+    bool native = bundle, watch = false, release = false, loose = false;
+    fs::path patch;
     std::vector<std::string> runtime;
     for (size_t i = 1; i < args.size(); ++i) {
         auto& s = args[i];
@@ -301,6 +302,10 @@ int execute(int argc, char** argv) {
             if (testing || run) runtime.push_back(s);
         } else if (s == "--prebuilt")
             plugins.prebuilt = true;
+        else if (bundle && s == "--loose")
+            loose = true;
+        else if (bundle && s == "--patch")
+            patch = next();
         else if (s == "--target")
             plugins.target = next();
         else if ((testing || run) && s == "--plugin") {
@@ -385,6 +390,7 @@ int execute(int argc, char** argv) {
         for (size_t i = 0; i + 1 < runtime.size() && runtime[i] != "--"; ++i)
             if (runtime[i] == "--assets") shown = runtime[i + 1];
     if (!checksAssets(proj, shown)) named.uses.clear();
+    if ((bundle || platform) && !bytecode) proj.unused = named.unused(shown);
     if (run)
         named.warn(proj, p, shown);
     else
@@ -432,6 +438,9 @@ int execute(int argc, char** argv) {
     if (native) preparePlugins(proj, p, plugins, nullptr, &nativeOptions);
     if (bundle) {
         if (output.empty()) throw std::runtime_error("bundle requires -o DIR");
+        if (loose && !patch.empty()) throw std::runtime_error("--loose and --patch exclude each other");
+        if (!patch.empty() && !fs::is_regular_file(patch))
+            throw std::runtime_error("cannot read " + patch.string());
         if (fs::exists(output) && !fs::is_empty(output))
             throw std::runtime_error("bundle directory must be empty");
         if (fs::is_directory(assets)) {
@@ -460,9 +469,13 @@ int execute(int argc, char** argv) {
         nativeOptions.portable = bundle;
         buildNative(p, output, nativeOptions);
         if (bundle) copyLibraries(output);
-        if (bundle && fs::is_directory(assets))
-            fs::copy(assets, output.parent_path() / "assets",
-                     fs::copy_options::recursive | fs::copy_options::skip_symlinks);
+        if (bundle && (fs::is_directory(assets) || !patch.empty())) {
+            if (loose || !packAssets(proj, assets, output.parent_path(), patch)) {
+                if (!patch.empty()) throw std::runtime_error("--patch requires an SDK that packs assets");
+                fs::copy(assets, output.parent_path() / "assets",
+                         fs::copy_options::recursive | fs::copy_options::skip_symlinks);
+            }
+        }
     } else {
         std::ofstream out(output, std::ios::binary);
         if (cmd == "emit-c")

@@ -159,6 +159,13 @@ std::string AssetCheck::problem(const AssetUse& use) const {
     return quoted + " has the wrong type, expected " + expected;
 }
 
+std::vector<std::string> AssetLog::unused(const fs::path& directory) const {
+    const AssetCheck check(directory);
+    auto names = check.files();
+    for (auto& use : uses)
+        names.erase(utf8(wide(use.name).lexically_normal()));
+    return {names.begin(), names.end()};
+}
 std::vector<std::string> AssetLog::problems(const Project& project, const Program& program,
                                             const fs::path& directory) const {
     std::vector<std::string> result;
