@@ -22,6 +22,10 @@ PkgError lockError(std::string reason) {
 bool isValidCanonicalGitId(std::string_view id) noexcept {
     if (!id.starts_with("github:")) return false;
     std::string_view rest = id.substr(7);
+    if (auto hash = rest.find('#'); hash != std::string_view::npos) {
+        if (!isValidRookIdentifier(rest.substr(hash + 1))) return false;
+        rest = rest.substr(0, hash);
+    }
     auto slash = rest.find('/');
     if (slash == std::string_view::npos || rest.find('/', slash + 1) != std::string_view::npos) {
         return false;

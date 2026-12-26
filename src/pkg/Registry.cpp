@@ -3,7 +3,9 @@
 #include "Manifest.hpp"
 #include <algorithm>
 #include <fstream>
+#include <map>
 #include <nlohmann/json.hpp>
+#include <set>
 
 namespace rook::pkg {
 namespace {
@@ -62,7 +64,13 @@ Registry::Registry(const std::string& text) {
             invalid("multiple repositories for " + name);
         releases.push_back({name, *version, field("description"), std::move(locator), integrity});
     }
+    std::map<std::string, std::set<std::string>> names;
+    for (const auto& [name, releases] : packages)
+        names[releases.front().source.canonicalId()].insert(name);
     for (auto& [name, releases] : packages) {
+        if (names.at(releases.front().source.canonicalId()).size() > 1)
+            for (auto& release : releases)
+                release.source.package = name;
         std::ranges::sort(releases, [](auto& a, auto& b) { return a.version > b.version; });
         for (size_t i = 1; i < releases.size(); ++i)
             if (releases[i - 1].version == releases[i].version)

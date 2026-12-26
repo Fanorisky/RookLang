@@ -269,6 +269,15 @@ void testLocator() {
           "formatManifestSpec for SemverConstraint");
 
     const std::string sha = "0123456789abcdef0123456789abcdef01234567";
+    auto named = Locator::parseGitLocator("github:Fanorisky/RookLang#sync@" + sha);
+    check(named.canonicalId() == "github:fanorisky/rooklang#sync" &&
+              named.repoSlug() == "Fanorisky/RookLang" &&
+              named.formatManifestSpec() == "github:Fanorisky/RookLang#sync@" + sha,
+          "package of a repository");
+    for (std::string bad : {"dev/lib#@" + sha, "dev/lib#a-b@" + sha, "dev/lib#a#b@" + sha,
+                            "dev/lib#a/b@" + sha, std::string("dev/lib#sync"), std::string("dev/lib#sync@^1.0.0"),
+                            std::string("dev/lib#sync@v1.0.0")})
+        expectPkgError([&] { Locator::parseGitLocator(bad); }, ErrorCode::RPKG006, bad);
     auto shaLoc = Locator::parseGitLocator("https://github.com/Fanorisky/rook-noise.git@" + sha);
     check(shaLoc.revision.kind == RevisionKind::CommitSha, "40-hex is CommitSha");
     check(shaLoc.revision.commitSha == sha, "commitSha preserved");

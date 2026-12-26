@@ -86,12 +86,12 @@ with tempfile.TemporaryDirectory(prefix="rook docs ") as tmp:
             project = Path(tmp) / doc.stem
             for name, code in files:
                 (project / name).parent.mkdir(parents=True, exist_ok=True)
-                (project / name).write_text(code, encoding="utf-8")
+                (project / name).write_bytes(code.encode())
             entry = {"name": "guide", "entry": "src/main.rook", "dependencies": {}}
             (project / "rook.json").write_text(json.dumps(entry))
             (project / "assets").mkdir()
             for name, data in re.findall(r"^```\w+ \[(assets/[\w.]+)\]\n(.*?)^```", text, re.M | re.S):
-                (project / name).write_text(data, encoding="utf-8")
+                (project / name).write_bytes(data.encode())
             result = subprocess.run([rook, "run", project], capture_output=True, text=True, timeout=20)
             expected = re.search(r"^```text \[output\]\n(.*?)^```", text, re.M | re.S)[1]
             if result.stdout != expected:

@@ -55,7 +55,13 @@ class Description {
         return out;
     }
     void reach(const std::string& type) {
-        if (known.insert(type).second) reached.push_back(type);
+        if (!known.insert(type).second) return;
+        reached.push_back(type);
+        int depth = 0;
+        for (char letter : type) {
+            depth += (letter == '<' || letter == '[') - (letter == '>' || letter == ']');
+            if (depth > 64) c.fail(at, "the type contains itself with ever larger type arguments");
+        }
         if (known.size() > 512) c.fail(at, "the type leads to more than 512 other types");
     }
     std::string spell(const std::string& type) {

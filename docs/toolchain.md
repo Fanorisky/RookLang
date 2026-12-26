@@ -156,6 +156,9 @@ trusted catalogs.
   repository that registered it first.
 - Keep records sorted by name, then from the oldest version to the newest.
 - Add `"native": true` when the library has a `native` section.
+- Several packages can share a repository. Keep each on its own branch, with its
+  `rook.json` at the root. `rook.json` of a game then names the package after a
+  `#`, as in `github:Fanorisky/RookLang#sync@COMMIT`. Rook 3.0 cannot read this form.
 - A published version is permanent. Release a new version to fix a mistake.
 
 The pull request check installs each new release from its repository and compares

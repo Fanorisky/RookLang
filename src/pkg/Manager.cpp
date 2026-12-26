@@ -71,6 +71,12 @@ struct ChosenCandidate {
 
 } // namespace
 
+static void requirePackageName(const Locator& locator, const Manifest& manifest) {
+    if (locator.package.empty() || locator.package == manifest.name) return;
+    throw PkgError(ErrorCode::RPKG002, "The commit holds another package",
+                   {{"dependency", locator.formatManifestSpec()}, {"package", manifest.name}});
+}
+
 // Resolution can take a while, so an editor may have saved the manifest since it was read.
 static void requireUnchangedManifest(const fs::path& projectRoot, const std::string& source) {
     const auto file = projectRoot / "rook.json";
@@ -1086,6 +1092,7 @@ private:
         Manifest pkgManifest = Manifest::loadFromDir(cached.pkgDir, ManifestRole::GitLibrary,
                                                      cand.ownerRepo, false);
         fs::path canonicalEntry = pkgManifest.validateEntryOnDisk(cached.pkgDir, cand.ownerRepo);
+        requirePackageName(decl.locator, pkgManifest);
 
         // Check local vs remote identity collision
         if (auto locIt = localNamesToId_.find(pkgManifest.name); locIt != localNamesToId_.end()) {
@@ -1309,6 +1316,7 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
         Manifest remoteManifest = Manifest::loadFromDir(
             checkedOut.pkgDir, ManifestRole::GitLibrary, ownerRepo, false);
         (void)remoteManifest.validateEntryOnDisk(checkedOut.pkgDir, ownerRepo);
+        requirePackageName(loc, remoteManifest);
 
         if (release && (release->name != remoteManifest.name ||
                         !release->version.exactEquals(*remoteManifest.version)))

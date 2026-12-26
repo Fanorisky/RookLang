@@ -189,7 +189,7 @@ std::string deriveLibraryName(std::string_view repoOrDirName) {
 
 std::string Locator::canonicalId() const {
     if (kind != LocatorKind::GitHub) return {};
-    return "github:" + lowerOwner + "/" + lowerRepo;
+    return "github:" + lowerOwner + "/" + lowerRepo + (package.empty() ? "" : "#" + package);
 }
 
 std::string Locator::repoSlug() const {
@@ -204,7 +204,7 @@ std::string Locator::canonicalRepoSlug() const {
 
 std::string Locator::canonicalSource() const {
     if (kind != LocatorKind::GitHub) return localPath;
-    return "github:" + owner + "/" + repo;
+    return "github:" + owner + "/" + repo + (package.empty() ? "" : "#" + package);
 }
 
 std::string Locator::formatManifestSpec() const {
@@ -355,7 +355,18 @@ Locator Locator::parseGitLocator(std::string_view spec) {
         reqPart = afterAt;
     }
 
-    // Disallow query strings, fragments, or whitespace in repoPart
+    std::string_view package;
+    if (auto hash = repoPart.find('#'); hash != std::string_view::npos) {
+        package = repoPart.substr(hash + 1);
+        repoPart = repoPart.substr(0, hash);
+        if (!isValidRookIdentifier(package))
+            throw invalidLocatorError(spec, "expected the name of a package after '#'");
+        // Tags belong to the whole repository, so they cannot select a version of one package.
+        if (!reqPart || !isCommitSha40(*reqPart))
+            throw invalidLocatorError(spec, "a package name after '#' requires an exact commit");
+    }
+
+    // Disallow query strings or whitespace in repoPart
     if (repoPart.find_first_of(" \t?#") != std::string_view::npos) {
         throw invalidLocatorError(spec, "invalid characters in repository path");
     }
@@ -385,6 +396,7 @@ Locator Locator::parseGitLocator(std::string_view spec) {
     loc.repo = std::string(repoName);
     loc.lowerOwner = toLowerAscii(ownerPart);
     loc.lowerRepo = toLowerAscii(repoName);
+    loc.package = std::string(package);
 
     if (!reqPart.has_value()) {
         loc.revision.kind = RevisionKind::DefaultLatestRelease;
