@@ -1,0 +1,138 @@
+// A value as a flat list of short texts. Two lists of the same type differ only where the values do.
+import core
+import math
+import strings
+
+private const MaxParts = 65536
+private const MaxDepth = 64
+
+/// Collects the parts of a value.
+class Writer {
+    var parts: [String] = []
+    /// Digits after the decimal point, or -1 for all of them.
+    var decimals: Int = -1
+
+    fn int(value: Int) { this.parts.push(str(value)) }
+    fn count(value: Int) { this.parts.push(str(value)) }
+    fn bool(value: Bool) { this.parts.push(match value { true => "1", false => "0" }) }
+    fn string(value: String) { this.parts.push(value) }
+    fn float32(value: Float32) { this.float(value) }
+    fn float(value: Float) {
+        if this.decimals < 0 { this.parts.push(str(value)); return }
+        let scale = pow(10, this.decimals)
+        let rounded = math.round(value * scale) / scale
+        if math.isFinite(rounded) { this.parts.push(str(rounded)) } else { this.parts.push(str(value)) }
+    }
+}
+
+/// Reads the parts back. The first mistake stays in `problem`, and later reads give empty values.
+class Reader {
+    var parts: [String]
+    var problem: String = ""
+    private var at: Int = 0
+    private var depth: Int = 0
+
+    fn finished() -> Bool { return this.at == this.parts.length }
+    fn fail(message: String) { if this.problem == "" { this.problem = message } }
+    private fn next() -> String {
+        if this.problem != "" { return "" }
+        if this.at == this.parts.length { this.fail("the message ends too early"); return "" }
+        this.at += 1
+        return this.parts[this.at - 1]
+    }
+    fn int() -> Int {
+        let text = this.next()
+        match strings.parseInt(text) {
+            Some(value) => { return value }
+            None => { this.fail("expected a whole number") }
+        }
+        return 0
+    }
+    fn count() -> Int {
+        let value = this.int()
+        if value < 0 || value > MaxParts { this.fail("invalid length") }
+        if this.problem != "" { return 0 }
+        return value
+    }
+    fn tag(variants: Int) -> Int {
+        let value = this.int()
+        if value < 0 || value >= variants { this.fail("unknown variant") }
+        if this.problem != "" { return -1 }
+        return value
+    }
+    fn bool() -> Bool {
+        let text = this.next()
+        if text != "0" && text != "1" { this.fail("expected 0 or 1") }
+        return this.problem == "" && text == "1"
+    }
+    fn string() -> String { return this.next() }
+    fn float32() -> Float32 { return float32(this.float()) }
+    fn float() -> Float {
+        let text = this.next()
+        match strings.parseFloat(text) {
+            Some(value) => { return value }
+            None => {}
+        }
+        match text {
+            "inf" => { return pow(10, 400) }
+            "-inf" => { return -pow(10, 400) }
+            "nan" => { return pow(10, 400) - pow(10, 400) }
+            _ => { this.fail("expected a number") }
+        }
+        return 0
+    }
+    fn enter() {
+        this.depth += 1
+        if this.depth > MaxDepth { this.fail("the value is nested too deeply") }
+    }
+    fn leave() { this.depth -= 1 }
+}
+
+private fn escape(text: String) -> String {
+    if !strings.contains(text, "%") && !strings.contains(text, ",") && !strings.contains(text, ";") { return text }
+    return strings.replace(strings.replace(strings.replace(text, "%", "%p"), ",", "%c"), ";", "%s")
+}
+private fn unescape(text: String) -> String {
+    if !strings.contains(text, "%") { return text }
+    return strings.replace(strings.replace(strings.replace(text, "%s", ";"), "%c", ","), "%p", "%")
+}
+
+// "LENGTH;START:part,part;START:part" with the parts that differ.
+fn difference(old: [String], new: [String]) -> String {
+    let runs = [str(new.length)]
+    var run = ""
+    var quiet = 0
+    for i in 0..new.length {
+        if i < old.length && old[i] == new[i] {
+            quiet += 1
+            continue
+        }
+        if run != "" && quiet == 0 { run += "," + escape(new[i]) }
+        else {
+            if run != "" { runs.push(run) }
+            run = "${i}:${escape(new[i])}"
+        }
+        quiet = 0
+    }
+    if run != "" { runs.push(run) }
+    return strings.join(runs, ";")
+}
+fn patch(old: [String], text: String) -> core.Result<[String], String> {
+    let runs = strings.split(text, ";")
+    let length = core.valueOr(strings.parseInt(runs[0]), -1)
+    if length < 0 || length > MaxParts { return Err("invalid message") }
+    let parts: [String] = []
+    for i in 1..runs.length {
+        let colon = core.valueOr(strings.indexOf(runs[i], ":"), 0)
+        let start = core.valueOr(strings.parseInt(substring(runs[i], 0, colon)), -1)
+        if start < parts.length || start > old.length && start > parts.length { return Err("invalid message") }
+        while parts.length < start { parts.push(old[parts.length]) }
+        for part in strings.split(substring(runs[i], colon + 1, runs[i].length - colon - 1), ",") {
+            parts.push(unescape(part))
+        }
+        if parts.length > length { return Err("invalid message") }
+    }
+    if length > old.length && length > parts.length { return Err("the message builds on one that is missing") }
+    while parts.length < length { parts.push(old[parts.length]) }
+    return Ok(parts)
+}
