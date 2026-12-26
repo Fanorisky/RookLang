@@ -4,11 +4,6 @@
 #include <cmath>
 
 namespace rook {
-namespace {
-using namespace ast;
-bool scalar(const std::string& t) {
-    return t == "Int" || t == "Float" || t == "Float32" || t == "Bool" || t == "String";
-}
 bool pureBuiltin(int64_t op) {
     switch (op) {
     case CV_Str:
@@ -32,6 +27,11 @@ bool pureBuiltin(int64_t op) {
     default:
         return false;
     }
+}
+namespace {
+using namespace ast;
+bool scalar(const std::string& t) {
+    return t == "Int" || t == "Float" || t == "Float32" || t == "Bool" || t == "String";
 }
 // This is the only compiler-provided binding, added after the input program
 // has been checked. Copy strings out of the evaluation heap immediately.

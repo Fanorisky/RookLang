@@ -1,6 +1,9 @@
 #include "assets.hpp"
 #include <algorithm>
+#include <fstream>
 #include <iostream>
+#include <nlohmann/json.hpp>
+#include <optional>
 
 namespace rook::cli {
 namespace {
@@ -13,21 +16,107 @@ std::string lower(std::string text) {
         if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
     return text;
 }
-size_t distance(const std::string& a, const std::string& b) {
-    std::vector<size_t> row(b.size() + 1);
-    for (size_t j = 0; j <= b.size(); ++j)
-        row[j] = j;
-    for (size_t i = 1; i <= a.size(); ++i) {
-        size_t corner = row[0];
-        row[0] = i;
-        for (size_t j = 1; j <= b.size(); ++j) {
-            const auto above = row[j];
-            row[j] = std::min({above + 1, row[j - 1] + 1, corner + (a[i - 1] != b[j - 1])});
-            corner = above;
-        }
-    }
-    return row.back();
+fs::path wide(const std::string& name) {
+    return fs::path(std::u8string(name.begin(), name.end()));
 }
+
+// Finds the value in a JSON text that the start of a message names, such as $[2].name.
+class Position {
+    std::string_view text;
+    size_t at = 0;
+
+    void space() {
+        while (at < text.size() && std::string_view(" \t\r\n").find(text[at]) != text.npos)
+            ++at;
+    }
+    std::string quoted() {
+        const auto start = at++;
+        while (at < text.size() && text[at] != '"')
+            at += text[at] == '\\' ? 2 : 1;
+        at = std::min(at + 1, text.size());
+        auto value = nlohmann::json::parse(text.substr(start, at - start), nullptr, false);
+        return value.is_string() ? value.get<std::string>() : "";
+    }
+    void skip() {
+        int depth = 0;
+        do {
+            space();
+            if (at >= text.size()) return;
+            const char c = text[at];
+            if (c == '"') {
+                quoted();
+                continue;
+            }
+            if (c == '[' || c == '{') ++depth;
+            if (c == ']' || c == '}') --depth;
+            ++at;
+            if (depth || c == ']' || c == '}') continue;
+            while (at < text.size() && std::string_view(",]} \t\r\n").find(text[at]) == text.npos)
+                ++at;
+        } while (depth > 0);
+    }
+    // Moves to the child that the path starts with and returns the rest of the path.
+    std::optional<std::string_view> enter(std::string_view path) {
+        space();
+        if (at >= text.size() || (text[at] != '[' && text[at] != '{')) return std::nullopt;
+        const bool object = text[at++] == '{';
+        for (size_t index = 0; at < text.size(); ++index) {
+            space();
+            if (at >= text.size() || text[at] == ']' || text[at] == '}') return std::nullopt;
+            std::vector<std::string> names{"[" + std::to_string(index) + "]"};
+            if (object) {
+                if (text[at] != '"') return std::nullopt;
+                const auto key = quoted();
+                names = {"[\"" + key + "\"]", "." + key};
+                space();
+                ++at;
+            }
+            space();
+            for (auto& name : names) {
+                if (!path.starts_with(name)) continue;
+                const auto rest = path.substr(name.size());
+                if (!rest.empty() && std::string_view(".[:").find(rest[0]) == rest.npos) continue;
+                return rest;
+            }
+            skip();
+            space();
+            if (at < text.size() && text[at] == ',') ++at;
+        }
+        return std::nullopt;
+    }
+
+  public:
+    explicit Position(std::string_view text) : text(text) {}
+    Loc find(std::string_view message) {
+        if (message.starts_with("$")) {
+            auto path = message.substr(1);
+            space();
+            for (auto found = at; !path.starts_with(":"); found = at) {
+                auto rest = enter(path);
+                if (!rest) {
+                    at = found;
+                    break;
+                }
+                path = *rest;
+            }
+        } else {
+            try {
+                [[maybe_unused]] auto valid = nlohmann::json::parse(text);
+            } catch (const nlohmann::json::parse_error& error) {
+                at = error.byte ? error.byte - 1 : 0;
+            }
+        }
+        at = std::min(at, text.size());
+        Loc loc{0, 1, 1};
+        for (size_t i = 0; i < at; ++i) {
+            if (text[i] == '\n')
+                ++loc.line, loc.column = 1;
+            else
+                ++loc.column;
+        }
+        return loc;
+    }
+};
 } // namespace
 
 AssetCheck::AssetCheck(const fs::path& path) : directory(path) {
@@ -41,7 +130,7 @@ AssetCheck::AssetCheck(const fs::path& path) : directory(path) {
     }
 }
 std::string AssetCheck::problem(const AssetUse& use) const {
-    const fs::path path(std::u8string(use.name.begin(), use.name.end()));
+    const auto path = wide(use.name);
     const auto name = utf8(path.lexically_normal());
     const auto quoted = "asset \"" + use.name + "\"";
     if (!names.contains(name)) {
@@ -49,16 +138,14 @@ std::string AssetCheck::problem(const AssetUse& use) const {
         if (links && fs::is_regular_file(directory / path, error)) return {};
         if (!readable)
             return quoted + " does not exist, there is no directory " + utf8(directory);
-        std::string best;
-        size_t least = std::max<size_t>(2, name.size() / 4) + 1;
-        for (auto& file : names) {
+        for (auto& file : names)
             if (lower(file) == lower(name))
                 return quoted + " differs from \"" + file +
                        "\" in upper and lower case, which fails on some systems";
-            auto cost = distance(lower(file), lower(name));
-            if (fs::path(file).filename() == path.filename()) cost = 1;
-            if (cost < least) least = cost, best = file;
-        }
+        const std::vector<std::string> candidates(names.begin(), names.end());
+        auto best = nearest(name, candidates);
+        for (auto& file : candidates)
+            if (fs::path(file).filename() == path.filename()) best = file;
         return quoted + " does not exist" +
                (best.empty() ? "" : ". Did you mean \"" + best + "\"?");
     }
@@ -72,28 +159,45 @@ std::string AssetCheck::problem(const AssetUse& use) const {
     return quoted + " has the wrong type, expected " + expected;
 }
 
-std::vector<std::string> AssetLog::problems(const std::vector<std::string>& files,
+std::vector<std::string> AssetLog::problems(const Project& project, const Program& program,
                                             const fs::path& directory) const {
     std::vector<std::string> result;
+    auto add = [&](const std::string& file, Loc loc, const std::string& problem) {
+        std::string text = Diagnostic(file, loc, problem).what();
+        if (std::ranges::find(result, text) == result.end()) result.push_back(std::move(text));
+    };
     if (uses.empty()) return result;
     const AssetCheck check(directory);
+    std::vector<AssetUse> contents;
+    std::vector<std::string> texts;
     for (auto& use : uses) {
-        const auto problem = check.problem(use);
-        if (problem.empty()) continue;
-        std::string text = Diagnostic(files.at(use.loc.file), use.loc, problem).what();
-        if (std::ranges::find(result, text) == result.end()) result.push_back(std::move(text));
+        if (const auto problem = check.problem(use); !problem.empty()) {
+            add(program.files.at(use.loc.file), use.loc, problem);
+            continue;
+        }
+        if (use.check.empty() || std::ranges::any_of(contents, [&](auto& other) {
+                return other.name == use.name && other.check == use.check;
+            }))
+            continue;
+        std::ifstream file(directory / wide(use.name), std::ios::binary);
+        texts.emplace_back(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        if (texts.back().starts_with("\xef\xbb\xbf")) texts.back().erase(0, 3);
+        contents.push_back(use);
     }
+    for (auto& problem : checkContents(project.entry, project.opts, contents, texts))
+        add(utf8(directory / wide(contents[problem.use].name)),
+            Position(texts[problem.use]).find(problem.message), problem.message);
     return result;
 }
-void AssetLog::require(const std::vector<std::string>& files, const fs::path& directory) const {
+void AssetLog::require(const Project& project, const Program& program, const fs::path& directory) const {
     std::string text;
-    for (auto& problem : problems(files, directory))
+    for (auto& problem : problems(project, program, directory))
         text += (text.empty() ? "" : "\n") + problem;
     if (!text.empty()) throw std::runtime_error(text);
 }
-void AssetLog::warn(const std::vector<std::string>& files, const fs::path& directory) {
+void AssetLog::warn(const Project& project, const Program& program, const fs::path& directory) {
     std::set<std::string> current;
-    for (auto& problem : problems(files, directory)) {
+    for (auto& problem : problems(project, program, directory)) {
         if (!known.contains(problem)) {
             auto text = problem;
             text.replace(text.find(": error: "), 9, ": warning: ");

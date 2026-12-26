@@ -14,6 +14,7 @@ std::vector<std::string> typeArguments(const std::string&);
 std::string optionItem(const std::string&);
 // The success type of core.Option<T> or core.Result<T, E>, or an empty string.
 std::string successItem(const std::string&);
+bool pureBuiltin(int64_t op);
 bool tuple(const std::string&);
 bool reserved(const std::string&);
 void substitute(std::string&, const std::map<std::string, std::string>&);
@@ -73,6 +74,10 @@ struct Compilation {
     std::set<std::string> compileOnly;
     int constDepth = 0;
     void evaluateConstants();
+    // Replaces main with calls that examine the text of each file.
+    void addContents(const std::vector<AssetUse>&, const std::vector<std::string>& texts);
+    // Makes everything but pure computations fail when it is called.
+    void isolate();
     int constantGetter(const std::string& name, Loc loc);
     std::unordered_map<std::string, int> strings;
     // Ordinary functions reference the parsed tree. Defaults run in isolation.
@@ -88,6 +93,7 @@ struct Compilation {
     struct AssetParameter {
         size_t index;
         const std::vector<std::string>* types;
+        std::string check{};
     };
     std::map<int, AssetParameter> assetFunctions, assetExternals;
     std::function<void(const AssetUse&)> reportAsset;
@@ -148,4 +154,9 @@ struct Compilation {
     void link(bool requireMain);
     void lower(int index);
 };
+struct Contents {
+    const std::vector<AssetUse>& uses;
+    const std::vector<std::string>& texts;
+};
+Program compile(const fs::path& input, const CompileOptions&, const Contents*);
 } // namespace rook

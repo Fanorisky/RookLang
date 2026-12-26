@@ -48,6 +48,14 @@ struct AssetUse {
     // Accepted extensions without the dot. Empty accepts any file.
     std::vector<std::string> types;
     Loc loc;
+    // The function that examines the text of the file, or an empty string.
+    std::string check{};
+};
+// A mistake in the text of a file. The message starts with the path of a JSON value, such as
+// $[2].name, if there is one.
+struct ContentProblem {
+    size_t use;
+    std::string message;
 };
 struct PackageContext {
     fs::path root;
@@ -88,6 +96,13 @@ struct CompileOptions {
     SourceIdentity* identity = nullptr;
 };
 Program compile(const fs::path& input, const CompileOptions& opts = {});
+// Compiles the program again and runs only the functions that examine files, without access
+// to the system. Every use must have a check, and `texts` holds the contents of its file.
+std::vector<ContentProblem> checkContents(const fs::path& input, CompileOptions,
+                                          const std::vector<AssetUse>&,
+                                          const std::vector<std::string>& texts);
+// The candidate that differs least from a misspelled name, or an empty string.
+std::string nearest(const std::string& name, const std::vector<std::string>& candidates);
 // Explain why live objects of the running program would change meaning under the
 // next one, or return an empty string. VM layout checks cover everything else.
 std::string reloadConflict(const SourceIdentity& running, const SourceIdentity& next);

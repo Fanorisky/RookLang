@@ -495,25 +495,29 @@ class Parser {
             } while (eat(",") && !is(")"));
         want(")");
     }
-    std::optional<std::vector<std::string>> annotation() {
+    std::optional<AssetMark> annotation() {
         if (!eat("@")) return std::nullopt;
         if (cur().text != "asset" || cur().kind != Kind::Id) error("unknown annotation, expected @asset");
         ++at;
-        std::vector<std::string> types;
+        AssetMark mark{};
         want("(");
         if (!is(")")) do {
+                if (cur().kind == Kind::Id) {
+                    mark.check = id();
+                    break;
+                }
                 auto& text = cur().text;
                 if (cur().kind != Kind::String || text.empty() ||
                     !std::ranges::all_of(text, [](unsigned char c) {
                         return std::islower(c) || std::isdigit(c);
                     }))
                     error("@asset expects file extensions such as \"png\"");
-                types.push_back(ts[at++].text);
+                mark.types.push_back(ts[at++].text);
             } while (eat(","));
         want(")");
-        return types;
+        return mark;
     }
-    void annotate(Fn& f, std::optional<std::vector<std::string>> asset) {
+    void annotate(Fn& f, std::optional<AssetMark> asset) {
         if (asset && std::ranges::find(f.params, "String", &Slot::type) == f.params.end())
             throw Diagnostic(path, f.name.loc, "@asset requires a String parameter");
         f.asset = std::move(asset);

@@ -104,7 +104,11 @@ int Compilation::declare(const ast::Fn& f, int owner) {
     if (f.asset) {
         while (f.params[asset.index].type != "String")
             ++asset.index;
-        asset.types = &*f.asset;
+        asset.types = &f.asset->types;
+        asset.check = f.asset->check.text;
+        const auto generic = f.name.text.find('<');
+        if (!asset.check.empty() && generic != f.name.text.npos)
+            asset.check += f.name.text.substr(generic);
     }
     if (f.external) {
         if (!f.plugin.empty()) {
@@ -428,6 +432,9 @@ void Compilation::link(bool requireMain) {
             fail(bound.loc, bound.type + " does not satisfy " + bound.required);
 }
 Program compile(const fs::path& input, const CompileOptions& opts) {
+    return compile(input, opts, nullptr);
+}
+Program compile(const fs::path& input, const CompileOptions& opts, const Contents* contents) {
     Compilation c;
     struct NormalizedPackage {
         fs::path root;
@@ -657,7 +664,9 @@ Program compile(const fs::path& input, const CompileOptions& opts) {
     c.evaluateConstants();
     c.recordClosures = opts.identity;
     c.reportAsset = opts.asset;
+    if (contents) c.addContents(contents->uses, contents->texts);
     c.link(opts.requireMain);
+    if (contents) c.isolate();
     if (c.p.entry >= 0) verify(c.p);
     if (opts.test) {
         for (auto& m : c.modules)

@@ -78,6 +78,12 @@ struct Stmt {
 inline Expr::Expr(E kind, Token token, std::vector<Expr> children)
     : kind(kind), token(std::move(token)), children(std::move(children)) {}
 enum class Access { Private, Protected, Public };
+// The first String argument names a file with one of these extensions. `check` names a
+// function of the same module that examines the text of the file.
+struct AssetMark {
+    std::vector<std::string> types;
+    Token check;
+};
 struct Fn {
     Token name;
     std::vector<Slot> generics;
@@ -91,8 +97,7 @@ struct Fn {
     std::string plugin;
     bool coroutine = false, async = false, compileOnly = false;
     bool overrideMethod = false, external = false, required = false;
-    // The first String argument names a file with one of these extensions.
-    std::optional<std::vector<std::string>> asset;
+    std::optional<AssetMark> asset;
     const Expr* fallback(size_t param) const {
         size_t first = params.size() - defaults.size();
         return param < first ? nullptr : &defaults[param - first];

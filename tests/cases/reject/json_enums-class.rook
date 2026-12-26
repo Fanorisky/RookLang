@@ -1,0 +1,5 @@
+// JSON cannot represent Actor, use a struct, enum, array, tuple, Option, Map<String, T> or basic type
+import json
+class Actor { var id: Int }
+enum Shape { Dot, Held(by: Actor) }
+fn main() { json.encode(Shape.Dot) }

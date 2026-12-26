@@ -1,5 +1,5 @@
 #pragma once
-#include "rook/compiler.hpp"
+#include "project.hpp"
 #include <set>
 
 namespace rook::cli {
@@ -22,9 +22,10 @@ struct AssetLog {
     void collect(CompileOptions& options) {
         options.asset = [this](const AssetUse& use) { uses.push_back(use); };
     }
-    std::vector<std::string> problems(const std::vector<std::string>& files, const fs::path& directory) const;
-    void require(const std::vector<std::string>& files, const fs::path& directory) const;
+    // Compiles again if a use has a function that examines the file.
+    std::vector<std::string> problems(const Project&, const Program&, const fs::path& directory) const;
+    void require(const Project&, const Program&, const fs::path& directory) const;
     // Prints each problem once and forgets the uses.
-    void warn(const std::vector<std::string>& files, const fs::path& directory);
+    void warn(const Project&, const Program&, const fs::path& directory);
 };
 } // namespace rook::cli

@@ -1,0 +1,79 @@
+import collections
+import core
+import json
+
+struct Ref<T> implements json.Key { var id: String }
+
+enum Effect {
+    Plain
+    Poison(time: Float, power: Int)
+    Chain(next: [Effect], also: core.Option<Ref<Item>>)
+    Pair(both: (Int, String))
+}
+
+struct Item {
+    var id: String
+    var effect: Effect = Effect.Plain
+    var upgrade: core.Option<Ref<Item>>
+    var parts: [Ref<Item>] = []
+    var named: collections.Map<String, Ref<Item>> = collections.Map<String, Ref<Item>>()
+    var pair: (Ref<Item>, Int) = (Ref<Item>("p"), 1)
+}
+
+struct Wrapped<T> { var value: T }
+enum Choice<T> { No, Yes(value: T) }
+
+fn text<T>(result: core.Result<T, String>) -> String {
+    return match result { Ok(_) => "ok", Err(problem) => problem }
+}
+
+fn expect(actual: String, wanted: String) { assert(actual == wanted, "${actual} != ${wanted}") }
+
+fn round<T: __rook_json_decode>(source: String) {
+    match json.decode<T>(source) {
+        Ok(value) => expect(match json.encode<T>(value) { Ok(output) => output, Err(problem) => problem }, source)
+        Err(problem) => assert(false, problem)
+    }
+}
+
+fn main() {
+    round<Effect>("\"Plain\"")
+    round<Effect>("{\"Poison\":{\"time\":1.5,\"power\":2}}")
+    round<Effect>("{\"Chain\":{\"next\":[\"Plain\",{\"Poison\":{\"time\":1.5,\"power\":3}}],\"also\":null}}")
+    round<Effect>("{\"Pair\":{\"both\":[1,\"a\"]}}")
+    round<[Choice<Int>]>("[\"No\",{\"Yes\":{\"value\":4}}]")
+    round<Wrapped<Ref<Item>>>("{\"value\":\"sword\"}")
+
+    expect(text(json.decode<Effect>("\"Poison\"")),
+           "$: variant 'Poison' needs its values, as in {\"Poison\": {...}}")
+    expect(text(json.decode<Effect>("\"Fire\"")), "$: unknown Effect variant 'Fire'")
+    expect(text(json.decode<Effect>("{\"Fire\":{}}")), "$: unknown Effect variant 'Fire'")
+    expect(text(json.decode<Effect>("{\"Plain\":{}}")), "$: unknown Effect variant 'Plain'")
+    expect(text(json.decode<Effect>("{}")), "$: expected an object with one variant")
+    expect(text(json.decode<Effect>("4")), "$: expected a JSON string or object")
+    expect(text(json.decode<Effect>("{\"Poison\":3}")), "$.Poison: expected a JSON object")
+    expect(text(json.decode<Effect>("{\"Poison\":{\"time\":1}}")), "$.Poison.power: missing field")
+    expect(text(json.decode<Effect>("{\"Chain\":{\"next\":[{\"Pair\":{\"both\":[1,2]}}]}}")),
+           "$.Chain.next[0].Pair.both[1]: expected a JSON string")
+    expect(text(json.decode<Wrapped<Ref<Item>>>("{\"value\":1}")), "$.value: expected a JSON string")
+
+    let source = "{\"id\":\"a\",\"upgrade\":\"b\",\"parts\":[\"c\"],\"named\":{\"k\":\"d\"}," +
+                 "\"effect\":{\"Chain\":{\"next\":[],\"also\":\"e\"}}}"
+    match json.decode<Item>(source) {
+        Ok(item) => {
+            var found = ""
+            for link in json.links<Item>(item) { found += link.path + "=" + link.id + " " }
+            expect(found, "$.effect.Chain.also=e $.upgrade=b $.parts[0]=c $.named[\"k\"]=d $.pair[0]=p ")
+            assert(json.links<[Item]>([item])[1].path == "$[0].upgrade", "path")
+        }
+        Err(problem) => assert(false, problem)
+    }
+
+    var deep = "\"Plain\""
+    for i in 0..41 { deep = "{\"Chain\":{\"next\":[" + deep + "],\"also\":null}}" }
+    round<Effect>(deep)
+    var chain = Effect.Plain
+    for i in 0..60 { chain = Effect.Chain([chain], core.Option<Ref<Item>>.None) }
+    assert(match json.encode<Effect>(chain) { Ok(_) => false, Err(_) => true }, "nesting limit")
+    print("ok")
+}

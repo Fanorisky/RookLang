@@ -175,6 +175,15 @@ fn stringify(value: Value) -> core.Result<String, String> {
     return Ok(__rook_json_join(parts))
 }
 
+// A struct with one String field that JSON spells as that text.
+interface Key {}
+
+struct Link {
+    var path: String
+    var type: String
+    var id: String
+}
+
 // The compiler writes the body of encodeAt and decodeAt for each type. An error
 // starts with the path below the current value, such as ".items[2]: message".
 private fn encodeAt<T>(value: T, depth: Int) -> core.Result<Value, String> {
@@ -183,6 +192,10 @@ private fn encodeAt<T>(value: T, depth: Int) -> core.Result<Value, String> {
 
 private fn decodeAt<T>(value: Value, depth: Int) -> core.Result<T, String> {
     return __rook_json_decode(value, depth)
+}
+
+private fn linksAt<T>(value: T, path: String, found: [Link]) -> Bool {
+    return __rook_json_links(value, path, found)
 }
 
 private fn tooDeep(depth: Int) -> Bool { return depth >= MaxDepth }
@@ -222,6 +235,13 @@ private fn decodeString(value: Value) -> core.Result<String, String> {
 private fn decodeObject(value: Value, depth: Int) -> core.Result<collections.Map<String, Value>, String> {
     if tooDeep(depth) { return Err(": JSON nesting exceeds 128 levels") }
     return match value { Object(fields) => Ok(fields), _ => Err(": expected a JSON object") }
+}
+
+// Every key with a type argument inside the value, such as Ref<Item>.
+fn links<T: __rook_json_links>(value: T) -> [Link] {
+    let found: [Link] = []
+    linksAt<T>(value, "$", found)
+    return found
 }
 
 fn toValue<T: __rook_json_encode>(value: T) -> core.Result<Value, String> {
