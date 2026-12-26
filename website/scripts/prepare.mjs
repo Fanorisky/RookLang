@@ -2,20 +2,11 @@ import { readFile, writeFile, mkdir, copyFile, rm } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { manuals } from '../.vitepress/theme/manuals.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const site = path.join(root, 'website')
-const pages = {
-  'docs/language.md': ['language', 'Bindings, types, functions, and matching in Rook.'],
-  'docs/collections.md': ['collections', 'Arrays, maps, and optional values in Rook.'],
-  'docs/advanced.md': ['advanced', 'Classes, generics, modules, and other advanced Rook features.'],
-  'docs/application.md': ['application', 'Rook libraries for files, JSON, regular expressions, HTTP, TCP, WebSocket, and processes.'],
-  'docs/toolchain.md': ['toolchain', 'Create, test, run, and compile a Rook project.'],
-  'docs/generators.md': ['generators', 'Libraries that write Rook code from your types and files.'],
-  'docs/plugins.md': ['plugins', 'Typed native plugins and the Rook registry.'],
-  'docs/embedding.md': ['embedding', 'Host the Rook compiler or CastleVM from C and C++.'],
-  'SDK.md': ['sdk', 'SDK notes for Rook and CastleVM.']
-}
+const pages = Object.fromEntries(manuals.map(({ source, name, description }) => [source, [name, description]]))
 const repo = 'https://github.com/Fanorisky/RookLang/blob/main/'
 const raw = 'https://raw.githubusercontent.com/Fanorisky/RookLang/main/'
 

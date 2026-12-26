@@ -14,7 +14,16 @@ export default defineConfig({
   appearance: false,
   markdown: {
     languages: [rookGrammar],
-    theme: rookTheme
+    theme: rookTheme,
+    // Names the file of a block such as ```rook [src/main.rook]
+    config(md) {
+      const { fence } = md.renderer.rules
+      const titles = { output: 'Output', expand: 'Output of rook expand' }
+      md.renderer.rules.fence = (tokens, index, ...rest) => {
+        const name = /\[(?:\w+:)?([\w./]+)\]/.exec(tokens[index].info)?.[1]
+        return (name ? `<p class="code-file">${titles[name] || name}</p>` : '') + fence(tokens, index, ...rest)
+      }
+    }
   },
   cleanUrls: false,
   srcExclude: ['README.md'],

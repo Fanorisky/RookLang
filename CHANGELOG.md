@@ -2,7 +2,7 @@
 
 ## 3.1.0 (2026-12-26)
 
-- Libraries can write code while a program compiles. `@derive(sync.Synced)` adds the methods of an interface to a struct, class or enum, and `@generate cdb.types("data.cdb")` declares types from a file. [Generated code](docs/generators.md) shows how to use and write them, and `rook expand` prints what they wrote.
+- Libraries can write code while a program compiles. `@derive(sync.Synced)` adds the methods of an interface to a struct, class or enum, and `@generate cdb.types("data.cdb")` declares types from a file. [Macros and generated code](docs/generators.md) shows how to use and write them, and `rook expand` prints what they wrote.
 - Two new packages use this. `sync` sends only the changes of a struct over a network, and `cdb` reads the files of the CastleDB editor.
 - Enums can implement interfaces and have methods.
 - `core.expect` takes the value of a result that must not fail.

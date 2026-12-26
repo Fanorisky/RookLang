@@ -2,7 +2,7 @@
 
 [Language guide](language.md) · [Library tests](../tests/cases/library.rook)
 
-The SDK ships [`core`](../lib/core.rook) and [`collections`](../lib/collections.rook) as Rook modules. Import the modules you use. The compiler specializes their generic types and functions for each call site.
+The SDK ships [`core`](../lib/core.rook) and [`collections`](../lib/collections.rook) as Rook modules. Import the modules you use. The compiler specializes their generic types and functions for each call site. The [library reference](library.md) lists every module.
 
 ## Optional values and results
 
@@ -36,6 +36,20 @@ fn main() {
 The fallback has type `T` and runs only when the option is empty. In a chain such as `a ?? b ?? 0`, every operand except the last is an option. The operator binds looser than arithmetic, so parenthesize it inside a sum. `core.valueOr(option, fallback)` always evaluates its fallback. `core.orElse(option, fallback)` takes a function of type `fn() -> T`. `core.mapOption(option, transform)` changes the contents of `Some` and preserves `None`.
 
 When a caller needs a reason for failure, return `core.Result<T, E>`. Its variants are `Ok(value)` and `Err(error)`. The function `core.mapResult(result, transform)` transforms a successful value and passes an error through unchanged.
+
+`core.expect(result)` returns the value of a `Result<T, String>` that must not fail, since Rook 3.1. An error stops the program with its message. Use it in tests, tools and for files that ship with the program:
+
+```rook
+import core
+import json
+
+struct Config { var volume: Int }
+
+fn main() {
+    let config = core.expect(json.decode<Config>("{\"volume\": 80}"))
+    assert(config.volume == 80, "volume")
+}
+```
 
 ### Pass errors to the caller
 

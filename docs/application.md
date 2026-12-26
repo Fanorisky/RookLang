@@ -92,11 +92,31 @@ This prints `{"name":"Ayu","level":1,"rank":"Gold","guild":null,"scores":[]}`.
 - Fields can be `Int`, `Float`, `Float32`, `Bool`, `String`, `json.Value`, structs, arrays, tuples, `core.Option<T>`, `collections.Map<String, T>`, and enums. The compiler rejects other types. JSON names match field and variant names exactly. A tuple is a JSON array of the same length.
 - A missing field takes its initial value, or `None` for an option without one. Any other missing field returns `Err`. `null` is valid only for options and `json.Value`. Unknown JSON fields are ignored.
 - A variant without values is written as its name, such as `"Plain"`. A variant with values is an object, such as `{"Poison": {"time": 3, "power": 2}}`.
-- A struct that implements `json.Key` and has one `String` field is written as that text. With `struct Ref<T> implements json.Key { var id: String }`, a field of type `Ref<Item>` holds the id of an item, and the compiler tells it from a `Ref<Monster>`. `links<T>(value: T) -> [Link]` lists every such key in a value with its path, type and id.
+- A struct that implements `json.Key` and has one `String` field is written as that text. With `struct Ref<T> implements json.Key { var id: String }`, a field of type `Ref<Item>` holds the id of an item, and the compiler tells it from a `Ref<Monster>`. `json.links` lists these keys, as shown below.
 - An error names the place in the document, as in `$.players[2].level: expected a JSON integer in Int range`.
 - A struct with private fields cannot be converted. A struct with a `constructor` can be encoded but not decoded.
 - `encode<T>(value: T) -> core.Result<String, String>` returns `Err` for a number that is not finite, invalid UTF-8, or more than 128 levels. `decode<T>(text: String)` returns `core.Result<T, String>`.
 - `toValue<T>(value: T) -> core.Result<Value, String>` and `fromValue<T>(value: Value) -> core.Result<T, String>` convert to and from `json.Value`, for documents whose shape is known only in part.
+
+### Keys that name other values
+
+`json.links<T>(value: T) -> [Link]` lists every `json.Key` in a value with its path, type and id, since Rook 3.1. Use it to find references to things that do not exist:
+
+```rook
+import core
+import json
+
+struct Ref<T> implements json.Key { var id: String }
+struct Item { var id: String; var upgrade: core.Option<Ref<Item>> }
+
+fn main() {
+    let items = core.expect(json.decode<[Item]>("[{\"id\": \"sword\", \"upgrade\": \"moonblade\"}]"))
+    for link in json.links<[Item]>(items) {
+        print("${link.path}: no ${link.type} is called ${link.id}")
+        assert(link.path == "$[0].upgrade" && link.id == "moonblade", "link")
+    }
+}
+```
 
 ## Regular expressions
 

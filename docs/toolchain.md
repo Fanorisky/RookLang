@@ -257,6 +257,16 @@ rook run
 
 The last command prints `Hello from util!`. Run `rook remove util` to remove a dependency from the manifest while leaving the library directory in place.
 
+## Checks
+
+`rook check` compiles a program without running it. Since Rook 3.1 it also warns about keys that do not exist in `down()`, `pressed()` and `released()`:
+
+```text
+src/main.rook:1:24: warning: there is no key named "spcae". Did you mean "space"?
+```
+
+It reports file names that do not exist in `assets`, for [functions marked with `@asset`](advanced.md#file-names) and for the built-in `texture()` and `sound()`. `rook build`, `run`, `bundle` and `test` do the same, but `rook run` starts anyway.
+
 ## Tests
 
 A source file can contain named tests without a `main` function. A test can use private declarations in the same file.
@@ -272,6 +282,19 @@ test "armor absorbs half" {
 Save this as `armor.rook` and run `rook test armor.rook --filter "armor"`. Names must be unique within the file. Filtering uses a case-sensitive substring.
 
 The runner discovers tests in the entry file and reachable modules inside the project directory. Each test runs in a fresh headless VM with a default limit of ten million instructions. Use `--limit N` to override it. A failed assertion or runtime error allows later tests to run. A failing test, compilation error, or empty selection returns exit code 1.
+
+### Run tests on a device
+
+`rook test` can run on a platform of the SDK, since Rook 3.1. With the Castrel SDK, this runs every test on the connected phone or in a browser:
+
+```sh
+rook test my_game --target android
+rook test my_game --target web --filter "armor"
+```
+
+Each test starts fresh, as on the computer. The exit code is 1 if one fails, so the same command works in CI. Arguments after `--` go to the platform tool.
+
+### What tests need
 
 Tests require source. Ordinary runs and builds parse the test blocks and omit them from the program. Both `rook check` and the language server type-check them.
 
@@ -335,7 +358,7 @@ Stops are line-based. Statements on one line may share a stop. A local register 
 
 Associate `.rook` files with the `rook` language ID. Start `["rook", "lsp"]` from the directory containing `rook.json`. The server uses JSON-RPC over standard input and output, with `Content-Length` framing and full-document synchronization.
 
-The server publishes diagnostics on open and change. It supports completion, hover, go-to-definition, document symbols, and formatting. Member lookup by name can resolve to the first declaration when classes reuse a name. During a syntax error, completion may use the last successful compilation. A diagnostic reports the first error from each compilation.
+The server publishes diagnostics on open and change. It supports completion, hover, go-to-definition, document symbols, and formatting. After a dot it lists the members of that value, also while the line does not compile yet. Inside `down("")` it lists the keys, and inside `texture("")` the matching files of the `assets` directory. This needs Rook 3.1. Member lookup by name can resolve to the first declaration when classes reuse a name. During a syntax error, completion may use the last successful compilation. A diagnostic reports the first error from each compilation.
 
 ## Installation and updates
 

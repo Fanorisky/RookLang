@@ -181,6 +181,7 @@ const commands = [
           <ul class="index">
             <li v-for="[name, text, url] in modules" :key="name"><a :href="withBase(url)"><code>{{ name }}</code></a><span>{{ text }}</span></li>
           </ul>
+          <p class="after"><a :href="withBase('/documentation/library.html')">See every module and function</a></p>
         </div>
         <div>
           <h2>Ready to add</h2>
@@ -203,7 +204,7 @@ const commands = [
         <dl class="commands">
           <div v-for="[name, text] in commands" :key="name"><dt><code>{{ name }}</code></dt><dd>{{ text }}</dd></div>
         </dl>
-        <p class="after"><a :href="withBase('/documentation/toolchain.html')">Read about projects and tools</a></p>
+        <p class="after"><a :href="withBase('/documentation/toolchain.html')">Read about projects and tools</a>, or let libraries write code with <a :href="withBase('/documentation/generators.html')">macros and generated code</a></p>
       </div>
     </section>
 
