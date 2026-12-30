@@ -1,36 +1,45 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+### Language and compiler
+
+- Rook warns about discarded tasks and results. Use `await` to run a task, `match` or `?` to handle a result, and `_ = expression` to intentionally discard a value. A local named `_` keeps its existing assignment rules.
+- `match` recognizes exhaustive combinations of nested enum variants, tuples and Boolean values. Guards see the original tuple even if an earlier guard changes the source.
+- The compiler checks return paths and known scalar types in generic functions and methods before use. Previously accepted libraries with errors in unused definitions may need a fix. Errors in specialized bodies name the specialization and point to the use that requested it.
+- An unknown name behind an import says which one, as in `unknown variable 'data.itemSwrd'. Did you mean 'data.itemSword'?`.
+- Native programs leave out functions and methods that cannot run. They build faster and get smaller.
+- Packages for a platform leave out the same functions, so games in a browser download less and start sooner. They no longer contain the folders of the computer that built them.
+- `collections.copy(items)` makes an independent array. Objects and arrays inside it keep their references.
+
+### Generated code
+
+- Generators can take several files, as in `@generate pages.page("menu.ui", "menu.style")`. Errors in code that a generator copies with `meta.copied` point to the line and column of the file.
+- Generators can warn about a place in their files with `meta.warning`.
+- Generators can read binary files. `meta.File` has the content as `bytes`, and an error can start with its line and column, as in `3:7: message`.
+- `texture()` takes `.aseprite` files in the check of asset names.
+
+### Debugging and running programs
 
 - `rook debug` takes breakpoints as `FILE:LINE`, steps out of functions with `out`, shows what objects, enums and collections hold, and stops where a program fails. `rook debug --json` lets an editor drive it.
 - `rook debug` keeps the names of variables that closures share.
-- Built programs get words on the command line without `--` in front of them.
 - `process.start` returns a running program. Write to its input, read its output as it appears, wait for its end or stop it.
+- Built programs get words on the command line without `--` in front of them.
 - `rook bundle --bytecode` needs no C compiler. The bundle runs in a copy of CastleVM.
 - `rook run --watch` compiles changes in the background, so the program no longer stops for a moment.
+
+### Editors
+
 - The language server renames a name in all files of a project, finds its uses, highlights them and shows the parameters of a call. It refuses a rename that would break the project or change what a name means.
 - The language server suggests names from the code itself, also while a file has errors. It knows variables, parameters, the names of `for` and `match`, and the types of tuples, generics and lambdas. It offers modules to import and writes the import, methods to override with their body, and the variants that a `match` still lacks. Behind a value of unknown type it suggests nothing.
 - Suggestions no longer wait until a large project was checked. The compiler is faster for programs with many classes.
 - Go-to-definition finds the right member when several classes use the same name.
 
-## 0.5.0
-
-- Generators can take several files, as in `@generate pages.page("menu.ui", "menu.style")`. Errors in code that a generator copies with `meta.copied` point to the line and column of the file.
-- Generators can warn about a place in their files with `meta.warning`.
-- An unknown name behind an import says which one, as in `unknown variable 'data.itemSwrd'. Did you mean 'data.itemSword'?`.
-- Native programs leave out functions and methods that cannot run. They build faster and get smaller.
-- Packages for a platform leave out the same functions, so games in a browser download less and start sooner. They no longer contain the folders of the computer that built them.
-- Rook warns about discarded tasks and results. Use `await` to run a task, `match` or `?` to handle a result, and `_ = expression` to intentionally discard a value. A local named `_` keeps its existing assignment rules.
-- `match` recognizes exhaustive combinations of nested enum variants, tuples and Boolean values. Guards see the original tuple even if an earlier guard changes the source.
-- The compiler checks return paths and known scalar types in generic functions and methods before use. Previously accepted libraries with errors in unused definitions may need a fix. Errors in specialized bodies name the specialization and point to the use that requested it.
-- `collections.copy(items)` makes an independent array. Objects and arrays inside it keep their references.
+### Packages
 
 - `geometry` has noise, triangulation, cells around points, hulls and polygons.
 - `panels` builds interfaces for Castrel 0.5 from a file with a style sheet.
-
-- Generators can read binary files. `meta.File` has the content as `bytes`, and an error can start with its line and column, as in `3:7: message`.
 - Three new packages. `sheets` turns Aseprite files and sprite sheets into animations and regions with checked names, `csv` reads tables into structs, and `pixelkit` shades, recolors, outlines and packs pictures.
-- `texture()` takes `.aseprite` files in the check of asset names.
 
 ## 0.4.0
 

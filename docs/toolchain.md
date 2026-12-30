@@ -371,7 +371,7 @@ The installers for [Linux](https://fanorisky.github.io/RookLang/install.sh) and 
 
 ```sh
 curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh
-curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh -s -- --version 0.3.0 --no-path
+curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh -s -- --version 0.5.0 --no-path
 ```
 
 | Linux | Windows | Effect |

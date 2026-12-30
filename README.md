@@ -74,7 +74,7 @@ Install the newest release later, look for one without installing it, or select 
 ```sh
 rook upgrade
 rook upgrade --check
-rook upgrade --version 0.3.0
+rook upgrade --version 0.5.0
 ```
 
 The [toolchain guide](docs/toolchain.md#installation-and-updates) lists the installer options. The archives are on the [releases page](https://github.com/Fanorisky/RookLang/releases), and you can also build Rook from source.

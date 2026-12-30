@@ -48,7 +48,7 @@ rook --version`" />
         </div>
         <RookShell text="rook upgrade --check
 rook upgrade
-rook upgrade --version 0.3.0
+rook upgrade --version 0.5.0
 rook upgrade --notify off" />
       </div>
     </section>
