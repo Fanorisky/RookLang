@@ -91,10 +91,7 @@ std::vector<fs::path> sdkRoots() {
 }
 
 Project project(fs::path input) {
-    // Detect if called without flags (default CLI or LSP).
-    // Note: normal CLI commands call project(input, pkgOpts) directly;
-    // lsp.cpp calls project(file) with 1 arg, so cacheOnlyNoFetch = true prevents LSP
-    // from ever blocking on remote Git network calls!
+    // Only the language server calls this without options. It must never wait for the network.
     ProjectOptions opts;
     opts.cacheOnlyNoFetch = true;
     return project(std::move(input), opts);

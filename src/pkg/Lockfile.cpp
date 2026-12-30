@@ -176,7 +176,6 @@ Lockfile Lockfile::parseJson(std::string_view jsonText) {
         throw lockError("field 'packages' in rook.lock must be an array or object");
     }
 
-    // Verify referential integrity inside rook.lock
     for (const auto& [alias, rootDep] : lock.root) {
         if (!lock.packages.contains(rootDep.id)) {
             throw lockError("root dependency '" + alias + "' references missing package '" +

@@ -449,7 +449,6 @@ Constraint Constraint::caret(const Version& v) {
 std::optional<Constraint> Constraint::tryParse(std::string_view text) {
     std::string_view trimmed = trimSpaces(text);
     if (trimmed.empty()) return std::nullopt;
-    // Reject non-printable / newline characters
     for (char ch : trimmed) {
         if (static_cast<unsigned char>(ch) < 0x20 || ch == 0x7F) return std::nullopt;
     }
@@ -468,8 +467,7 @@ std::optional<Constraint> Constraint::tryParse(std::string_view text) {
         clauseStr = trimSpaces(clauseStr);
         if (clauseStr.empty()) return std::nullopt;
 
-        // Tokenize clauseStr into comparator terms separated by whitespace and/or single commas.
-        // Attach standalone operator tokens (">=", "<=", ">", "<", "=", "^", "~") to the following version token.
+        // Spaces or single commas split terms, and an operator may stand apart from its version.
         std::vector<std::string> tokens;
         std::size_t i = 0;
         bool sawTermSinceComma = false;
@@ -491,7 +489,6 @@ std::optional<Constraint> Constraint::tryParse(std::string_view text) {
             } else if (ch == '>' || ch == '<' || ch == '=' || ch == '^' || ch == '~') {
                 ++i;
             }
-            // Skip optional spaces between operator and version
             if (i > start) {
                 while (i < clauseStr.size() && (clauseStr[i] == ' ' || clauseStr[i] == '\t')) ++i;
                 std::size_t vStart = i;

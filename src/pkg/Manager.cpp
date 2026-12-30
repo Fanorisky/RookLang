@@ -329,9 +329,8 @@ public:
             validateFrozenPreconditions();
         }
 
-        // Fixed-point single-version resolution loop:
-        // In almost all graphs (including diamonds), 1 or 2 passes converge immediately.
-        // Upper bound prevents infinite oscillation on pathological graphs.
+        // Picking another version can add requirements, so start over until nothing changes. The bound
+        // stops graphs that never settle.
         for (int iteration = 0; iteration < 32; ++iteration) {
             requirements_.clear();
             nodes_.clear();
@@ -342,7 +341,6 @@ public:
             visitingStack_.clear();
             visitState_.clear();
 
-            // Seed root requirements and traverse graph DFS in deterministic sorted alias order
             bool needsReconverge = false;
             expandDependencies(
                 /*ownerId=*/"",
@@ -384,7 +382,6 @@ public:
             }
         }
 
-        // Build deterministic Lockfile representation for all resolved Git packages
         graph.lockfile.lockfileVersion = kLockfileVersion;
         for (const auto& [alias, decl] : rootManifest_.dependencies) {
             if (decl.locator.isGit()) {
@@ -408,7 +405,6 @@ public:
             graph.lockfile.packages.emplace(lp.id, std::move(lp));
         }
 
-        // Step 9 & 10: Static compiler admission in bottom-up topological order (leaves first!)
         if (runAdmission_) {
             runBottomUpCompilerAdmission(graph);
         }
@@ -428,13 +424,11 @@ private:
     Manifest rootManifest_;
     ManifestRole rootRole_ = ManifestRole::RootProject;
 
-    // Accumulated requirements per canonical Git ID across passes
+    // All by canonical ID, and kept between passes.
     std::map<std::string, std::vector<RequirementRecord>> requirements_;
-    // Selected candidate per canonical Git ID across passes
     std::map<std::string, ChosenCandidate> chosenGit_;
-    // Remote refs memoization within a single solve operation
     std::map<std::string, RemoteRefs> remoteRefsMemo_;
-    // Checked-out package memoization (canonicalId + "@" + commitSha -> CachedPackage)
+    // By canonical ID, "@" and commit.
     std::map<std::string, CachedPackage> checkoutMemo_;
 
     std::map<std::string, ResolvedNode> nodes_;
@@ -458,7 +452,6 @@ private:
         }
         if (!existingLock_.has_value()) return;
 
-        // Check exact root Git dependency map correspondence against rook.lock
         std::map<std::string, LockedRootDep> expectedRoot;
         for (const auto& [alias, decl] : rootManifest_.dependencies) {
             if (decl.locator.isGit()) {
@@ -478,7 +471,6 @@ private:
     void validateFrozenGraphMatchesLock() const {
         if (!existingLock_.has_value()) return;
 
-        // Every resolved Git node must exist in existingLock_ with identical commit, integrity, and deps
         std::size_t gitNodeCount = 0;
         for (const auto& [id, node] : nodes_) {
             if (node.isLocal) continue;
@@ -554,7 +546,7 @@ private:
                     }
                 } else {
                     if (cand.revSummary != rev.tag) {
-                        // Also check if remote tag resolves to exact same commitSha
+                        // Two tags can name one commit.
                         auto refsIt = remoteRefsMemo_.find(cand.canonicalId);
                         if (refsIt == remoteRefsMemo_.end()) return false;
                         auto tagIt = refsIt->second.tags.find(rev.tag);
@@ -594,16 +586,13 @@ private:
         const std::string ownerRepo = firstLoc.repoSlug();
         const std::string canonicalSrc = firstLoc.canonicalSource();
 
-        // 1. Check if existing rook.lock already locks a valid entry satisfying ALL requirements!
-        //    CRITICAL for mutable Git tag protection: never re-resolve mutable tags upstream
-        //    when rook.lock already satisfies the constraint!
+        // Tags can move upstream, so a lock that still fits always wins.
         if (shouldUseLockFor(canonicalId)) {
             const auto* locked = existingLock_->findPackage(canonicalId);
             if (locked) {
                 bool allLockedOk = true;
                 for (const auto& r : reqs) {
                     if (!Lockfile::satisfiesRevision(*locked, r.locator.revision)) {
-                        // Also allow SemVer constraint matching locked->version or ExactTag matching locked->version
                         const auto& rev = r.locator.revision;
                         bool ok = false;
                         if (rev.kind == RevisionKind::ExactTag && rev.tagVersion.has_value() &&
@@ -653,7 +642,6 @@ private:
                            {{"package", ownerRepo}});
         }
 
-        // 2. Classify all requirements on this canonical package
         std::optional<std::string> requiredSha;
         std::vector<std::string> exactTags;
         std::vector<Constraint> constraints;
@@ -687,10 +675,10 @@ private:
             }
         }
 
-        // Pure single CommitSha with zero tags or SemVer constraints -> no ls-remote needed!
+        // A lone commit needs no ls-remote.
         if (requiredSha.has_value() && exactTags.empty() && constraints.empty() &&
             !hasDefaultLatest) {
-            // Verify commit availability if offline via resolveRevision
+            // Fails offline if the commit is not in the cache.
             (void)cache_.resolveRevision(canonicalId, ownerRepo, reqs.front().locator.revision,
                                          opts_.offline);
             ChosenCandidate cand;
@@ -702,10 +690,8 @@ private:
             return cand;
         }
 
-        // Otherwise inspect remote tags via `git ls-remote` (online; throws RPKG010 if offline)
         const RemoteRefs& refs = getRemoteRefs(canonicalId, ownerRepo);
 
-        // If exact tags are requested, resolve them in refs.tags
         std::optional<std::string> tagCommit;
         std::optional<Version> tagSemver;
         std::string chosenTag;
@@ -736,10 +722,8 @@ private:
 
         if (requiredSha.has_value() || tagCommit.has_value()) {
             const std::string finalSha = requiredSha.value_or(*tagCommit);
-            // If there are also SemVer constraints, verify compatibility!
             std::optional<Version> matchedVer = tagSemver;
             if (!matchedVer.has_value()) {
-                // Check if any SemVer tag in remote points to finalSha
                 for (const auto& [tName, tSha] : refs.tags) {
                     if (tSha == finalSha) {
                         if (auto v = tryParseTagVersion(tName)) {
@@ -780,7 +764,6 @@ private:
             return cand;
         }
 
-        // Pure SemVer constraints and/or DefaultLatestRelease:
         struct TagEntry {
             Version ver;
             std::string tag;
@@ -995,7 +978,6 @@ private:
                                                      canonicalDir.string(), true);
         fs::path entryFile = depManifest.validateEntryOnDisk(canonicalDir, canonicalDir.string());
 
-        // Check local vs local or local vs remote identity collisions by declared name
         if (auto gitIt = gitNamesToId_.find(depManifest.name); gitIt != gitNamesToId_.end()) {
             throw PkgError(ErrorCode::RPKG007,
                            "Conflicting local and remote packages declaring name '" +
@@ -1056,12 +1038,11 @@ private:
             ChosenCandidate selected = selectCandidateForGitPackage(canonicalId, allReqsForId);
             chosenIt = chosenGit_.emplace(canonicalId, std::move(selected)).first;
         } else if (!candidateSatisfiesAll(chosenIt->second, allReqsForId)) {
-            // Re-solve across ALL collected requirements for this canonical package!
             ChosenCandidate updated = selectCandidateForGitPackage(canonicalId, allReqsForId);
             const bool changed = (updated.commitSha != chosenIt->second.commitSha);
             chosenIt->second = std::move(updated);
             if (changed && nodes_.contains(canonicalId)) {
-                // Previously expanded node for canonicalId used a different version; trigger clean re-pass!
+                // Its dependencies came from the other version.
                 needsReconverge = true;
                 return;
             }
@@ -1085,16 +1066,13 @@ private:
 
         const ChosenCandidate cand = chosenIt->second;
 
-        // Steps 1-2: Checkout verified immutable commit tree from PackageCache
         CachedPackage cached = checkoutChosen(cand);
 
-        // Steps 3-8: Strict manifest, schema, type=="library", entry containment, SemVer, and "rook" check!
         Manifest pkgManifest = Manifest::loadFromDir(cached.pkgDir, ManifestRole::GitLibrary,
                                                      cand.ownerRepo, false);
         fs::path canonicalEntry = pkgManifest.validateEntryOnDisk(cached.pkgDir, cand.ownerRepo);
         requirePackageName(decl.locator, pkgManifest);
 
-        // Check local vs remote identity collision
         if (auto locIt = localNamesToId_.find(pkgManifest.name); locIt != localNamesToId_.end()) {
             throw PkgError(ErrorCode::RPKG007,
                            "Conflicting local and remote packages declaring name '" +
@@ -1142,8 +1120,7 @@ private:
         graph.populateCompileOptions(baseOpts, opts_.sdkRoots);
         baseOpts.requireMain = false;
 
-        // Compile every remote library in bottom-up topological order (leaves first!)
-        // NEVER instantiate VM or execute any package code, tests, or main()!
+        // Libraries are compiled leaves first and never run, neither their tests nor main().
         for (const std::string& nodeId : graph.topologicalOrder) {
             const auto& node = graph.nodes.at(nodeId);
             if (node.isLocal) continue;
@@ -1153,7 +1130,6 @@ private:
             pkgOpts.sdkRoots = opts_.sdkRoots;
             pkgOpts.packageGraph = baseOpts.packageGraph;
             pkgOpts.nativeOwners = baseOpts.nativeOwners;
-            // Ensure stdlib roots are reachable even if compiler searches roots fallback
             pkgOpts.roots = {node.root / "src", node.root};
             pkgOpts.roots.insert(pkgOpts.roots.end(), opts_.sdkRoots.begin(), opts_.sdkRoots.end());
 
@@ -1243,10 +1219,9 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
              {"reason", "alias must be a valid Rook identifier and not a reserved keyword"}});
     }
 
-    // Classify local path vs GitHub locator relative to current working directory / projectRoot
     Locator loc = Locator::parseCliArg(spec, fs::current_path());
     if (!loc.isLocal()) {
-        // Also check relative to projectRoot in case cwd != projectRoot
+        // The command can run outside of the project folder.
         Locator relProj = Locator::parse(spec, canonicalProjectRoot);
         if (relProj.isLocal()) loc = std::move(relProj);
     }
@@ -1288,12 +1263,9 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
         loc.localPath = manifestSpec;
         loc.raw = manifestSpec;
     } else {
-        // Remote Git dependency:
-        // Step 1-2: Resolve revision first (especially DefaultLatestRelease -> highest stable SemVer tag -> ^X.Y.Z!)
         const std::string canonicalId = loc.canonicalId();
         const std::string ownerRepo = loc.repoSlug();
 
-        // Check duplicate canonical Git identity already declared in rook.json
         for (const auto& [existingAlias, existingDecl] : rootManifest.dependencies) {
             if (existingDecl.locator.isGit() &&
                 existingDecl.locator.canonicalId() == canonicalId &&
@@ -1312,7 +1284,7 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
                                   release ? std::optional(release->integrity) : std::nullopt,
                                   opts_.offline);
 
-        // Step 3-8: Validate remote package manifest BEFORE choosing default alias!
+        // The default alias comes from this manifest.
         Manifest remoteManifest = Manifest::loadFromDir(
             checkedOut.pkgDir, ManifestRole::GitLibrary, ownerRepo, false);
         (void)remoteManifest.validateEntryOnDisk(checkedOut.pkgDir, ownerRepo);
@@ -1348,16 +1320,14 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
                        {{"alias", alias}});
     }
 
-    // Stage updated manifest in memory ONLY
+    // Nothing reaches the disk until the whole graph compiled.
     Manifest candidateManifest = rootManifest;
     candidateManifest.dependencies.emplace(
         alias, DependencyDecl{alias, manifestSpec, std::move(loc)});
     const std::string manifestText = editDependency(sourceText, alias, manifestSpec);
 
-    // Re-validate full candidate manifest schema (including duplicate identity checks)
     (void)Manifest::parseJson(manifestText, ManifestRole::RootProject, canonicalProjectRoot);
 
-    // Solve full graph + run 10-step bottom-up compiler admission BEFORE touching disk!
     GraphSolver solver(cache_, opts_, existingLock, forceUpdateIds, /*updateAll=*/false,
                        /*runAdmission=*/true);
     ResolvedGraph solved =
@@ -1370,7 +1340,6 @@ void PackageManager::add(const fs::path& projectRoot, std::string_view spec,
             throw PkgError(ErrorCode::RPKG009, "Resolved lockfile differs from registry release");
     }
 
-    // Stage and atomically commit rook.json (and rook.lock when Git packages exist or rook.lock existed)
     std::vector<std::pair<std::string, std::string>> writes;
     writes.emplace_back("rook.json", manifestText);
     if (solved.needsLock() || existingLock.has_value()) {
@@ -1403,7 +1372,6 @@ void PackageManager::removeDependency(const fs::path& projectRoot,
     if (rootManifest.dependencies.contains(std::string(aliasOrName))) {
         keyToRemove = std::string(aliasOrName);
     } else {
-        // Also allow matching by canonical repo slug or repo name if unambiguous
         std::vector<std::string> matches;
         for (const auto& [alias, decl] : rootManifest.dependencies) {
             if (decl.locator.isGit() &&
@@ -1599,26 +1567,19 @@ void PackageManager::verifyPackage(const fs::path& packageRoot, std::ostream& ou
                        {{"path", packageRoot.string()}});
     }
 
-    // Steps 3-8: Strict GitLibrary manifest rules (requires rook.json, type=="library",
-    // valid SemVer version, valid identifier name, safe relative entry, compatible "rook" constraint,
-    // no local path dependencies!)
     Manifest manifest =
         Manifest::loadFromDir(canonicalRoot, ManifestRole::GitLibrary, {}, false);
     fs::path canonicalEntry = manifest.validateEntryOnDisk(canonicalRoot);
 
-    // Verify entire directory tree contains ZERO symlinks/special files and respects size/count limits
-    // (ignoring top-level .git directory so authors can verify inside a local Git checkout!)
+    // Authors run this in their checkout, so .git is left out.
     std::string treeIntegrity = hashDirectoryTree(canonicalRoot, /*ignoreTopLevelDotGit=*/true);
 
-    // Resolve all dependencies and run compiler admission on transitive dependencies
     std::optional<Lockfile> existingLock = Lockfile::tryLoadFromDir(canonicalRoot);
     GraphSolver solver(cache_, opts_, std::move(existingLock), {}, /*updateAll=*/false,
                        /*runAdmission=*/true);
     ResolvedGraph graph = solver.solve(canonicalRoot, manifest, ManifestRole::GitLibrary);
 
-    // Step 9: Run static compiler admission (`rook::compile` with `requireMain = false`) on this library!
-    // Add the library itself into packageGraph so strict dependency encapsulation & path containment
-    // inside `canonicalRoot` are enforced identically to remote package installation!
+    // The library joins the graph so that its imports are checked like those of an installed one.
     const std::string selfId = "local:" + canonicalRoot.generic_string();
     rook::CompileOptions compileOpts;
     graph.populateCompileOptions(compileOpts, opts_.sdkRoots);

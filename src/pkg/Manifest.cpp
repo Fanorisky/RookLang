@@ -112,7 +112,6 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
                                 "rook.json root must be a JSON object");
     }
 
-    // Check known fields' types and reject unexpected types cleanly
     static const std::set<std::string> allowedKeys = {
         "name", "entry", "version", "type", "rook", "dependencies", "description", "license",
         "authors", "repository", "homepage", "native", "platforms", "assets"};
@@ -138,7 +137,6 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
 
     Manifest m;
 
-    // 1. "name"
     if (!raw.contains("name") || !raw.at("name").is_string()) {
         throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
                                 "missing or non-string required field 'name'");
@@ -151,7 +149,6 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
                 "') must be a valid Rook identifier and not a reserved keyword");
     }
 
-    // 2. "entry"
     if (!raw.contains("entry") || !raw.at("entry").is_string()) {
         throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
                                 "missing or non-string required field 'entry'");
@@ -164,7 +161,6 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
                 "') must be a relative '.rook' file path strictly inside the package root");
     }
 
-    // 3. "type"
     if (raw.contains("type")) {
         if (!raw.at("type").is_string()) {
             throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
@@ -189,7 +185,6 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
                                 "missing required field \"type\": \"library\"");
     }
 
-    // 4. "version"
     if (raw.contains("version")) {
         if (!raw.at("version").is_string()) {
             throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
@@ -232,7 +227,6 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
         }
     }
 
-    // 5. "rook"
     if (raw.contains("rook")) {
         if (!raw.at("rook").is_string()) {
             throw makeManifestError(ErrorCode::RPKG002, "Invalid package manifest", repoContext,
@@ -249,7 +243,6 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
         m.rookConstraint = std::move(*parsedConstraint);
     }
 
-    // 6. "dependencies"
     if (raw.contains("dependencies")) {
         const auto& depsObj = raw.at("dependencies");
         if (!depsObj.is_object()) {
@@ -379,7 +372,7 @@ fs::path Manifest::validateEntryOnDisk(const fs::path& packageRoot,
                                 "cannot resolve canonical package root: " + packageRoot.string());
     }
 
-    // Walk every path component from canonicalRoot using lstat to reject any symlink traversal!
+    // Links could lead out of the package.
     fs::path current = canonicalRoot;
     fs::path rel(entry);
     std::size_t compCount = 0;

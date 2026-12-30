@@ -136,7 +136,6 @@ bool isValidGitRefName(std::string_view ref) noexcept {
         }
     }
 
-    // Check every slash-separated component for leading '.' or trailing '.lock'
     std::size_t pos = 0;
     while (pos <= ref.size()) {
         auto slash = ref.find('/', pos);
@@ -247,7 +246,6 @@ Locator Locator::parse(std::string_view spec,
         throw invalidLocatorError(spec, "locator must not start with '-'");
     }
 
-    // Explicit local path forms: ".", "..", "./...", "../...", "/..."
     if (spec == "." || spec == ".." || spec.starts_with("./") || spec.starts_with("../") ||
         spec.starts_with('/')) {
         Locator loc;
@@ -257,7 +255,7 @@ Locator Locator::parse(std::string_view spec,
         return loc;
     }
 
-    // Reject dangerous / unsupported schemes before filesystem probing
+    // Before anything looks at the disk.
     if (spec.find("::") != std::string_view::npos || startsWithCaseInsensitive(spec, "http://") ||
         startsWithCaseInsensitive(spec, "ssh://") || startsWithCaseInsensitive(spec, "git://") ||
         startsWithCaseInsensitive(spec, "file://") || startsWithCaseInsensitive(spec, "git@")) {
@@ -265,7 +263,6 @@ Locator Locator::parse(std::string_view spec,
                                   "unsupported repository transport or URL scheme (only GitHub HTTPS/shorthand and local paths are supported)");
     }
 
-    // Check plain relative directory path if caller provided a base directory
     if (localCheckBase.has_value()) {
         const bool hasGitPrefix = startsWithCaseInsensitive(spec, "github:") ||
                                   startsWithCaseInsensitive(spec, "https://") ||
@@ -333,7 +330,6 @@ Locator Locator::parseGitLocator(std::string_view spec) {
     } else if (startsWithCaseInsensitive(body, "github:")) {
         body.remove_prefix(std::string_view("github:").size());
     } else if (body.find(':') != std::string_view::npos) {
-        // Check if ':' is only inside @revision (still illegal in git refs and semver)
         auto colon = body.find(':');
         auto at = body.find('@');
         if (at == std::string_view::npos || colon < at) {
@@ -366,7 +362,6 @@ Locator Locator::parseGitLocator(std::string_view spec) {
             throw invalidLocatorError(spec, "a package name after '#' requires an exact commit");
     }
 
-    // Disallow query strings or whitespace in repoPart
     if (repoPart.find_first_of(" \t?#") != std::string_view::npos) {
         throw invalidLocatorError(spec, "invalid characters in repository path");
     }
@@ -381,7 +376,6 @@ Locator Locator::parseGitLocator(std::string_view spec) {
     if (repoName.size() >= 4 && repoName.substr(repoName.size() - 4) == ".git") {
         repoName.remove_suffix(4);
     }
-    // Reject double .git suffix like foo.git.git if someone tried smuggling, or validate strictly:
     if (!isValidOwnerOrRepo(ownerPart)) {
         throw invalidLocatorError(spec, "invalid repository owner '" + std::string(ownerPart) + "'");
     }

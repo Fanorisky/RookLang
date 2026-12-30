@@ -176,7 +176,6 @@ GitResult runGitProcess(const std::vector<std::string>& gitArgs, bool allowFileP
     }
 
     if (pid == 0) {
-        // Child process: isolate stdin, stdout, stderr, and git environment
         int devNull = ::open("/dev/null", O_RDONLY);
         if (devNull >= 0) {
             (void)::dup2(devNull, STDIN_FILENO);
@@ -446,7 +445,6 @@ void removeTreeForcibly(const fs::path& target) noexcept {
         return;
     }
     if (!fs::exists(target, ec)) return;
-    // Ensure owner write permissions on directories before removal
     if (fs::is_directory(target, ec)) {
         fs::permissions(target, fs::perms::owner_all, fs::perm_options::add, ec);
         for (fs::recursive_directory_iterator it(target, fs::directory_options::none, ec), end;
@@ -861,8 +859,7 @@ std::string PackageCache::resolveRemoteUrl(std::string_view ownerRepo,
         }
     }
 
-    // Case-insensitive directory fallback on case-sensitive Linux filesystems
-    // so GitHub case-insensitive owner/repo deduplication works seamlessly with local git fixtures.
+    // GitHub ignores the case of owners and repos, Linux does not.
     if (auto ownerDir = findCaseInsensitiveChildDir(localBase, owner)) {
         if (auto repoGitDir = findCaseInsensitiveChildDir(*ownerDir, repoStr + ".git")) {
             return "file://" + repoGitDir->generic_string();
@@ -1032,7 +1029,7 @@ ResolvedRevision PackageCache::resolveRevision(std::string_view canonicalId,
 
     auto isBetterSameVersionTag = [](std::string_view candidateTag,
                                      std::string_view currentTag) noexcept {
-        // Deterministically prefer standard 'v'-prefixed tag if both "1.0.0" and "v1.0.0" exist
+        // Prefer "v1.0.0" if "1.0.0" exists, too.
         const bool candV = !candidateTag.empty() && candidateTag.front() == 'v';
         const bool curV = !currentTag.empty() && currentTag.front() == 'v';
         if (candV != curV) return candV;
@@ -1058,7 +1055,6 @@ ResolvedRevision PackageCache::resolveRevision(std::string_view canonicalId,
         return ResolvedRevision{best->sha, best->version, best->tag};
     }
 
-    // RevisionKind::SemverConstraint
     const Constraint constraint =
         rev.constraint.has_value() ? *rev.constraint : Constraint::parse(rev.raw, ErrorCode::RPKG006);
 
@@ -1172,7 +1168,7 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
             }
         }
 
-        // Store directory or receipt was tampered/corrupted — purge immediately!
+        // Someone changed the files. Fetch them again.
         storeWasCorrupted = true;
         removeTreeForcibly(entryDir);
     }
@@ -1189,7 +1185,6 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
         bool allowFile = false;
         std::string remoteUrl = resolveRemoteUrl(ownerRepo, &allowFile);
 
-        // 1. Fast shallow fetch of the exact 40-hex commit SHA
         auto shallowRes = runGitProcess(
             {"--git-dir=" + bareDir.string(), "fetch", "--quiet", "--no-tags", "--depth=1", "--",
              remoteUrl, sha},
@@ -1199,8 +1194,7 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
             return;
         }
 
-        // 2. Fallback: fetch all heads and tags (needed if commit is an ancestor of a branch/tag
-        //    on a server that doesn't advertise unadvertised SHA-1 fetch directly).
+        // Some servers refuse to send a commit by its hash.
         auto fullRes = runGitProcess({"--git-dir=" + bareDir.string(), "fetch", "--quiet", "--",
                                       remoteUrl, "+refs/heads/*:refs/remotes/origin/*",
                                       "+refs/tags/*:refs/tags/*"},
@@ -1262,7 +1256,6 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
                             {"reason", "run without --offline to populate cache"}});
         }
         if (!storeWasCorrupted && !expectedIntegrity.has_value()) {
-            // Unextracted bare object without an integrity receipt in offline mode
             throw PkgError(ErrorCode::RPKG010, "Extracted package store entry missing in offline cache",
                            {{"repository", std::string(ownerRepo)}, {"commit", sha}});
         }
@@ -1355,8 +1348,7 @@ CachedPackage PackageCache::checkoutCommit(std::string_view canonicalId,
     };
 
     if (!offline && bundle.empty() && storeWasCorrupted) {
-        // If bareDir was also damaged alongside the store, allow one clean re-fetch of bareDir
-        // (except on deterministic security/tree rejections RPKG003 / RPKG011).
+        // The mirror can be damaged, too, so fetch it once more. A rejected tree stays rejected.
         try {
             return extractAndCommit();
         } catch (const PkgError& e) {

@@ -118,7 +118,6 @@ void testDiagnostics() {
 }
 
 void testSemver() {
-    // Valid strict SemVer 2.0.0
     auto v = parseVersion("1.2.3-alpha.1+build.45");
     check(v.major == 1 && v.minor == 2 && v.patch == 3, "version core fields");
     check(v.isPrerelease(), "isPrerelease");
@@ -131,7 +130,6 @@ void testSemver() {
     check(tv.major == 1 && tv.minor == 2 && tv.patch == 3, "tag parser accepts v1.2.3");
     check(parseTagVersion("1.2.3") == tv, "tag parser accepts 1.2.3");
 
-    // Reject invalid SemVer forms
     for (std::string_view bad :
          {"", "1", "1.2", "01.2.3", "1.02.3", "1.2.03", "1.2.3-", "1.2.3+", "1.2.3-01",
           "1.2.3..4", "-1.0.0", "1.2.3-alpha..1"}) {
@@ -139,7 +137,7 @@ void testSemver() {
     }
     expectPkgError([] { parseVersion("01.0.0"); }, ErrorCode::RPKG002, "leading zero major");
 
-    // SemVer 2.0.0 precedence specification chain:
+    // The chain from the SemVer spec:
     // 1.0.0-alpha < 1.0.0-alpha.1 < 1.0.0-alpha.beta < 1.0.0-beta < 1.0.0-beta.2
     // < 1.0.0-beta.11 < 1.0.0-rc.1 < 1.0.0
     std::vector<Version> ordered = {
@@ -205,7 +203,6 @@ void testSemver() {
     check(star.matches(parseVersion("0.0.1")), "* matches 0.0.1");
     check(star.matches(parseVersion("99.0.0")), "* matches 99.0.0");
 
-    // Highest version selection & multi-constraint intersection
     std::vector<Version> pool = {
         parseVersion("1.0.0"),
         parseVersion("1.2.0"),
@@ -234,7 +231,6 @@ void testSemver() {
 }
 
 void testLocator() {
-    // Canonicalization across all supported GitHub locator spellings
     const std::string expectedId = "github:fanorisky/rook-noise";
     for (std::string_view spelling : {
              "Fanorisky/rook-noise",
@@ -253,7 +249,6 @@ void testLocator() {
               "default revision kind for " + std::string(spelling));
     }
 
-    // Exact tag vs SemVer constraint vs 40-hex commit SHA
     auto tagLoc = Locator::parseGitLocator("Fanorisky/rook-noise@v1.0.0");
     check(tagLoc.revision.kind == RevisionKind::ExactTag, "@v1.0.0 is ExactTag");
     check(tagLoc.revision.tag == "v1.0.0", "ExactTag tag == v1.0.0");
@@ -282,7 +277,6 @@ void testLocator() {
     check(shaLoc.revision.kind == RevisionKind::CommitSha, "40-hex is CommitSha");
     check(shaLoc.revision.commitSha == sha, "commitSha preserved");
 
-    // Local paths
     for (std::string_view lp : {"./util", "../util", "/tmp/some_local_pkg"}) {
         auto loc = Locator::parse(lp);
         check(loc.isLocal(), "isLocal for " + std::string(lp));
@@ -293,7 +287,6 @@ void testLocator() {
     check(Locator::parseCliArg("existing_dir", td.path).isLocal(),
           "existing plain directory resolves as LocalPath");
 
-    // Library name derivation
     check(deriveLibraryName("rook-noise") == "noise", "rook-noise -> noise");
     check(deriveLibraryName("rook_math") == "math", "rook_math -> math");
     check(deriveLibraryName("hello") == "hello", "hello -> hello");
@@ -346,7 +339,6 @@ void testSha256AndDirectoryTreeHash() {
     writeFile(d1.path / "rook.json", "{\"name\":\"demo\",\"entry\":\"src/lib.rook\"}\n");
     writeFile(d1.path / "src/sub/helper.rook", "fn h() -> Int { return 2 }\n");
 
-    // Create in reverse order in d2
     writeFile(d2.path / "src/sub/helper.rook", "fn h() -> Int { return 2 }\n");
     writeFile(d2.path / "rook.json", "{\"name\":\"demo\",\"entry\":\"src/lib.rook\"}\n");
     writeFile(d2.path / "src/lib.rook", "namespace demo\nfn v() -> Int { return 1 }\n");
@@ -356,19 +348,16 @@ void testSha256AndDirectoryTreeHash() {
     check(isValidIntegrityHash(h1), "valid integrity hash format: " + h1);
     check(h1 == h2, "deterministic directory tree hash across creation orders");
 
-    // Single-byte content mutation changes tree hash
     writeFile(d2.path / "src/sub/helper.rook", "fn h() -> Int { return 3 }\n");
     auto h3 = hashDirectoryTree(d2.path);
     check(h1 != h3, "content mutation changes directory tree hash");
 
-    // Symlink inside package tree MUST be rejected with RPKG003!
     createSymlink("../outside.rook", d1.path / "src/bad_link.rook");
     expectPkgError([&] { hashDirectoryTree(d1.path); }, ErrorCode::RPKG003,
                    "hashDirectoryTree must reject symlinks with RPKG003");
 }
 
 void testManifestParsingValidationAndSerialization() {
-    // Valid GitLibrary manifest
     const std::string validLibJson = R"({
   "name": "noise",
   "version": "1.2.3",
@@ -391,13 +380,11 @@ void testManifestParsingValidationAndSerialization() {
           "git dependency canonicalId");
     check(m.dependencies.at("util").locator.isLocal(), "local dependency isLocal");
 
-    // Toolchain compatibility check
     m.checkToolchainCompatibility("1.0.0");
     m.checkToolchainCompatibility("1.5.2");
     expectPkgError([&] { m.checkToolchainCompatibility("2.0.0"); }, ErrorCode::RPKG004,
                    "toolchain version 2.0.0 must violate ^1.0.0");
 
-    // Deterministic serialization round-trip
     auto serialized1 = m.toJsonString();
     check(!serialized1.empty() && serialized1.back() == '\n', "manifest JSON ends with newline");
     auto reparsed = Manifest::parseJson(serialized1, ManifestRole::GitLibrary);
@@ -461,11 +448,10 @@ void testManifestParsingValidationAndSerialization() {
     auto legacyLocal = Manifest::parseJson(legacyJson, ManifestRole::LocalDependency);
     check(legacyLocal.name == "legacy_util" && !legacyLocal.hasGitDependencies(),
           "legacy local manifest allowed");
-    // Same JSON MUST be rejected for GitLibrary (missing type="library" & version)
+    // A Git library needs both.
     expectPkgError([&] { Manifest::parseJson(legacyJson, ManifestRole::GitLibrary); },
                    ErrorCode::RPKG002, "GitLibrary requires explicit type and version");
 
-    // Invalid manifest cases -> RPKG002
     for (std::string_view badJson : {
              std::string_view("{ broken json "),
              std::string_view("[]"),
@@ -479,7 +465,6 @@ void testManifestParsingValidationAndSerialization() {
                        ErrorCode::RPKG002, "reject bad GitLibrary manifest: " + std::string(badJson));
     }
 
-    // LocalDependency explicitly marked "type": "application" must be rejected (RPKG002)
     expectPkgError(
         [] {
             Manifest::parseJson(
@@ -488,7 +473,6 @@ void testManifestParsingValidationAndSerialization() {
         },
         ErrorCode::RPKG002, "LocalDependency rejects application type");
 
-    // Missing rook.json on disk -> RPKG001; escaped/missing entry on disk -> RPKG003
     TempDir pkgDir("rook_manifest_disk");
     expectPkgError([&] { Manifest::loadFromDir(pkgDir.path, ManifestRole::GitLibrary); },
                    ErrorCode::RPKG001, "missing rook.json throws RPKG001");
@@ -506,7 +490,6 @@ void testManifestParsingValidationAndSerialization() {
     expectPkgError([&] { Manifest::loadFromDir(pkgDir.path, ManifestRole::GitLibrary); },
                    ErrorCode::RPKG003, "missing entry throws RPKG003");
 
-    // Symlink entry escaping package root -> RPKG003
     TempDir outsideDir("rook_outside_target");
     writeFile(outsideDir.path / "secret.rook", "fn s() -> Int { return 9 }\n");
     fs::create_directories(pkgDir.path / "src");
@@ -543,7 +526,6 @@ void testLockfileParsingValidationAndSerialization() {
         .dependencies = {{"math", "github:dev/math"}},
     };
 
-    // Deterministic JSON serialization and lossless round-trip
     auto json1 = lf.toJsonString();
     check(!json1.empty() && json1.back() == '\n', "lockfile ends with newline");
     auto parsed = Lockfile::parseJson(json1);
@@ -552,7 +534,6 @@ void testLockfileParsingValidationAndSerialization() {
     check(parsed.packages == lf.packages, "lockfile packages preserved");
     check(parsed.toJsonString() == json1, "lockfile deterministic serialization stability");
 
-    // satisfiesRevision check (mutable tag protection helper)
     const auto* mathPkg = parsed.findPackage("github:dev/math");
     check(mathPkg != nullptr, "findPackage github:dev/math");
     auto caret1 = Locator::parseGitLocator("github:dev/math@^1.0.0");
@@ -566,7 +547,6 @@ void testLockfileParsingValidationAndSerialization() {
     check(Lockfile::satisfiesRevision(*mathPkg, shaMatch.revision),
           "locked commit satisfies exact SHA40");
 
-    // Reject malformed / tampered lockfiles with RPKG009
     for (std::string_view badLock : {
              std::string_view("{ broken "),
              std::string_view(R"({"lockfileVersion": 99, "root": {}, "packages": []})"),
@@ -576,7 +556,6 @@ void testLockfileParsingValidationAndSerialization() {
                        "reject malformed lockfile: " + std::string(badLock));
     }
 
-    // Atomic file staging helper
     TempDir projDir("rook_atomic_commit");
     atomicCommitProjectFiles(projDir.path, {{"rook.json", "{\"name\":\"a\",\"entry\":\"main.rook\"}\n"},
                                             {"rook.lock", json1}});

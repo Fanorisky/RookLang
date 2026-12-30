@@ -254,7 +254,6 @@ def assert_err_code(proc, code: str, *substrings: str):
 def scenario_01_valid_library_lifecycle():
     with tempfile.TemporaryDirectory(prefix="rook_s01_") as raw:
         sb = Sandbox(Path(raw))
-        # Author library via `rook new rook-noise --lib`
         sb.rook("new", "rook-noise", "--lib")
         lib_dir = sb.work / "rook-noise"
         manifest = json.loads((lib_dir / "rook.json").read_text(encoding="utf-8"))
@@ -263,11 +262,9 @@ def scenario_01_valid_library_lifecycle():
         assert manifest["version"] == "1.0.0", manifest
         assert manifest["entry"] == "src/lib.rook", manifest
 
-        # Default template passes `rook test` and `rook package verify`
         sb.rook("test", cwd=lib_dir)
         sb.rook("package", "verify", cwd=lib_dir)
 
-        # Add internal module + public API and re-verify
         (lib_dir / "src/kernel.rook").write_text(
             "namespace kernel\nfn mix(x: Int) -> Int { return x * 7 + 3 }\n",
             encoding="utf-8",
@@ -282,7 +279,6 @@ def scenario_01_valid_library_lifecycle():
         sb.rook("package", "verify", cwd=lib_dir)
         sha_v1 = sb.host.publish_dir("Fanorisky", "rook-noise", lib_dir, tag="v1.0.0", annotated=True)
 
-        # Test all install forms: default, @v1.0.0, @^1.0.0, --as alias, @sha40, https URL
         cases = [
             ("app_default", ["add", "Fanorisky/rook-noise"], "noise", "noise.sample(5)"),
             ("app_tag", ["add", "Fanorisky/rook-noise@v1.0.0"], "noise", "noise.sample(5)"),
@@ -331,7 +327,6 @@ def scenario_01_valid_library_lifecycle():
         sb.rook("remove", "noise", cwd=meta_dir)
         assert meta_path.read_bytes() == text.encode("utf-8")
 
-        # Also test `rook remove` removing a Git dependency cleanly
         rm_dir = sb.work / "app_alias"
         sb.rook("remove", "sfx", cwd=rm_dir)
         rm_manifest = json.loads((rm_dir / "rook.json").read_text(encoding="utf-8"))
@@ -383,7 +378,7 @@ def scenario_03_missing_rook_json_and_untagged():
         p1 = sb.rook("add", "emptyorg/notes-only@v0.1.0", cwd=app_dir, expect_ok=False)
         assert_err_code(p1, "RPKG001", "missing rook.json")
 
-        # Default policy must reject repos with no SemVer tags rather than silently floating on HEAD
+        # Without version tags there is nothing to pin.
         p2 = sb.rook("add", "emptyorg/untagged-lib", cwd=app_dir, expect_ok=False)
         assert_err_code(p2, "RPKG006")
 
@@ -423,7 +418,6 @@ def scenario_04_invalid_manifests():
             assert_err_code(p, "RPKG002")
             assert (app_dir / "rook.json").read_bytes() == before
 
-        # `rook package verify` on an application project must also reject with RPKG002
         p_verify = sb.rook("package", "verify", cwd=app_dir, expect_ok=False)
         assert_err_code(p_verify, "RPKG002")
 
@@ -431,14 +425,14 @@ def scenario_04_invalid_manifests():
 def scenario_05_missing_escaped_entry_symlinks_submodules():
     with tempfile.TemporaryDirectory(prefix="rook_s05_") as raw:
         sb = Sandbox(Path(raw))
-        # 5a: Missing entry file
+        # Missing entry file
         sb.host.publish_files(
             "badentry",
             "missing-entry",
             {"rook.json": make_lib_manifest("missing_entry", entry="src/does_not_exist.rook")},
             tag="v1.0.0",
         )
-        # 5b: Escaped entry path (`../outside.rook`)
+        # Entry outside of the package
         sb.host.publish_files(
             "badentry",
             "escaped-entry",
@@ -448,7 +442,7 @@ def scenario_05_missing_escaped_entry_symlinks_submodules():
             },
             tag="v1.0.0",
         )
-        # 5c: Symlink in Git tree (mode 120000)
+        # Symlink
         sb.host.publish_special_index_entry(
             "badentry",
             "has-symlink",
@@ -461,7 +455,7 @@ def scenario_05_missing_escaped_entry_symlinks_submodules():
             entry_path="src/evil_link.rook",
             tag="v1.0.0",
         )
-        # 5d: Submodule / gitlink in Git tree (mode 160000)
+        # Submodule
         dummy_sha = "0123456789abcdef0123456789abcdef01234567"
         sb.host.publish_special_index_entry(
             "badentry",
@@ -516,8 +510,7 @@ def scenario_06_invalid_source_and_zero_code_execution():
             },
             tag="v1.0.0",
         )
-        # Valid library whose main() and test block contain infinite loops + false assertions.
-        # Static compiler admission MUST type-check without executing a single instruction!
+        # Running anything of this library would never end.
         side_effect_files = {
             "rook.json": make_lib_manifest("inert_lib"),
             "src/lib.rook": (
@@ -533,7 +526,6 @@ def scenario_06_invalid_source_and_zero_code_execution():
             target = inert_local / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8")
-        # `rook package verify` must also NOT execute main() or tests
         sb.rook("package", "verify", cwd=inert_local, timeout=15)
         sb.host.publish_dir("goodcode", "inert-lib", inert_local, tag="v1.0.0")
 
@@ -548,7 +540,6 @@ def scenario_06_invalid_source_and_zero_code_execution():
             assert (app_dir / "rook.json").read_bytes() == before
             assert not (app_dir / "rook.lock").exists()
 
-        # Installing inert-lib finishes immediately without executing infinite loops
         sb.rook("add", "goodcode/inert-lib@v1.0.0", cwd=app_dir, timeout=15)
         (app_dir / "src/main.rook").write_text(
             "import inert_lib\nfn main() { print(inert_lib.safe_value()) }\n",
@@ -674,7 +665,6 @@ def scenario_08_valid_transitive_diamond_and_encapsulation():
         app_dir = sb.work / "mygame"
         sb.rook("add", "dev/physics@v2.0.0", cwd=app_dir)
 
-        # Verify single-version deterministic resolution to math 1.2.0 (highest matching ^1.0.0 & ^1.1.0)
         lock = json.loads((app_dir / "rook.lock").read_text(encoding="utf-8"))
         lock_str = json.dumps(lock)
         assert lock_str.count('"github:dev/math"') >= 1
@@ -696,7 +686,7 @@ def scenario_08_valid_transitive_diamond_and_encapsulation():
         )
         assert sb.rook("run", cwd=app_dir).stdout == "252\n"
 
-        # Strict encapsulation: mygame did NOT declare `geometry`, so `import geometry` must fail!
+        # A dependency of a dependency is not ours to import.
         (app_dir / "src/main.rook").write_text(
             "import geometry\nfn main() { print(geometry.area(2, 2)) }\n",
             encoding="utf-8",
@@ -829,7 +819,7 @@ def scenario_12_mutable_git_tag_protection_and_update():
         )
         assert sb.rook("run", cwd=app_dir).stdout == "111\n"
 
-        # Upstream maintainer force-moves tag v1.0.0 to commit B (val() == 222)!
+        # Move the tag to another commit.
         sha_b = sb.host.publish_followup_commit(
             "dev",
             "mutable-lib",
@@ -842,7 +832,6 @@ def scenario_12_mutable_git_tag_protection_and_update():
         )
         assert sha_a != sha_b
 
-        # Clone project into a fresh directory with a completely EMPTY cache
         cold_cache = sb.tmp / "cold_cache"
         cold_cache.mkdir()
         clone_dir = sb.work / "app_clone"
@@ -854,14 +843,13 @@ def scenario_12_mutable_git_tag_protection_and_update():
         out_frozen = sb.rook("run", cwd=clone_dir, env_extra={"ROOK_PKG_CACHE": str(cold_cache)}).stdout
         assert out_frozen == "111\n", f"Mutable tag leaked into frozen install: {out_frozen!r}"
 
-        # Plain `rook install` on cold cache must ALSO obey rook.lock commit A, never commit B
+        # An empty cache must still get the locked commit.
         cold_cache_2 = sb.tmp / "cold_cache_2"
         cold_cache_2.mkdir()
         sb.rook("install", cwd=clone_dir, env_extra={"ROOK_PKG_CACHE": str(cold_cache_2)})
         out_install = sb.rook("run", cwd=clone_dir, env_extra={"ROOK_PKG_CACHE": str(cold_cache_2)}).stdout
         assert out_install == "111\n", f"Mutable tag leaked into rook install: {out_install!r}"
 
-        # Now publish v1.1.0 (val() == 333) and verify explicit `rook update` upgrades cleanly
         sha_c = sb.host.publish_followup_commit(
             "dev",
             "mutable-lib",
@@ -895,7 +883,7 @@ def scenario_13_frozen_lockfile_mismatch():
         orig_json = (app_dir / "rook.json").read_text(encoding="utf-8")
         orig_lock = (app_dir / "rook.lock").read_text(encoding="utf-8")
 
-        # 13a: Constraint drift in rook.json
+        # rook.json asks for something else
         drifted_json = orig_json.replace("^1.0.0", "^2.0.0")
         (app_dir / "rook.json").write_text(drifted_json, encoding="utf-8")
         p1 = sb.rook("install", "--frozen", cwd=app_dir, expect_ok=False)
@@ -904,9 +892,8 @@ def scenario_13_frozen_lockfile_mismatch():
         assert (app_dir / "rook.lock").read_text(encoding="utf-8") == orig_lock
         (app_dir / "rook.json").write_text(orig_json, encoding="utf-8")
 
-        # 13b: Tampered integrity digest in rook.lock
+        # Wrong digest
         tampered_lock = orig_lock.replace("sha256:", "sha256:0000", 1)
-        # Ensure exact 64-hex length replacement
         lock_obj = json.loads(orig_lock)
         tampered_str = re_replace_sha256(orig_lock)
         (app_dir / "rook.lock").write_text(tampered_str, encoding="utf-8")
@@ -914,7 +901,7 @@ def scenario_13_frozen_lockfile_mismatch():
         assert_err_code(p2, "RPKG009")
         assert (app_dir / "rook.lock").read_text(encoding="utf-8") == tampered_str
 
-        # 13c: Missing rook.lock when Git dependencies are declared
+        # No rook.lock
         (app_dir / "rook.lock").unlink()
         p3 = sb.rook("install", "--frozen", cwd=app_dir, expect_ok=False)
         assert_err_code(p3, "RPKG009")
@@ -944,7 +931,7 @@ def scenario_14_and_15_offline_hit_and_miss():
         )
         assert sb.rook("run", cwd=app_dir).stdout == "250\n"
 
-        # Scenario 14: Destroy upstream Git host completely -> offline install + build succeed!
+        # The Git host is gone.
         remove_tree(sb.host.root)
         dead_env = {"ROOK_GITHUB_BASE": (sb.tmp / 'deleted_upstream').as_uri()}
         offline_copy = sb.work / "offline_copy"
@@ -961,7 +948,6 @@ def scenario_14_and_15_offline_hit_and_miss():
                            else offline_copy / "out/app.rbc").stdout == "250\n"
         assert sb.rook("run", "--offline", cwd=offline_copy, env_extra=dead_env).stdout == "250\n"
 
-        # Scenario 15: Empty cache + --offline -> RPKG010 with zero network/remote git calls
         empty_cache = sb.tmp / "empty_cache"
         empty_cache.mkdir()
         miss_env = {
@@ -998,12 +984,11 @@ def scenario_16_corrupt_cached_package():
         )
         assert sb.rook("run", cwd=app_dir).stdout == "42\n"
 
-        # Locate cached lib.rook inside $ROOK_PKG_CACHE/store and inject malicious code
         cached_libs = list((sb.cache / "store").rglob("lib.rook"))
         assert len(cached_libs) == 1, cached_libs
         malicious = "namespace tamper_lib\nfn secret() -> Int { return 999999 }\n"
 
-        # 16a: Offline with no bare git fallback -> must reject with RPKG009, never run 999999!
+        # No mirror to recover from
         offline_cache = sb.tmp / "corrupt_offline_cache"
         shutil.copytree(sb.cache, offline_cache)
         if (offline_cache / "git").exists():
@@ -1018,7 +1003,7 @@ def scenario_16_corrupt_cached_package():
                             env_extra={"ROOK_PKG_CACHE": str(offline_cache)}, expect_ok=False)
         assert "999999" not in p_run_off.stdout
 
-        # 16a-bis: Offline WITH bare git mirror intact -> recovers authentic commit matching rook.lock!
+        # Recovers from the mirror
         offline_with_git_cache = sb.tmp / "corrupt_offline_with_git"
         shutil.copytree(sb.cache, offline_with_git_cache)
         for f in (offline_with_git_cache / "store").rglob("lib.rook"):
@@ -1030,7 +1015,7 @@ def scenario_16_corrupt_cached_package():
         sb.rook("install", "--offline", cwd=app_dir, env_extra=dead_upstream_env)
         assert sb.rook("run", "--offline", cwd=app_dir, env_extra=dead_upstream_env).stdout == "42\n"
 
-        # 16b: Online `rook install` detects tampered store file and cleanly recovers authentic 42
+        # Recovers from the host
         cached_libs[0].write_text(malicious, encoding="utf-8")
         sb.rook("install", cwd=app_dir)
         out = sb.rook("run", cwd=app_dir).stdout
@@ -1050,7 +1035,6 @@ def scenario_17_concurrent_cold_cache_installations():
             encoding="utf-8",
         )
 
-        # Prepare a completely cold shared cache and 6 independent project copies
         cold_shared_cache = sb.tmp / "shared_cold_cache"
         cold_shared_cache.mkdir()
         env = sb.env({"ROOK_PKG_CACHE": str(cold_shared_cache)})
@@ -1080,7 +1064,6 @@ def scenario_17_concurrent_cold_cache_installations():
                     f"STDOUT:\n{out}\nSTDERR:\n{err}"
                 )
 
-        # Verify every copy runs offline against the populated shared cache
         for d in copies:
             res = sb.rook("run", "--offline", cwd=d,
                           env_extra={"ROOK_PKG_CACHE": str(cold_shared_cache)})
@@ -1092,7 +1075,6 @@ def scenario_18_19_20_21_mixed_local_git_vm_native_bundle():
         sb = Sandbox(Path(raw))
         publish_diamond_graph(sb.host)
 
-        # Legacy local library WITHOUT "type" or "version"
         legacy_dir = sb.work / "legacy_util"
         (legacy_dir / "src").mkdir(parents=True)
         (legacy_dir / "rook.json").write_text(
@@ -1104,7 +1086,6 @@ def scenario_18_19_20_21_mixed_local_git_vm_native_bundle():
             encoding="utf-8",
         )
 
-        # Local directory explicitly marked as `"type": "application"` must be rejected as a dependency
         bad_local_app = sb.work / "some_app"
         sb.rook("new", "some_app")
         (bad_local_app / "rook.json").write_text(
@@ -1117,7 +1098,6 @@ def scenario_18_19_20_21_mixed_local_git_vm_native_bundle():
             encoding="utf-8",
         )
 
-        # Consumer game/application mixing local + transitive Git dependencies + assets + tests
         sb.rook("new", "mygame")
         app_dir = sb.work / "mygame"
         p_reject_app = sb.rook("add", "../some_app", cwd=app_dir, expect_ok=False)
@@ -1148,7 +1128,6 @@ def scenario_18_19_20_21_mixed_local_git_vm_native_bundle():
 
         expected_output = "score=255\n"
 
-        # Scenario 19: CastleVM check, test, run, build + castlevm, emit-c, disasm
         sb.rook("check", cwd=app_dir)
         test_out = sb.rook("test", cwd=app_dir).stdout
         assert "1 passed, 0 failed" in test_out, test_out
@@ -1162,13 +1141,11 @@ def scenario_18_19_20_21_mixed_local_git_vm_native_bundle():
         assert "Virtual" in sb.rook("disasm", rbc, cwd=app_dir).stdout or \
                len(sb.rook("disasm", rbc, cwd=app_dir).stdout) > 0
 
-        # Scenario 20: Native AOT compilation (`rook build --native`)
         native_bin = app_dir / "out/mygame_native"
         sb.rook("build", "--native", "-o", native_bin, cwd=app_dir)
         assert native_bin.is_file()
         assert sb.exec_bin(native_bin, cwd=sb.tmp).stdout == expected_output
 
-        # Scenario 21: Standalone native bundle (`rook bundle -o dist/mygame`)
         bundle_dir = app_dir / "dist/mygame"
         sb.rook("bundle", "-o", bundle_dir, cwd=app_dir)
         bundled_exe = bundle_dir / "mygame"
@@ -1262,7 +1239,6 @@ def scenario_22_failed_install_preserves_state_and_platform_diag():
             assert (app_dir / "rook.lock").read_bytes() == snap_lock
             assert sorted(x.name for x in app_dir.iterdir()) == snap_files
 
-        # Existing build & run still pass offline without re-touching upstream
         assert sb.rook("run", "--offline", cwd=app_dir).stdout == "1150\n"
 
         # Platform SDK diagnostic when importing `game` on standalone Rook CLI
