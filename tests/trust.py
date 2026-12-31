@@ -62,10 +62,10 @@ def main(rook, root):
     known, unknown = serve("known"), serve("unknown")
     urls = [f"https://localhost:{known}/", f"https://127.0.0.1:{known}/",
             f"https://localhost:{unknown}/"]
-    (root / "main.rook").write_text(SOURCE)
+    (root / "main.rk").write_text(SOURCE)
 
     def ask():
-        return subprocess.run([rook, "run", root / "main.rook", "--", *urls], check=True,
+        return subprocess.run([rook, "run", root / "main.rk", "--", *urls], check=True,
                               capture_output=True, text=True, timeout=120).stdout.splitlines()
 
     refused = "HTTP: TLS certificate: Windows does not trust the server"

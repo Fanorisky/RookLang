@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include "../source.hpp"
 #include "assets.hpp"
 #include "plugins.hpp"
 #include "rook/host.hpp"
@@ -59,7 +60,7 @@ Paths sdkPaths() {
                      data / "rook",
                      platform.empty() ? fs::path{} : lib / platform,
                      {},
-                     data / "rook-templates/game.rook",
+                     sourcePath(data / "rook-templates/game.rk"),
                      prefix / ROOK_BINDIR};
     };
     if (auto* home = std::getenv("ROOK_HOME"); home && *home) return installed(home);
@@ -134,7 +135,7 @@ Project project(fs::path input, const ProjectOptions& pkgOpts) {
         }
     } else {
         if (dir) {
-            proj.entry = root / "main.rook";
+            proj.entry = sourcePath(root / "main.rk");
             proj.name = "main";
         }
         proj.opts.sdkRoots = sdk;
@@ -171,7 +172,7 @@ void init(const fs::path& dir, const std::string& kind) {
                 "game template unavailable. Use the Rook CLI from the Castrel Engine SDK");
     }
 
-    std::string entry = library ? "src/lib.rook" : "src/main.rook";
+    std::string entry = library ? "src/lib.rk" : "src/main.rk";
     Json data = Json::object();
     data["name"] = name;
     if (library) {

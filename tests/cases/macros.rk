@@ -19,6 +19,6 @@ fn main() {
     let items: [Int] = empty()
     assert(items.length == 0, "expected type")
     let msg = log.location("ok"); let line = __LINE__
-    assert(msg == "macros.rook#${line} ok", msg)
+    assert(msg == "macros.rk#${line} ok", msg)
     print("ok")
 }

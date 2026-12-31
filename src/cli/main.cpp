@@ -59,7 +59,7 @@ Direct loading: --plugin FILE --trust-plugins   Explicit library for run, debug 
 Run options: --watch --profile --limit N --interpret --headless --frames N --assets DIR
              --input REPLAY --screenshot FILE.png --renderer NAME --render-stats
              --frozen --offline [-- ARG...]
-Without a file, Rook looks for rook.json or main.rook in the current directory.
+Without a file, Rook looks for rook.json, main.rk or main.rook in the current directory.
 )";
 }
 void api() {

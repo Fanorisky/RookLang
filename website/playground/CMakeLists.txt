@@ -14,11 +14,12 @@ file(CREATE_LINK "${json}/nlohmann" "${CMAKE_BINARY_DIR}/include/nlohmann" SYMBO
 add_compile_options(-fwasm-exceptions)
 add_link_options(-fwasm-exceptions)
 add_subdirectory("${rook}" rook EXCLUDE_FROM_ALL)
+set_target_properties(rook PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/cli")
 
 add_executable(playground main.cpp
     "${rook}/src/cli/assets.cpp"
     "${rook}/src/cli/lsp.cpp"
-    "${rook}/src/cli/members.cpp")
+    "${rook}/src/cli/names.cpp")
 target_compile_features(playground PRIVATE cxx_std_20)
 target_compile_definitions(playground PRIVATE ROOK_VERSION="playground")
 target_include_directories(playground PRIVATE "${rook}/src" "${CMAKE_BINARY_DIR}/include")
@@ -38,5 +39,5 @@ target_link_options(playground PRIVATE
     -sFORCE_FILESYSTEM
     -sEXPORTED_RUNTIME_METHODS=FS
     "SHELL:--embed-file ${rook}/lib@/lib")
-file(GLOB_RECURSE modules CONFIGURE_DEPENDS "${rook}/lib/*.rook")
+file(GLOB_RECURSE modules CONFIGURE_DEPENDS "${rook}/lib/*.rk")
 set_property(TARGET playground PROPERTY LINK_DEPENDS "${modules}")

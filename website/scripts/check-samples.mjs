@@ -12,13 +12,13 @@ let failed = 0
 
 function execute(name) {
   const [command, ...rest] = commands[name] || ['run']
-  const result = spawnSync(rook, [command, name + '.rook', ...rest], { cwd: dir, encoding: 'utf8' })
+  const result = spawnSync(rook, [command, name + '.rk', ...rest], { cwd: dir, encoding: 'utf8' })
   if (result.error) throw result.error
   return result
 }
 
 async function askServer() {
-  const server = spawn(rook, ['run', 'notes.rook'], { cwd: dir })
+  const server = spawn(rook, ['run', 'notes.rk'], { cwd: dir })
   try {
     const url = 'http://127.0.0.1:8080/notes'
     for (let tries = 0; ; tries += 1) {
@@ -36,8 +36,8 @@ async function askServer() {
   }
 }
 
-for (const file of (await readdir(dir)).filter((name) => name.endsWith('.rook')).sort()) {
-  const name = path.basename(file, '.rook')
+for (const file of (await readdir(dir)).filter((name) => name.endsWith('.rk')).sort()) {
+  const name = path.basename(file, '.rk')
   let output
   if (name === 'notes') output = await askServer()
   else {

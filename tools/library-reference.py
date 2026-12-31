@@ -1,4 +1,4 @@
-"""Write docs/library.md from lib/*.rook and `rook api`. With --check, only compare them.
+"""Write docs/library.md from lib/*.rk and `rook api`. With --check, only compare them.
 
 Usage: tools/library-reference.py ROOK [--check]
 """
@@ -98,7 +98,7 @@ def describe(text, comment, body):
 
 def reference(rook):
     listed = sorted(name for _, names in groups for name in names)
-    modules = sorted(path.stem for path in (root / "lib").glob("*.rook"))
+    modules = sorted(path.stem for path in (root / "lib").glob("*.rk"))
     assert listed == modules == sorted(about), "Add new modules to tools/library-reference.py"
     text = """# Library reference
 
@@ -110,7 +110,7 @@ Every public name of the standard library. `import json` makes a module availabl
         for name in names:
             summary, guide = about[name]
             text += f"### {name}\n\n{summary}. [Read the guide]({guide}).\n\n```rook ignore\n"
-            for item in members((root / f"lib/{name}.rook").read_text(encoding="utf-8").splitlines()):
+            for item in members((root / f"lib/{name}.rk").read_text(encoding="utf-8").splitlines()):
                 text += "\n".join(describe(*item)) + "\n"
             text += "```\n\n"
     api = subprocess.run([rook, "api"], capture_output=True, text=True, check=True).stdout

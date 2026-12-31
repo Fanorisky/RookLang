@@ -16,7 +16,7 @@ def run(*args, status=0):
 
 
 with tempfile.TemporaryDirectory(prefix="rook-case-") as tmp:
-    path = cases / (name + ".rook")
+    path = cases / (name + ".rk")
     rbc = Path(tmp) / "sample.rbc"
     executable = Path(tmp) / "sample"
     run(rook, "build", path, "-o", rbc)
@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix="rook-case-") as tmp:
             raise AssertionError(f"{command} emitted {result.stdout!r}")
     if run(executable, "--headless").stdout != "ok\n":
         raise AssertionError("optimized native result differs from the checked paths")
-    for path in sorted((cases / "reject").glob(name + "-*.rook")):
+    for path in sorted((cases / "reject").glob(name + "-*.rk")):
         expected = path.read_text().splitlines()[0].removeprefix("// ")
         err = run(rook, "check", path, status=1).stderr
         if expected not in err or path.name + ":" not in err:

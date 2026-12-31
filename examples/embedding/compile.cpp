@@ -5,7 +5,7 @@
 
 int main(int argc, char** argv) {
     if (argc < 2 || argc > 3) {
-        std::cerr << "Usage: compile_and_run main.rook [module-directory]\n";
+        std::cerr << "Usage: compile_and_run main.rk [module-directory]\n";
         return 1;
     }
     try {

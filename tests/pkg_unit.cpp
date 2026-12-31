@@ -335,24 +335,24 @@ void testSha256AndDirectoryTreeHash() {
     // Deterministic directory tree hashing independent of creation order
     TempDir d1("rook_hash_a");
     TempDir d2("rook_hash_b");
-    writeFile(d1.path / "src/lib.rook", "namespace demo\nfn v() -> Int { return 1 }\n");
-    writeFile(d1.path / "rook.json", "{\"name\":\"demo\",\"entry\":\"src/lib.rook\"}\n");
-    writeFile(d1.path / "src/sub/helper.rook", "fn h() -> Int { return 2 }\n");
+    writeFile(d1.path / "src/lib.rk", "namespace demo\nfn v() -> Int { return 1 }\n");
+    writeFile(d1.path / "rook.json", "{\"name\":\"demo\",\"entry\":\"src/lib.rk\"}\n");
+    writeFile(d1.path / "src/sub/helper.rk", "fn h() -> Int { return 2 }\n");
 
-    writeFile(d2.path / "src/sub/helper.rook", "fn h() -> Int { return 2 }\n");
-    writeFile(d2.path / "rook.json", "{\"name\":\"demo\",\"entry\":\"src/lib.rook\"}\n");
-    writeFile(d2.path / "src/lib.rook", "namespace demo\nfn v() -> Int { return 1 }\n");
+    writeFile(d2.path / "src/sub/helper.rk", "fn h() -> Int { return 2 }\n");
+    writeFile(d2.path / "rook.json", "{\"name\":\"demo\",\"entry\":\"src/lib.rk\"}\n");
+    writeFile(d2.path / "src/lib.rk", "namespace demo\nfn v() -> Int { return 1 }\n");
 
     auto h1 = hashDirectoryTree(d1.path);
     auto h2 = hashDirectoryTree(d2.path);
     check(isValidIntegrityHash(h1), "valid integrity hash format: " + h1);
     check(h1 == h2, "deterministic directory tree hash across creation orders");
 
-    writeFile(d2.path / "src/sub/helper.rook", "fn h() -> Int { return 3 }\n");
+    writeFile(d2.path / "src/sub/helper.rk", "fn h() -> Int { return 3 }\n");
     auto h3 = hashDirectoryTree(d2.path);
     check(h1 != h3, "content mutation changes directory tree hash");
 
-    createSymlink("../outside.rook", d1.path / "src/bad_link.rook");
+    createSymlink("../outside.rk", d1.path / "src/bad_link.rk");
     expectPkgError([&] { hashDirectoryTree(d1.path); }, ErrorCode::RPKG003,
                    "hashDirectoryTree must reject symlinks with RPKG003");
 }
@@ -362,7 +362,7 @@ void testManifestParsingValidationAndSerialization() {
   "name": "noise",
   "version": "1.2.3",
   "type": "library",
-  "entry": "src/lib.rook",
+  "entry": "src/lib.rk",
   "rook": "^1.0.0",
   "dependencies": {
     "math": "github:Fanorisky/rook-math@^1.0.0",
@@ -371,7 +371,7 @@ void testManifestParsingValidationAndSerialization() {
 })";
     auto m = Manifest::parseJson(validLibJson, ManifestRole::GitLibrary);
     check(m.name == "noise", "manifest name");
-    check(m.entry == "src/lib.rook", "manifest entry");
+    check(m.entry == "src/lib.rk", "manifest entry");
     check(m.version.has_value() && m.version->toString() == "1.2.3", "manifest version");
     check(m.type == std::optional<std::string>("library"), "manifest type");
     check(m.hasGitDependencies(), "hasGitDependencies true");
@@ -392,20 +392,20 @@ void testManifestParsingValidationAndSerialization() {
     check(serialized1 == serialized2, "manifest deterministic serialization stability");
 
     const auto targeted = Manifest::parseJson(
-        R"({"name":"a","entry":"src/main.rook","platforms":{"android":{"id":"org.a"}}})");
+        R"({"name":"a","entry":"src/main.rk","platforms":{"android":{"id":"org.a"}}})");
     check(targeted.platforms.at("android") == R"({"id":"org.a"})", "platform settings");
     check(Manifest::parseJson(targeted.toJsonString()).platforms == targeted.platforms,
           "platform settings round trip");
-    auto packed = Manifest::parseJson(R"({"name":"a","entry":"src/main.rook","assets":{"ogg":true}})");
+    auto packed = Manifest::parseJson(R"({"name":"a","entry":"src/main.rk","assets":{"ogg":true}})");
     check(packed.assets == R"({"ogg":true})" &&
               Manifest::parseJson(packed.toJsonString()).assets == packed.assets,
           "asset settings");
-    expectPkgError([] { Manifest::parseJson(R"({"name":"a","entry":"a.rook","assets":true})"); },
+    expectPkgError([] { Manifest::parseJson(R"({"name":"a","entry":"a.rk","assets":true})"); },
                    ErrorCode::RPKG002, "assets must be an object");
-    expectPkgError([] { Manifest::parseJson(R"({"name":"a","entry":"a.rook","platforms":[]})"); },
+    expectPkgError([] { Manifest::parseJson(R"({"name":"a","entry":"a.rk","platforms":[]})"); },
                    ErrorCode::RPKG002, "platforms must be an object");
     expectPkgError(
-        [] { Manifest::parseJson(R"({"name":"a","entry":"a.rook","platforms":{"android":1}})"); },
+        [] { Manifest::parseJson(R"({"name":"a","entry":"a.rk","platforms":{"android":1}})"); },
         ErrorCode::RPKG002, "platform settings must be an object");
 
     // Dependency edits keep every other field, its order and its spelling
@@ -425,7 +425,7 @@ void testManifestParsingValidationAndSerialization() {
   "version": "1.2.3",
   "type": "library",
   "rook": "^2.0.0",
-  "entry": "src/lib.rook"
+  "entry": "src/lib.rk"
 }
 )";
     const auto& plain = metadataJson;
@@ -444,7 +444,7 @@ void testManifestParsingValidationAndSerialization() {
           "missing dependencies object is created");
 
     // Legacy local dependency without "type" or "version" is allowed for LocalDependency / RootProject
-    const std::string legacyJson = R"({"name": "legacy_util", "entry": "src/lib.rook"})";
+    const std::string legacyJson = R"({"name": "legacy_util", "entry": "src/lib.rk"})";
     auto legacyLocal = Manifest::parseJson(legacyJson, ManifestRole::LocalDependency);
     check(legacyLocal.name == "legacy_util" && !legacyLocal.hasGitDependencies(),
           "legacy local manifest allowed");
@@ -455,11 +455,11 @@ void testManifestParsingValidationAndSerialization() {
     for (std::string_view badJson : {
              std::string_view("{ broken json "),
              std::string_view("[]"),
-             std::string_view(R"({"name": "123bad", "version": "1.0.0", "type": "library", "entry": "src/lib.rook"})"),
-             std::string_view(R"({"name": "match", "version": "1.0.0", "type": "library", "entry": "src/lib.rook"})"),
-             std::string_view(R"({"name": "app", "version": "1.0.0", "type": "application", "entry": "src/main.rook"})"),
-             std::string_view(R"({"name": "badver", "version": "not-semver", "type": "library", "entry": "src/lib.rook"})"),
-             std::string_view(R"({"name": "dup", "version": "1.0.0", "type": "library", "entry": "src/lib.rook", "dependencies": {"a": "github:Owner/Repo@^1.0.0", "b": "https://github.com/owner/repo.git@v1.0.0"}})"),
+             std::string_view(R"({"name": "123bad", "version": "1.0.0", "type": "library", "entry": "src/lib.rk"})"),
+             std::string_view(R"({"name": "match", "version": "1.0.0", "type": "library", "entry": "src/lib.rk"})"),
+             std::string_view(R"({"name": "app", "version": "1.0.0", "type": "application", "entry": "src/main.rk"})"),
+             std::string_view(R"({"name": "badver", "version": "not-semver", "type": "library", "entry": "src/lib.rk"})"),
+             std::string_view(R"({"name": "dup", "version": "1.0.0", "type": "library", "entry": "src/lib.rk", "dependencies": {"a": "github:Owner/Repo@^1.0.0", "b": "https://github.com/owner/repo.git@v1.0.0"}})"),
          }) {
         expectPkgError([&] { Manifest::parseJson(badJson, ManifestRole::GitLibrary); },
                        ErrorCode::RPKG002, "reject bad GitLibrary manifest: " + std::string(badJson));
@@ -468,7 +468,7 @@ void testManifestParsingValidationAndSerialization() {
     expectPkgError(
         [] {
             Manifest::parseJson(
-                R"({"name": "some_app", "type": "application", "entry": "src/main.rook"})",
+                R"({"name": "some_app", "type": "application", "entry": "src/main.rk"})",
                 ManifestRole::LocalDependency);
         },
         ErrorCode::RPKG002, "LocalDependency rejects application type");
@@ -478,24 +478,24 @@ void testManifestParsingValidationAndSerialization() {
                    ErrorCode::RPKG001, "missing rook.json throws RPKG001");
 
     writeFile(pkgDir.path / "rook.json",
-              R"({"name":"escaped","version":"1.0.0","type":"library","entry":"../outside.rook"})");
-    writeFile(pkgDir.path.parent_path() / "outside.rook", "fn x() -> Int { return 1 }\n");
+              R"({"name":"escaped","version":"1.0.0","type":"library","entry":"../outside.rk"})");
+    writeFile(pkgDir.path.parent_path() / "outside.rk", "fn x() -> Int { return 1 }\n");
     expectPkgError([&] { Manifest::loadFromDir(pkgDir.path, ManifestRole::GitLibrary); },
                    ErrorCode::RPKG003, "escaped entry throws RPKG003");
     std::error_code ec;
-    fs::remove(pkgDir.path.parent_path() / "outside.rook", ec);
+    fs::remove(pkgDir.path.parent_path() / "outside.rk", ec);
 
     writeFile(pkgDir.path / "rook.json",
-              R"({"name":"missing_entry","version":"1.0.0","type":"library","entry":"src/missing.rook"})");
+              R"({"name":"missing_entry","version":"1.0.0","type":"library","entry":"src/missing.rk"})");
     expectPkgError([&] { Manifest::loadFromDir(pkgDir.path, ManifestRole::GitLibrary); },
                    ErrorCode::RPKG003, "missing entry throws RPKG003");
 
     TempDir outsideDir("rook_outside_target");
-    writeFile(outsideDir.path / "secret.rook", "fn s() -> Int { return 9 }\n");
+    writeFile(outsideDir.path / "secret.rk", "fn s() -> Int { return 9 }\n");
     fs::create_directories(pkgDir.path / "src");
-    createSymlink(outsideDir.path / "secret.rook", pkgDir.path / "src/lib.rook");
+    createSymlink(outsideDir.path / "secret.rk", pkgDir.path / "src/lib.rk");
     writeFile(pkgDir.path / "rook.json",
-              R"({"name":"symlink_entry","version":"1.0.0","type":"library","entry":"src/lib.rook"})");
+              R"({"name":"symlink_entry","version":"1.0.0","type":"library","entry":"src/lib.rk"})");
     expectPkgError([&] { Manifest::loadFromDir(pkgDir.path, ManifestRole::GitLibrary); },
                    ErrorCode::RPKG003, "symlink entry escaping package root throws RPKG003");
 }
@@ -557,7 +557,7 @@ void testLockfileParsingValidationAndSerialization() {
     }
 
     TempDir projDir("rook_atomic_commit");
-    atomicCommitProjectFiles(projDir.path, {{"rook.json", "{\"name\":\"a\",\"entry\":\"main.rook\"}\n"},
+    atomicCommitProjectFiles(projDir.path, {{"rook.json", "{\"name\":\"a\",\"entry\":\"main.rk\"}\n"},
                                             {"rook.lock", json1}});
     check(fs::is_regular_file(projDir.path / "rook.json"), "atomicCommit wrote rook.json");
     check(Lockfile::tryLoadFromDir(projDir.path).has_value(), "tryLoadFromDir loaded rook.lock");

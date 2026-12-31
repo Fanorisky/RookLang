@@ -90,7 +90,7 @@ cd RookLang
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j 2
 export PATH="$PWD/build:$PATH"
-rook run examples/hello.rook
+rook run examples/hello.rk
 ```
 
 Run the test suite with `ctest --test-dir build --output-on-failure -j 2`. After pulling updates, run `git submodule update --init --recursive`.

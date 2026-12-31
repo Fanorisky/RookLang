@@ -68,7 +68,7 @@ def execute(*cmd, status=0):
 
 
 with tempfile.TemporaryDirectory(prefix='rook differential ') as tmp:
-    src = Path(tmp) / 'main.rook'
+    src = Path(tmp) / 'main.rk'
     bc, binary = src.with_suffix('.rbc'), src.with_suffix('')
     program, expected = workload()
     src.write_text(program)
@@ -95,4 +95,4 @@ with tempfile.TemporaryDirectory(prefix='rook differential ') as tmp:
         failed = execute(*command, status=1)
         assert failed.stdout == f'{1 << 62}\n{-(1 << 63)}\n', failed.stdout
         assert 'shift count 64 is outside 0 to 63' in failed.stderr, failed.stderr
-        assert 'main.rook:2:' in failed.stderr, failed.stderr
+        assert 'main.rk:2:' in failed.stderr, failed.stderr

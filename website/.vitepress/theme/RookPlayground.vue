@@ -25,8 +25,8 @@ const shortcutList = [
 ]
 const symbols = ['{', '}', '(', ')', '[', ']', '"', '.', ',', '=', ':', '-', '>', '<', '+', '*', '/', '!', '&', '|', '$', '?']
 
-const files = ref({ 'main.rook': '' })
-const active = ref('main.rook')
+const files = ref({ 'main.rk': '' })
+const active = ref('main.rk')
 const title = ref('')
 const example = ref('')
 const origin = ref('')
@@ -69,7 +69,7 @@ let translated = -1
 const library = computed(() => wide.value ? layout.library : drawer.value)
 const wrap = computed({ get: () => layout.wrap ?? narrow.value, set: on => { layout.wrap = on } })
 const mistakes = computed(() => problems.value.filter(problem => problem.error).length)
-const hasTests = computed(() => /^\s*test\s+"/m.test(files.value['main.rook']))
+const hasTests = computed(() => /^\s*test\s+"/m.test(files.value['main.rk']))
 const found = computed(() => {
   const words = find.value.trim().toLowerCase()
   return examples.filter(entry => entry.title.toLowerCase().includes(words))
@@ -129,8 +129,8 @@ async function check() {
 }
 
 function request(mode) {
-  const { 'main.rook': source, ...rest } = files.value
-  return { mode, name: 'main.rook', source, argument: argument.value, files: rest }
+  const { 'main.rk': source, ...rest } = files.value
+  return { mode, name: 'main.rk', source, argument: argument.value, files: rest }
 }
 async function start(mode) {
   if (!title.value) return
@@ -143,7 +143,7 @@ async function start(mode) {
   tab.value = 'output'
   results.value = true
   state.value = 'loading'
-  const tests = !hasMain(files.value['main.rook']) || examples.some(entry => entry.name === origin.value && entry.mode === 'test')
+  const tests = !hasMain(files.value['main.rk']) || examples.some(entry => entry.name === origin.value && entry.mode === 'test')
   const result = await runner.run(request(mode || (tests ? 'test' : 'run')), {
     started: () => { state.value = 'running' },
     async lines(more) {
@@ -190,14 +190,14 @@ function show(next, details) {
   drawer.value = false
   if (narrow.value) results.value = false
   editor.reset()
-  active.value = 'main.rook'
-  editor.open('main.rook', next['main.rook'])
+  active.value = 'main.rk'
+  editor.open('main.rk', next['main.rk'])
   check()
 }
 const clearHash = () => history.replaceState(history.state, '', location.pathname + location.search)
 function openExample(name) {
   const entry = examples.find(entry => entry.name === name)
-  show({ 'main.rook': entry.source + '\n', ...entry.files }, { title: entry.title, example: name, argument: entry.argument })
+  show({ 'main.rk': entry.source + '\n', ...entry.files }, { title: entry.title, example: name, argument: entry.argument })
 }
 function pickExample(name) {
   openExample(name)
@@ -214,7 +214,7 @@ function newProgram() {
   const taken = programs.value.map(entry => entry.name)
   let name = 'My program'
   for (let n = 2; taken.includes(name); n++) name = 'My program ' + n
-  programs.value.unshift({ id, name, files: { 'main.rook': starter } })
+  programs.value.unshift({ id, name, files: { 'main.rk': starter } })
   openProgram(id)
 }
 function rename(entry) {
@@ -240,10 +240,10 @@ function openFile(name) {
   editor.mark(problems.value)
 }
 function addFile() {
-  const name = prompt('Name of the new file, such as shapes.rook or notes.txt')?.trim()
+  const name = prompt('Name of the new file, such as shapes.rk or notes.txt')?.trim()
   if (!name) return
   if (!validName(name) || name in files.value) {
-    notice.value = 'Choose a new name that ends with .rook, .txt, .json or .csv'
+    notice.value = 'Choose a new name that ends with .rk, .txt, .json or .csv'
     return
   }
   files.value[name] = ''
@@ -252,7 +252,7 @@ function addFile() {
 }
 function removeFile(name) {
   if (!confirm('Remove ' + name + '?')) return
-  if (name === active.value) openFile('main.rook')
+  if (name === active.value) openFile('main.rk')
   delete files.value[name]
   editor.forget(name)
   changed()
@@ -458,7 +458,7 @@ onBeforeUnmount(() => {
             <div class="pg-tabs" role="tablist" aria-label="Files">
               <span v-for="(_, name) in files" :key="name" class="pg-tab" :class="{ on: name === active }" role="presentation">
                 <button type="button" role="tab" :aria-selected="name === active" :class="{ bad: problems.some(p => p.error && p.file === name) }" @click="openFile(name)">{{ name }}</button>
-                <button v-if="name !== 'main.rook'" type="button" class="pg-small" :aria-label="'Remove ' + name" :title="'Remove ' + name" @click="removeFile(name)"><Icon name="x" /></button>
+                <button v-if="name !== 'main.rk'" type="button" class="pg-small" :aria-label="'Remove ' + name" :title="'Remove ' + name" @click="removeFile(name)"><Icon name="x" /></button>
               </span>
               <button type="button" class="pg-small" aria-label="Add a file" title="Add a file" @click="addFile"><Icon name="plus" /></button>
             </div>

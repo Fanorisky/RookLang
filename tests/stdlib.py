@@ -191,7 +191,7 @@ def main():
             assert proc.returncode == status, (args, proc.returncode, proc.stdout, proc.stderr)
             return proc
 
-        source = root / "app.rook"
+        source = root / "app.rk"
         process_script = ("import os,sys;sys.stdout.buffer.write(bytes([0,255])+sys.argv[1].encode()"
                           "+b'|'+(os.getcwd().replace('/',chr(92)) if os.name=='nt' else os.getcwd()).encode()+b'|'+os.environ['ROOK_STDLIB_TEST'].encode());"
                           "sys.stderr.buffer.write(bytes([0])+b'ERR');import time;time.sleep(0.03);sys.exit(7)")

@@ -21,7 +21,7 @@ Start with an ordinary function. Reach for a macro when the function would need 
 rook add registry:sync
 ```
 
-```rook [sync:src/main.rook]
+```rook [sync:src/main.rk]
 import core
 import sync
 
@@ -56,7 +56,7 @@ nothing changed
 `@derive` wrote these two methods. You would otherwise write them yourself and change them with every new field:
 
 ```text [sync:expand]
-// src/main.rook:4 @derive(Synced) Player
+// src/main.rk:4 @derive(Synced) Player
 fn pack(out: Writer) {
     out.float(this.x)
     out.float(this.y)
@@ -111,7 +111,7 @@ Deliver the messages in order and without gaps, for example over a [WebSocket](a
 
 Add the package with `rook add registry:cdb`, and give the types a file of their own:
 
-```rook [cdb:src/data.rook]
+```rook [cdb:src/data.rk]
 import cdb
 
 @generate cdb.types("data.cdb")
@@ -119,7 +119,7 @@ import cdb
 
 Other files import them from there. Columns become fields, choices become enums and IDs become constants:
 
-```rook [cdb:src/main.rook]
+```rook [cdb:src/main.rk]
 import core
 import data as tables
 import fs
@@ -163,13 +163,13 @@ Bat,4,2.5,false,
 Golem,60,1,true,12
 ```
 
-```rook [csv:src/data.rook]
+```rook [csv:src/data.rk]
 import csv
 
 @generate csv.types("enemies.csv", "Enemy")
 ```
 
-```rook [csv:src/main.rook]
+```rook [csv:src/main.rk]
 import core
 import data as data
 import fs
@@ -217,7 +217,7 @@ The `sheets` package reads Aseprite files, and the JSON files that Aseprite and 
 }
 ```
 
-```rook [sheets:src/slime.rook]
+```rook [sheets:src/slime.rk]
 import sheets
 
 @generate sheets.json("slime.json")
@@ -225,7 +225,7 @@ import sheets
 
 Tags become animations, and slices become regions of the image:
 
-```rook [sheets:src/main.rook]
+```rook [sheets:src/main.rk]
 import slime as slime
 
 fn main() {
@@ -273,7 +273,7 @@ This section builds a library with both kinds of generators. Create a project wi
 
 A generator is an ordinary function. It gets a description from the [`meta` module](#the-meta-module) and returns Rook code, or an error:
 
-```rook [src/labels.rook]
+```rook [src/labels.rk]
 namespace labels
 import core
 import meta
@@ -305,7 +305,7 @@ fn words(file: meta.File, prefix: String = "") -> core.Result<String, String> {
 Hello
 ```
 
-```rook [src/main.rook]
+```rook [src/main.rk]
 import labels
 
 @generate labels.words("greeting.txt", "Greeting")
@@ -328,10 +328,10 @@ Point x=3 y=4
 Look at the code that they wrote with `rook expand`:
 
 ```text [expand]
-// src/main.rook:3 @generate labels.words("greeting.txt")
+// src/main.rk:3 @generate labels.words("greeting.txt")
 const GreetingText = "Hello\n"
 
-// src/main.rook:5 @derive(labels.Labeled) Point
+// src/main.rk:5 @derive(labels.Labeled) Point
 fn label() -> String { return "Point" + part("x", str(this.x)) + part("y", str(this.y)) }
 ```
 
@@ -347,7 +347,7 @@ struct Button { var click: fn() -> Int }
 ```
 
 ```text
-src/main.rook:4:21: error: a function has no label
+src/main.rk:4:21: error: a function has no label
 ```
 
 For a file, start with a JSON path such as `$.items[2].price: message`. Start with a line and column, as in `3:7: message`, for other text files (Rook 0.5). Without either, the error points to the first line of the file. A generator with several files puts the name first: `"${file.name}:3:7: message"`.
@@ -370,7 +370,7 @@ If several `@generate` lines read the same file, the warning needs all of them. 
 
 Declare a type in a test and use the generated methods:
 
-```rook [tests/labels.rook]
+```rook [tests/labels.rk]
 import src.labels as labels
 
 @derive(labels.Labeled)
@@ -382,7 +382,7 @@ test "the label names every field" {
 ```
 
 ```sh
-rook test tests/labels.rook
+rook test tests/labels.rk
 ```
 
 ### Rules
@@ -396,7 +396,7 @@ These rules make generated code predictable:
 - A generator can compute but not reach files, the network, the system or `extern` functions. Its instructions and memory are limited. The same input must give the same code, because Rook reuses the result.
 - A generator cannot run on a file that it depends on. Keep the library and the types that use it in different files.
 
-[Publish the library](toolchain.md#publish-a-package) like any other. The packages [`sync`](../examples/sync/src/generator.rook) and [`cdb`](../examples/cdb/src/generator.rook) are complete examples. [`sheets`](../examples/sheets/src/aseprite.rook) reads a binary file.
+[Publish the library](toolchain.md#publish-a-package) like any other. The packages [`sync`](../examples/sync/src/generator.rk) and [`cdb`](../examples/cdb/src/generator.rk) are complete examples. [`sheets`](../examples/sheets/src/aseprite.rk) reads a binary file.
 
 ## The meta module
 

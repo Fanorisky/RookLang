@@ -32,7 +32,7 @@ template <class F> void reject(F test, const std::string& why) {
 Program source(const std::string& text) {
     CompileOptions opts;
     opts.overlay = [&](const fs::path&) { return text; };
-    return compile("unit.rook", opts);
+    return compile("unit.rk", opts);
 }
 void warnings() {
     CompileOptions opts;
@@ -41,13 +41,13 @@ void warnings() {
     std::string body = "async fn save<T>(x: T) {}\nfn f<T>(x: T) { save<T>(x) }\n";
     opts.overlay = [&](const fs::path&) { return body; };
     body += "fn main() { f(1); f(false) }";
-    compile("warnings.rook", opts);
+    compile("warnings.rk", opts);
     check(found.size() == 1 && found.front().kind == Warning::Kind::UnusedTask &&
               found.front().text == "save" && found.front().loc.line == 2,
           "one warning per discarded task across specializations");
     found.clear();
     body += "\nfn fail() { save(1); unknown() }";
-    reject([&] { compile("warnings.rook", opts); }, "unknown function");
+    reject([&] { compile("warnings.rk", opts); }, "unknown function");
     check(found.empty(), "a failed compilation left stale warnings");
 }
 void matchCoverage() {
@@ -373,7 +373,7 @@ SourceIdentity identity(const std::string& text) {
     CompileOptions opts;
     opts.overlay = [&](const fs::path&) { return text; };
     opts.identity = &result;
-    compile("unit.rook", opts);
+    compile("unit.rk", opts);
     return result;
 }
 void reloadIdentity() {
@@ -435,36 +435,36 @@ void scopedPackages() {
     auto base = tmp.dir;
 
     auto sdkDir = base / "sdk";
-    writeText(sdkDir / "std_math.rook", "namespace std_math\nfn clamp10(x: Int) -> Int {\n"
+    writeText(sdkDir / "std_math.rk", "namespace std_math\nfn clamp10(x: Int) -> Int {\n"
                                         "    if x > 10 { return 10 }\n    return x\n}\n");
 
     // app -> { physics ("phys"), math ("math_root"), hello ("hello"), sfx ("sfx"), raw ("raw_alias") }
     // physics -> { math ("m"), collision ("col") }
     // collision -> { math ("math_dep"), geometry ("geo") }
     auto mathDir = base / "pkgs/math";
-    writeText(mathDir / "src/internal.rook",
+    writeText(mathDir / "src/internal.rk",
               "namespace internal\nfn bias() -> Int { return 5 }\n");
-    writeText(mathDir / "src/lib.rook",
+    writeText(mathDir / "src/lib.rk",
               "namespace math\nimport internal\nimport std_math\n"
               "struct Vec { var x: Int; var y: Int }\n"
               "fn add(a: Int, b: Int) -> Int { return a + b + std_math.clamp10(internal.bias()) }\n");
 
     auto geoDir = base / "pkgs/geometry";
     // Same names in geometry and app do not collide.
-    writeText(geoDir / "src/lib.rook",
+    writeText(geoDir / "src/lib.rk",
               "namespace geometry\n"
               "fn helper() -> Int { return 3 }\n"
               "fn area(w: Int, h: Int) -> Int { return w * h * helper() }\n");
 
     auto colDir = base / "pkgs/collision";
-    writeText(colDir / "src/lib.rook",
+    writeText(colDir / "src/lib.rk",
               "namespace collision\nimport geo\nimport math_dep\n"
               "fn score(v: math_dep.Vec) -> Int { return geo.area(v.x, v.y) + math_dep.add(1, 2) }\n");
 
     auto physDir = base / "pkgs/physics";
-    writeText(physDir / "src/step_helper.rook",
+    writeText(physDir / "src/step_helper.rk",
               "fn factor() -> Int { return 2 }\n");
-    writeText(physDir / "src/lib.rook",
+    writeText(physDir / "src/lib.rk",
               "namespace physics\nimport m\nimport col\nimport step_helper\n"
               "fn simulate(x: Int, y: Int) -> Int {\n"
               "    let v = m.Vec(x, y)\n"
@@ -474,24 +474,24 @@ void scopedPackages() {
     // Without a namespace, `import hello` gives both greeting() and hello.greeting(). Under another
     // alias only raw_alias.rawVal() works.
     auto helloDir = base / "pkgs/hello";
-    writeText(helloDir / "src/lib.rook",
+    writeText(helloDir / "src/lib.rk",
               "fn greeting() -> Int { return 100 }\n"
               "fn helper() -> Int { return 7 }\n");
 
     auto rawDir = base / "pkgs/rawlib";
-    writeText(rawDir / "src/lib.rook",
+    writeText(rawDir / "src/lib.rk",
               "fn rawVal() -> Int { return 11 }\n");
 
     // The alias sfx differs from the namespace noise.
     auto noiseDir = base / "pkgs/noise";
-    writeText(noiseDir / "src/lib.rook",
+    writeText(noiseDir / "src/lib.rk",
               "namespace noise\nfn sample(n: Int) -> Int { return n + 9 }\n");
 
     auto appDir = base / "app";
-    writeText(appDir / "src/app_only.rook",
+    writeText(appDir / "src/app_only.rk",
               "fn secretAppValue() -> Int { return 999 }\n");
     writeText(
-        appDir / "src/main.rook",
+        appDir / "src/main.rk",
         "import phys\n"
         "import math_root\n"
         "import hello\n"
@@ -519,21 +519,21 @@ void scopedPackages() {
     opts.roots = {appDir / "src", appDir};
     opts.sdkRoots = {sdkDir};
     opts.packageGraph = {
-        {"github:dev/math", {mathDir, mathDir / "src/lib.rook", "math", {}}},
-        {"github:dev/geometry", {geoDir, geoDir / "src/lib.rook", "geometry", {}}},
+        {"github:dev/math", {mathDir, mathDir / "src/lib.rk", "math", {}}},
+        {"github:dev/geometry", {geoDir, geoDir / "src/lib.rk", "geometry", {}}},
         {"github:dev/collision",
          {colDir,
-          colDir / "src/lib.rook",
+          colDir / "src/lib.rk",
           "collision",
           {{"geo", "github:dev/geometry"}, {"math_dep", "github:dev/math"}}}},
         {"github:dev/physics",
          {physDir,
-          physDir / "src/lib.rook",
+          physDir / "src/lib.rk",
           "physics",
           {{"m", "github:dev/math"}, {"col", "github:dev/collision"}}}},
-        {"github:dev/hello", {helloDir, helloDir / "src/lib.rook", "hello", {}}},
-        {"github:dev/rawlib", {rawDir, rawDir / "src/lib.rook", "rawlib", {}}},
-        {"github:fanorisky/rook-noise", {noiseDir, noiseDir / "src/lib.rook", "noise", {}}},
+        {"github:dev/hello", {helloDir, helloDir / "src/lib.rk", "hello", {}}},
+        {"github:dev/rawlib", {rawDir, rawDir / "src/lib.rk", "rawlib", {}}},
+        {"github:fanorisky/rook-noise", {noiseDir, noiseDir / "src/lib.rk", "noise", {}}},
     };
     opts.rootPackages = {
         {"phys", "github:dev/physics"},
@@ -543,10 +543,10 @@ void scopedPackages() {
         {"sfx", "github:fanorisky/rook-noise"},
     };
 
-    auto prog = compile(appDir / "src/main.rook", opts);
+    auto prog = compile(appDir / "src/main.rk", opts);
     // Three aliases, one copy of math.
     int mathCount = 0;
-    auto mathCanon = fs::canonical(mathDir / "src/lib.rook").string();
+    auto mathCanon = fs::canonical(mathDir / "src/lib.rk").string();
     for (auto& f : prog.files)
         if (f == mathCanon) ++mathCount;
     check(mathCount == 1, "shared canonical package must be compiled once");
@@ -583,66 +583,66 @@ void scopedPackages() {
     }
 #endif
 
-    writeText(appDir / "src/leak_check.rook",
+    writeText(appDir / "src/leak_check.rk",
               "import raw_alias\nfn main() -> Int { return rawVal() }\n");
-    reject([&] { compile(appDir / "src/leak_check.rook", opts); }, "unknown function 'rawVal'");
+    reject([&] { compile(appDir / "src/leak_check.rk", opts); }, "unknown function 'rawVal'");
 
-    writeText(appDir / "src/undeclared_root.rook",
+    writeText(appDir / "src/undeclared_root.rk",
               "import geometry\nfn main() -> Int { return geometry.area(1, 1) }\n");
-    reject([&] { compile(appDir / "src/undeclared_root.rook", opts); },
+    reject([&] { compile(appDir / "src/undeclared_root.rk", opts); },
            "module 'geometry' not found");
 
     auto sneakyAppSteal = base / "pkgs/sneaky_app";
-    writeText(sneakyAppSteal / "src/lib.rook",
+    writeText(sneakyAppSteal / "src/lib.rk",
               "namespace sneaky\nimport app_only\nfn steal() -> Int { return secretAppValue() }\n");
     auto badOpts1 = opts;
     badOpts1.packageGraph["github:bad/sneaky"] = {
-        sneakyAppSteal, sneakyAppSteal / "src/lib.rook", "sneaky", {}};
+        sneakyAppSteal, sneakyAppSteal / "src/lib.rk", "sneaky", {}};
     badOpts1.rootPackages["sneaky"] = "github:bad/sneaky";
-    writeText(appDir / "src/use_sneaky.rook",
+    writeText(appDir / "src/use_sneaky.rk",
               "import sneaky\nfn main() -> Int { return sneaky.steal() }\n");
-    reject([&] { compile(appDir / "src/use_sneaky.rook", badOpts1); },
+    reject([&] { compile(appDir / "src/use_sneaky.rk", badOpts1); },
            "module 'app_only' not found");
 
     // hello is a dependency of the app, not of this package.
     auto sneakySibling = base / "pkgs/sneaky_sib";
-    writeText(sneakySibling / "src/lib.rook",
+    writeText(sneakySibling / "src/lib.rk",
               "namespace sneaky_sib\nimport hello\nfn steal() -> Int { return greeting() }\n");
     auto badOpts2 = opts;
     badOpts2.packageGraph["github:bad/sib"] = {
-        sneakySibling, sneakySibling / "src/lib.rook", "sneaky_sib", {}};
+        sneakySibling, sneakySibling / "src/lib.rk", "sneaky_sib", {}};
     badOpts2.rootPackages["sneaky_sib"] = "github:bad/sib";
-    writeText(appDir / "src/use_sib.rook",
+    writeText(appDir / "src/use_sib.rk",
               "import sneaky_sib\nfn main() -> Int { return sneaky_sib.steal() }\n");
-    reject([&] { compile(appDir / "src/use_sib.rook", badOpts2); }, "module 'hello' not found");
+    reject([&] { compile(appDir / "src/use_sib.rk", badOpts2); }, "module 'hello' not found");
 
     // A link that points out of the package.
-    writeText(base / "outside_secret.rook", "fn leaked() -> Int { return 777 }\n");
+    writeText(base / "outside_secret.rk", "fn leaked() -> Int { return 777 }\n");
     auto symlinkPkg = base / "pkgs/symlink_pkg";
-    writeText(symlinkPkg / "src/lib.rook",
+    writeText(symlinkPkg / "src/lib.rk",
               "namespace sym\nimport escaped\nfn go() -> Int { return leaked() }\n");
-    createSymlink(base / "outside_secret.rook", symlinkPkg / "src/escaped.rook");
+    createSymlink(base / "outside_secret.rk", symlinkPkg / "src/escaped.rk");
     auto badOpts3 = opts;
     badOpts3.packageGraph["github:bad/sym"] = {
-        symlinkPkg, symlinkPkg / "src/lib.rook", "sym", {}};
+        symlinkPkg, symlinkPkg / "src/lib.rk", "sym", {}};
     badOpts3.rootPackages["sym"] = "github:bad/sym";
-    writeText(appDir / "src/use_sym.rook",
+    writeText(appDir / "src/use_sym.rk",
               "import sym\nfn main() -> Int { return sym.go() }\n");
-    reject([&] { compile(appDir / "src/use_sym.rook", badOpts3); }, "escapes package root");
+    reject([&] { compile(appDir / "src/use_sym.rk", badOpts3); }, "escapes package root");
 
     // The same holds when the package is compiled on its own.
     CompileOptions admitOpts = badOpts2;
     admitOpts.requireMain = false;
-    reject([&] { compile(sneakySibling / "src/lib.rook", admitOpts); }, "module 'hello' not found");
+    reject([&] { compile(sneakySibling / "src/lib.rk", admitOpts); }, "module 'hello' not found");
     CompileOptions admitSymOpts = badOpts3;
     admitSymOpts.requireMain = false;
-    reject([&] { compile(symlinkPkg / "src/lib.rook", admitSymOpts); }, "escapes package root");
+    reject([&] { compile(symlinkPkg / "src/lib.rk", admitSymOpts); }, "escapes package root");
 
-    writeText(appDir / "src/need_game.rook", "import game\nfn main() {}\n");
-    reject([&] { compile(appDir / "src/need_game.rook", opts); },
+    writeText(appDir / "src/need_game.rk", "import game\nfn main() {}\n");
+    reject([&] { compile(appDir / "src/need_game.rk", opts); },
            "module 'game' not found (requires a platform SDK such as Castrel Engine)");
-    writeText(appDir / "src/need_game_sub.rook", "import game.ui as ui\nfn main() {}\n");
-    reject([&] { compile(appDir / "src/need_game_sub.rook", opts); },
+    writeText(appDir / "src/need_game_sub.rk", "import game.ui as ui\nfn main() {}\n");
+    reject([&] { compile(appDir / "src/need_game_sub.rk", opts); },
            "module 'game/ui' not found (requires a platform SDK such as Castrel Engine)");
 }
 // Drive the CLI's watcher with real files. Each edit gets one frame.
@@ -656,7 +656,7 @@ struct WatchRun {
         fs::last_write_time(tmp.dir / name, clock);
     }
     std::string run(const std::vector<std::function<void()>>& steps, std::string& log) {
-        rook::cli::Watcher watcher(tmp.dir / "main.rook", compile, std::chrono::milliseconds(0));
+        rook::cli::Watcher watcher(tmp.dir / "main.rk", compile, std::chrono::milliseconds(0));
         std::ostringstream out, err;
         size_t step = 0;
         Options opts;
@@ -689,17 +689,17 @@ void watchReports() {
         w.compile.warning = [&](const Warning& warning) { warnings.push_back(warning); };
         w.compile.asset = [&](const AssetUse& asset) { assets.push_back(asset); };
         const std::string initial = "enum Mode { On, Off }\nfn main() {}\n";
-        w.edit("main.rook", initial);
-        rook::cli::Watcher watcher(w.tmp.dir / "main.rook", w.compile, std::chrono::milliseconds(0));
+        w.edit("main.rk", initial);
+        rook::cli::Watcher watcher(w.tmp.dir / "main.rk", w.compile, std::chrono::milliseconds(0));
         VM vm(watcher.start());
         auto poll = [&] { return remote ? watcher.pollRemote() : watcher.poll(vm); };
 
-        w.edit("extra.rook", "async fn save() {}\nfn work() { save(); texture(\"bad.png\") }");
-        w.edit("main.rook", "import extra\nenum Mode { Off, On }\nfn main() {}\n");
+        w.edit("extra.rk", "async fn save() {}\nfn work() { save(); texture(\"bad.png\") }");
+        w.edit("main.rk", "import extra\nenum Mode { Off, On }\nfn main() {}\n");
         reject(poll, "enum Mode variants changed");
         check(warnings.empty() && assets.empty(), "rejected reload reported an imported file");
 
-        w.edit("main.rook", initial + "fn show() { down(\"spcae\"); texture(\"good.png\") }");
+        w.edit("main.rk", initial + "fn show() { down(\"spcae\"); texture(\"good.png\") }");
         auto next = poll();
         check(next && next->files.size() == 1 && warnings.size() == 1 && assets.size() == 1 &&
                   warnings[0].loc.file == 0 && warnings[0].text == "spcae" &&
@@ -712,8 +712,8 @@ void watchInBackground() {
     WatchRun w;
     std::vector<AssetUse> assets;
     w.compile.asset = [&](const AssetUse& asset) { assets.push_back(asset); };
-    w.edit("main.rook", "fn main() {}\n");
-    rook::cli::Watcher watcher(w.tmp.dir / "main.rook", w.compile, std::chrono::milliseconds(0), true);
+    w.edit("main.rk", "fn main() {}\n");
+    rook::cli::Watcher watcher(w.tmp.dir / "main.rk", w.compile, std::chrono::milliseconds(0), true);
     VM vm(watcher.start());
     auto poll = [&] {
         auto next = watcher.poll(vm);
@@ -725,12 +725,12 @@ void watchInBackground() {
         }
         return next;
     };
-    w.edit("main.rook", "fn main() { texture(\"good.png\") }\n");
+    w.edit("main.rk", "fn main() { texture(\"good.png\") }\n");
     auto next = poll();
     check(next && assets.size() == 1 && assets[0].name == "good.png", "a version from the background");
-    w.edit("main.rook", "fn main() { nothing() }\n");
+    w.edit("main.rk", "fn main() { nothing() }\n");
     reject(poll, "nothing");
-    w.edit("main.rook", "fn main() {}\n");
+    w.edit("main.rk", "fn main() {}\n");
     check(poll().has_value(), "a version after a mistake");
 }
 void watchFiles() {
@@ -760,23 +760,23 @@ fn main() -> Int {
 }
 )";
         };
-        w.edit("main.rook", program("Idle, Run", "x + 1", "x + 2", 0));
+        w.edit("main.rk", program("Idle, Run", "x + 1", "x + 2", 0));
         auto status = w.run(
             {
-                [&] { w.edit("main.rook", program("Run, Idle", "x + 1", "x + 2", 0)); },
-                [&] { w.edit("main.rook", program("Idle, Run", "x + 2", "x + 1", 0)); },
+                [&] { w.edit("main.rk", program("Run, Idle", "x + 1", "x + 2", 0)); },
+                [&] { w.edit("main.rk", program("Idle, Run", "x + 2", "x + 1", 0)); },
                 // Accepted edits move the baseline: {4, 2} -> {2, 4} is a swap.
-                [&] { w.edit("main.rook", program("Idle, Run", "x + 4", "x + 2", 10)); },
-                [&] { w.edit("main.rook", program("Idle, Run", "x + 2", "x + 4", 10)); },
+                [&] { w.edit("main.rk", program("Idle, Run", "x + 4", "x + 2", 10)); },
+                [&] { w.edit("main.rk", program("Idle, Run", "x + 2", "x + 4", 10)); },
                 // Rejected ones do not: {1, 2} differs from {4, 2} in one body only.
-                [&] { w.edit("main.rook", program("Idle, Run", "x + 1", "x + 2", 20)); },
+                [&] { w.edit("main.rk", program("Idle, Run", "x + 1", "x + 2", 20)); },
                 // The VM turns this down, so its new body must not become the baseline.
                 [&] {
-                    w.edit("main.rook",
+                    w.edit("main.rk",
                            program("Idle, Run", "x + 7", "x + 2", 20) + "class Extra {}\n");
                 },
-                [&] { w.edit("main.rook", program("Idle, Run", "x + 3", "x + 1", 20)); },
-                [&] { w.edit("main.rook", program("Idle, Run", "x + 2", "x + 1", 20)); },
+                [&] { w.edit("main.rk", program("Idle, Run", "x + 3", "x + 1", 20)); },
+                [&] { w.edit("main.rk", program("Idle, Run", "x + 2", "x + 1", 20)); },
             },
             log);
         const std::string moved = kept + "lambdas in make were reordered, restart required\n";
@@ -804,13 +804,13 @@ fn main() -> Int {
 }
 )";
         };
-        w.edit("main.rook", program("1", "9", 1));
+        w.edit("main.rk", program("1", "9", 1));
         auto status = w.run(
             {
-                [&] { w.edit("main.rook", program("4", "2", 2)); },
+                [&] { w.edit("main.rk", program("4", "2", 2)); },
                 [] {},
                 [] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); },
-                [&] { w.edit("main.rook", program("2", "4", 2)); },
+                [&] { w.edit("main.rk", program("2", "4", 2)); },
             },
             log);
         check(log == "|" + kept + "function hold is active, will retry\n||" + reloaded + "|" + kept +
@@ -833,23 +833,23 @@ fn main() -> Int {
         const std::string plain = base + "fn total() -> Int { return part.value() }\n";
         const std::string wide =
             "import extra\n" + base + "fn total() -> Int { return extra.value() }\n";
-        w.edit("part.rook", part(1));
-        w.edit("main.rook", plain);
+        w.edit("part.rk", part(1));
+        w.edit("main.rk", plain);
         auto extra = [&](int n) { return "namespace extra\n" + part(n).substr(15); };
         auto away = w.tmp.dir / "part.old";
         auto status = w.run(
             {
-                [&] { w.edit("main.rook", wide); },          // module does not exist yet
-                [&] { w.edit("extra.rook", "namespace"); },  // appears, but is broken
-                [&] { w.edit("extra.rook", extra(5)); },     // compiles with a new file set
-                [&] { w.edit("extra.rook", extra(6)); },     // the candidate's file is tracked
-                [&] { w.edit("main.rook", plain); },
-                [&] { w.edit("extra.rook", extra(7)); }, // no longer part of anything
-                [&] { fs::rename(w.tmp.dir / "part.rook", away); },
-                [&] { w.edit("main.rook", plain + "// changed\n"); },
-                [&] { fs::rename(away, w.tmp.dir / "part.rook"); },
-                [&] { fs::remove(w.tmp.dir / "part.rook"); },
-                [&] { w.edit("part.rook", part(9)); },
+                [&] { w.edit("main.rk", wide); },          // module does not exist yet
+                [&] { w.edit("extra.rk", "namespace"); },  // appears, but is broken
+                [&] { w.edit("extra.rk", extra(5)); },     // compiles with a new file set
+                [&] { w.edit("extra.rk", extra(6)); },     // the candidate's file is tracked
+                [&] { w.edit("main.rk", plain); },
+                [&] { w.edit("extra.rk", extra(7)); }, // no longer part of anything
+                [&] { fs::rename(w.tmp.dir / "part.rk", away); },
+                [&] { w.edit("main.rk", plain + "// changed\n"); },
+                [&] { fs::rename(away, w.tmp.dir / "part.rk"); },
+                [&] { fs::remove(w.tmp.dir / "part.rk"); },
+                [&] { w.edit("part.rk", part(9)); },
             },
             log);
         std::vector<std::string> frames;
@@ -860,7 +860,7 @@ fn main() -> Int {
             frames.push_back(frame);
         const std::string layout = kept + "source file list changed, restart required\n";
         check(frames.size() == 11 && frames[0].find("module 'extra' not found") != frames[0].npos &&
-                  frames[1].find("extra.rook:") != frames[1].npos && frames[2] == layout &&
+                  frames[1].find("extra.rk:") != frames[1].npos && frames[2] == layout &&
                   frames[3] == layout && frames[4] == reloaded && frames[5].empty() &&
                   frames[6].empty() && frames[7].find("module 'part' not found") != frames[7].npos &&
                   frames[8] == reloaded && frames[9].empty() && frames[10] == reloaded,
@@ -873,7 +873,7 @@ fn main() -> Int {
         w.compile.roots = {w.tmp.dir, ROOK_TEST_LIB};
         w.compile.assets = w.tmp.dir / "assets";
         fs::create_directory(w.compile.assets);
-        w.edit("gen.rook", R"(namespace gen
+        w.edit("gen.rk", R"(namespace gen
 import core
 import meta
 @generator() fn price(file: meta.File) -> core.Result<String, String> {
@@ -882,7 +882,7 @@ import meta
 }
 )");
         w.edit("assets/price.txt", "3");
-        w.edit("data.rook", "import gen\n@generate gen.price(\"price.txt\")\n");
+        w.edit("data.rk", "import gen\n@generate gen.price(\"price.txt\")\n");
         const std::string main = R"(import data as data
 fn total() -> Int { return data.price() }
 fn main() -> Int {
@@ -892,20 +892,20 @@ fn main() -> Int {
     return sum
 }
 )";
-        w.edit("main.rook", main);;
+        w.edit("main.rk", main);;
         const auto away = w.compile.assets / "price.old";
         auto status = w.run(
             {
                 [&] { w.edit("assets/price.txt", "4"); },
                 [&] { w.edit("assets/price.txt", "bad"); },
                 [&] { fs::rename(w.compile.assets / "price.txt", away); },
-                [&] { w.edit("main.rook", main + "// changed\n"); },
+                [&] { w.edit("main.rk", main + "// changed\n"); },
                 [&] { w.edit("assets/price.txt", "5"); },
                 [] {},
             },
             log);
         check(log.starts_with("|" + reloaded + "|" + kept) &&
-                  log.find("data.rook:2:21: error: not a price") != log.npos &&
+                  log.find("data.rk:2:21: error: not a price") != log.npos &&
                   log.find("error: cannot read \"price.txt\"") != log.npos,
               "unexpected log of a generated module:\n" + log);
         check(status == "344445", "watch lost the state of a generated module: " + status);
@@ -914,11 +914,11 @@ fn main() -> Int {
 // Hosts may pass library folders as plain roots, and packages without a graph.
 void hostRoots() {
     TempDir tmp;
-    writeText(tmp.dir / "lib/core.rook",
+    writeText(tmp.dir / "lib/core.rk",
               "namespace core\nenum Option<T> { Some(value: T), None }\n");
-    writeText(tmp.dir / "lib/tools.rook", "class Tool { var n: Int }\n");
-    writeText(tmp.dir / "dep/entry.rook", "class Tool { var n: Int }\nfn dep() -> Tool { return Tool(2) }\n");
-    writeText(tmp.dir / "app/main.rook", R"(import core
+    writeText(tmp.dir / "lib/tools.rk", "class Tool { var n: Int }\n");
+    writeText(tmp.dir / "dep/entry.rk", "class Tool { var n: Int }\nfn dep() -> Tool { return Tool(2) }\n");
+    writeText(tmp.dir / "app/main.rk", R"(import core
 import tools
 import dep as d
 fn half(n: Int) -> core.Option<Int> {
@@ -930,8 +930,8 @@ fn main() -> Int { return (quarter(12) ?? 0) * 10 + Tool(1).n + d.dep().n }
 )");
     CompileOptions opts;
     opts.roots = {tmp.dir / "lib"};
-    opts.packages = {{"dep", tmp.dir / "dep/entry.rook"}};
-    auto program = compile(tmp.dir / "app/main.rook", opts);
+    opts.packages = {{"dep", tmp.dir / "dep/entry.rk"}};
+    auto program = compile(tmp.dir / "app/main.rk", opts);
     check(VM(program).run() == 33, "host roots");
     auto has = [&](const std::string& name) { return program.classId(name) >= 0; };
     check(has("core::Option<Int>") && has("$file:sdk$tools::Tool") && has("$file:pdep$entry::Tool"),
@@ -953,19 +953,19 @@ void watchModules() {
                "    return total(one, two)\n}\nfn total(one: Item, two: b.Item) -> Int { return " +
                body + " }\n";
     };
-    w.edit("a.rook", part("n", 1));
-    w.edit("b.rook", part("n", 10));
-    w.edit("facade.rook", "public import a\n");
-    w.edit("main.rook", program("read(one) + b.read(two)"));
+    w.edit("a.rk", part("n", 1));
+    w.edit("b.rk", part("n", 10));
+    w.edit("facade.rk", "public import a\n");
+    w.edit("main.rk", program("read(one) + b.read(two)"));
     std::string log;
     auto status = w.run(
         {
-            [&] { w.edit("a.rook", part("n", 2)); },
-            [&] { w.edit("b.rook", part("n", 30)); },
-            [&] { w.edit("b.rook", part("m", 40)); },
-            [&] { w.edit("b.rook", part("n", 30) + "fn extra() {}\n"); },
-            [&] { w.edit("b.rook", part("n", 30)); },
-            [&] { w.edit("main.rook", program("read(one) + b.read(two) + 100")); },
+            [&] { w.edit("a.rk", part("n", 2)); },
+            [&] { w.edit("b.rk", part("n", 30)); },
+            [&] { w.edit("b.rk", part("m", 40)); },
+            [&] { w.edit("b.rk", part("n", 30) + "fn extra() {}\n"); },
+            [&] { w.edit("b.rk", part("n", 30)); },
+            [&] { w.edit("main.rk", program("read(one) + b.read(two) + 100")); },
         },
         log);
     check(log == "|" + reloaded + "|" + reloaded + "|" + kept +

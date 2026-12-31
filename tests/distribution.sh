@@ -45,8 +45,8 @@ test "$(command -v castlevm)" = "$prefix/bin/castlevm"
 test "$(rook --version)" = "$("$build/rook" --version)"
 test "$(castlevm --version)" = "$("$build/castlevm" --version)"
 "$python" "$prefix/tests/documentation.py" "$prefix/bin/rook"
-rook build "$temp/source tree/examples/hello.rook" -o hello.rbc
-test "$(castlevm hello.rbc)" = "$(rook run "$prefix/examples/hello.rook")"
+rook build "$temp/source tree/examples/hello.rk" -o hello.rbc
+test "$(castlevm hello.rbc)" = "$(rook run "$prefix/examples/hello.rk")"
 rook search scoreboard --offline | grep -F "scoreboard@1.0.0"
 rook new sample
 (cd sample && ROOK_PKG_CACHE="$temp/empty" rook add registry:scoreboard --offline &&
@@ -59,7 +59,7 @@ ROOK_PKG_CACHE="$temp/plugins" rook test demo_plugin --offline --trust-plugins
 rook new native_app
 (
     cd native_app
-    cp "$prefix/tests/registry_plugins.rook" src/main.rook
+    cp "$prefix/tests/registry_plugins.rk" src/main.rk
     export ROOK_PKG_CACHE="$temp/registry-cache"
     for package in mathx sqlite box2d; do
         rook add "registry:$package@1.0.0" --offline

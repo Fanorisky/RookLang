@@ -62,7 +62,7 @@ def check_links(doc, text):
 
 
 def execute_example(doc, line, code, folder):
-    source = folder / f"{doc.stem}-{line}.rook"
+    source = folder / f"{doc.stem}-{line}.rk"
     source.write_text(code, encoding="utf-8")
     if re.search(r"^(?:async )?fn main\(", code, re.M):
         args = ["run", source, "--headless"]
@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory(prefix="rook docs ") as tmp:
     for doc in docs:
         text = doc.read_text(encoding="utf-8")
         links += check_links(doc, text)
-        # Blocks with a file name form one project per guide. In "sync:src/main.rook", the project
+        # Blocks with a file name form one project per guide. In "sync:src/main.rk", the project
         # uses the package examples/sync. The blocks "output" and "expand" hold what Rook prints.
         projects = {}
         for package, name, code in re.findall(r"^```\w+ \[(?:(\w+):)?([\w./]+)\]\n(.*?)^```", text, re.M | re.S):
@@ -96,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix="rook docs ") as tmp:
             for name, code in files.items():
                 (project / name).parent.mkdir(parents=True, exist_ok=True)
                 (project / name).write_bytes(code.encode())
-            entry = {"name": "guide", "entry": "src/main.rook", "dependencies": uses}
+            entry = {"name": "guide", "entry": "src/main.rk", "dependencies": uses}
             (project / "rook.json").write_text(json.dumps(entry))
             commands = [("run", printed["output"])]
             if "expand" in printed:
@@ -107,7 +107,7 @@ with tempfile.TemporaryDirectory(prefix="rook docs ") as tmp:
                                         text=True, timeout=20)
                 if result.returncode or expected not in (None, result.stdout):
                     raise AssertionError(f"{doc}: {package} {command}\n{result.stdout}\n{result.stderr}")
-            count += sum(name.endswith(".rook") for name in files)
+            count += sum(name.endswith(".rk") for name in files)
         for block in fence.finditer(text):
             if block[1].strip() == "rook":
                 line = text[:block.start()].count("\n") + 2

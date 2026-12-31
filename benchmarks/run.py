@@ -16,11 +16,11 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-KERNELS = sorted(p.stem for p in (ROOT / 'cases').glob('*.rook'))
+KERNELS = sorted(p.stem for p in (ROOT / 'cases').glob('*.rk'))
 ALLOCATION_LIMITS = dict(allocation=0, arithmetic=0, calls=0, dynamic=1, dynamic32=1,
                          entity=0, matrix=0, matrix32=0, particles=0, particles32=0,
                          recursion=0, replay=0, vector=0)
-GAMES = {'platformer': 550, 'runner': 820, 'towers': 60}
+GAMES = {'chess': 60}
 HEADER = """extern fn beginSample(unused: Int) -> Int
 extern fn endSample(result: Int)
 extern fn frameSample()
@@ -344,6 +344,12 @@ def machine_info():
     }
 
 
+def game_source(path):
+    # --engine can point to an older Castrel checkout.
+    legacy = path.with_suffix('.rook')
+    return legacy if not path.is_file() and legacy.is_file() else path
+
+
 def workload_info(name, engine=None):
     """Hash the benchmark source and the game inputs that feed a case."""
     files = []
@@ -357,16 +363,19 @@ def workload_info(name, engine=None):
     add(ROOT / 'probe.cpp', 'benchmarks/probe.cpp')
     add(ROOT / 'reference.c', 'benchmarks/reference.c')
     if name in KERNELS:
-        add(ROOT / 'cases' / f'{name}.rook', f'benchmarks/cases/{name}.rook')
+        add(ROOT / 'cases' / f'{name}.rk', f'benchmarks/cases/{name}.rk')
     if name in GAMES and engine:
         engine = Path(engine)
         example = engine / 'examples' / name
-        if name == 'towers':
-            add(example.with_suffix('.rook'), 'CastrelEngine/examples/towers.rook')
-        elif example.is_dir():
+        if example.is_dir():
             for path in sorted(p for p in example.rglob('*') if p.is_file()):
                 add(path, f'CastrelEngine/examples/{name}/{path.relative_to(example)}')
-        add(engine / 'lib' / 'game.rook', 'CastrelEngine/lib/game.rook')
+        else:
+            path = game_source(example.with_suffix('.rk'))
+            add(path, f'CastrelEngine/examples/{path.name}')
+        for path in (engine / 'lib').rglob('*'):
+            if path.suffix in ('.rk', '.rook'):
+                add(path, f'CastrelEngine/{path.relative_to(engine)}')
     files.sort()
     encoded = json.dumps(files, separators=(',', ':'), ensure_ascii=False).encode()
     return {'sha256': hashlib.sha256(encoded).hexdigest(),
@@ -429,21 +438,25 @@ target_link_libraries(vm PRIVATE CastleVM::castle)
 def prepare_game(name, engine, folder, renderer='auto'):
     example = engine / 'examples' / name
     flags = ['--headless', '--frames', str(GAMES[name]), '--renderer', renderer, '--render-stats']
-    if name == 'towers':
-        entry = folder / 'towers.rook'
-        shutil.copyfile(example.with_suffix('.rook'), entry)
+    if not example.is_dir():
+        source = game_source(example.with_suffix('.rk'))
+        entry = folder / source.name
+        shutil.copyfile(source, entry)
     else:
-        entry = folder / 'src/main.rook'
-        shutil.copytree(example / 'src', entry.parent)
-        flags.extend(['--assets', example / 'assets', '--input', example / 'perfect.input'])
-    loop = (engine / 'lib/game.rook').read_text()
+        shutil.copytree(example / 'src', folder / 'src')
+        entry = game_source(folder / 'src/main.rk')
+        flags.extend(['--assets', example / 'assets'])
+    # Otherwise imports in game.* can load a second game.rk from the SDK.
+    shutil.copytree(engine / 'lib', entry.parent, dirs_exist_ok=True)
+    game = game_source(entry.parent / 'game.rk')
+    loop = game.read_text()
     for before, after in [('    app.init()', '    app.init()\n    beginSample(0)'),
                           ('        present()', '        present()\n        frameSample()'),
                           ('    app.shutdown()', '    endSample(frame())\n    app.shutdown()')]:
         if loop.count(before) != 1:
             raise ValueError(f"Update the frame probe for {before.strip()}")
         loop = loop.replace(before, after)
-    (entry.parent / 'game.rook').write_text(HEADER + loop)
+    game.write_text(HEADER + loop)
     return entry, flags
 
 
@@ -455,8 +468,8 @@ def build(name, sdk, work, opts):
     if name in GAMES:
         source, flags = prepare_game(name, opts.engine, folder, opts.renderer)
     else:
-        source = folder / 'main.rook'
-        source.write_text(HEADER + (ROOT / 'cases' / f'{name}.rook').read_text())
+        source = folder / 'main.rk'
+        source.write_text(HEADER + (ROOT / 'cases' / f'{name}.rk').read_text())
         for label, lang, standard, compiler in [('c', 'c', 'c11', CC), ('cpp', 'c++', 'c++20', CXX)]:
             binary = folder / label
             execute([compiler, '-x', lang, '-std=' + standard, '-O3', '-ffp-contract=off',
@@ -526,6 +539,11 @@ def measure(name, commands, opts):
         medians['binary_bytes'] = commands[label][int(label == 'vm')].stat().st_size
         frames = [t for s in group for t in s['frames_ns']]
         medians.update(frame_metrics(frames))
+        if frames:
+            medians['first_frame_ns'] = statistics.median(s['frames_ns'][0] for s in group)
+        if len(frames) > len(group):
+            medians['median_after_first_ns'] = statistics.median(
+                t for s in group for t in s['frames_ns'][1:])
         executable = commands[label][0]
         artifacts = {'executable': file_info(executable)}
         if label == 'vm' and len(commands[label]) > 1:
@@ -621,9 +639,7 @@ def main():
                 'renderer': opts.renderer if engine else None,
                 'game_runtime_flags': {
                     name: ['--headless', '--frames', str(GAMES[name]), '--renderer', opts.renderer,
-                           '--render-stats'] + ([] if name == 'towers' else [
-                               '--assets', f'<engine>/examples/{name}/assets',
-                               '--input', f'<engine>/examples/{name}/perfect.input'])
+                           '--render-stats', '--assets', f'<engine>/examples/{name}/assets']
                     for name in cases if name in GAMES
                 },
                 'check_allocations': opts.check_allocations,

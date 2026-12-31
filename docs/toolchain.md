@@ -13,9 +13,11 @@ rook test hello
 rook run hello
 ```
 
-The CLI creates `hello/rook.json`, `hello/src/main.rook`, and a `.gitignore` for `out/`. Use `rook new util --lib` to create a library with `src/lib.rook`. Game projects use `rook new demo --game` from the [Castrel Engine SDK](https://github.com/Fanorisky/CastrelEngine).
+The CLI creates `hello/rook.json`, `hello/src/main.rk`, and a `.gitignore` for `out/`. Use `rook new util --lib` to create a library with `src/lib.rk`. Game projects use `rook new demo --game` from the [Castrel Engine SDK](https://github.com/Fanorisky/CastrelEngine).
 
-Commands accept a source file, project directory, or manifest. Omitting the path selects the current directory. Without a manifest, the CLI looks for `main.rook` in the selected directory. Output goes to `out/` by default. Use `-o` to select another path.
+Commands accept a source file, project directory, or manifest. Omitting the path selects the current directory. Without a manifest, the CLI looks for `main.rk`, then `main.rook`, in the selected directory. Output goes to `out/` by default. Use `-o` to select another path.
+
+Existing `.rook` sources work alongside `.rk`. To migrate a project, rename the files and change `entry` in `rook.json` to match. Imports already omit the extension. An explicit path, including a manifest entry, selects that exact file.
 
 | Command | Result |
 | --- | --- |
@@ -101,7 +103,7 @@ rook install --frozen --offline
 
 Import `scoreboard`, create a board with `let scores = scoreboard.Scores()`,
 then use `scores.submit("Ada", 42)` and `scores.best("Ada")`. The
-[example source](../examples/scoreboard/src/lib.rook) includes a test.
+[example source](../examples/scoreboard/src/lib.rk) includes a test.
 
 `rook search` lists releases in descending SemVer order per package. The
 optional query matches names and descriptions without regard to ASCII case.
@@ -174,7 +176,7 @@ To run the check yourself, use
   "name": "noise",
   "version": "1.0.0",
   "type": "library",
-  "entry": "src/lib.rook",
+  "entry": "src/lib.rk",
   "rook": ">=0.2.0",
   "dependencies": {
     "util": "../util",
@@ -186,7 +188,7 @@ To run the check yourself, use
 | Field | Requirement |
 | --- | --- |
 | `name` | Valid Rook identifier (`rook new rook-noise --lib` derives `"noise"`) |
-| `entry` | Relative `.rook` file inside the package directory (`src/lib.rook` for libraries) |
+| `entry` | Relative `.rk` file inside the package directory (`src/lib.rk` for libraries) |
 | `version` | SemVer 2.0.0 version; required for Git libraries and `rook package verify` |
 | `type` | `"library"` (required for Git packages), `"application"`, or `"game"` |
 | `rook` | Optional SemVer toolchain constraint checked against `rook --version` |
@@ -251,7 +253,7 @@ rook new demo
 cd demo
 rook add ../util
 rook list
-printf 'import util\nfn main() { print(greeting()) }\n' > src/main.rook
+printf 'import util\nfn main() { print(greeting()) }\n' > src/main.rk
 rook run
 ```
 
@@ -262,7 +264,7 @@ The last command prints `Hello from util!`. Run `rook remove util` to remove a d
 `rook check` compiles a program without running it. Since Rook 0.4 it also warns about keys that do not exist in `down()`, `pressed()` and `released()`:
 
 ```text
-src/main.rook:1:24: warning: there is no key named "spcae". Did you mean "space"?
+src/main.rk:1:24: warning: there is no key named "spcae". Did you mean "space"?
 ```
 
 It reports file names that do not exist in `assets`, for [functions marked with `@asset`](advanced.md#file-names) and for the built-in `texture()` and `sound()`. `rook build`, `run`, `bundle` and `test` do the same, but `rook run` starts anyway.
@@ -279,7 +281,7 @@ test "armor absorbs half" {
 }
 ```
 
-Save this as `armor.rook` and run `rook test armor.rook --filter "armor"`. Names must be unique within the file. Filtering uses a case-sensitive substring.
+Save this as `armor.rk` and run `rook test armor.rk --filter "armor"`. Names must be unique within the file. Filtering uses a case-sensitive substring.
 
 The runner discovers tests in the entry file and reachable modules inside the project directory. Each test runs in a fresh headless VM with a default limit of ten million instructions. Use `--limit N` to override it. A failed assertion or runtime error allows later tests to run. A failing test, compilation error, or empty selection returns exit code 1.
 
@@ -302,7 +304,7 @@ Tests require source. Ordinary runs and builds parse the test blocks and omit th
 
 ```sh
 rook fmt
-rook fmt src/main.rook tests
+rook fmt src/main.rk tests
 rook fmt --check
 ```
 
@@ -332,9 +334,9 @@ test "armor absorbs half" { assert(damage(8) == 4, "damage") }
 ## Debugging and profiling
 
 ```sh
-rook debug examples/hello.rook
-rook run examples/hello.rook --profile
-rook run examples/hello.rook --limit 5000000
+rook debug examples/hello.rk
+rook run examples/hello.rk --profile
+rook run examples/hello.rk --limit 5000000
 ```
 
 The debugger pauses before the first source line and displays the `(castle)` prompt.
@@ -344,7 +346,7 @@ The debugger pauses before the first source line and displays the `(castle)` pro
 | `s`, `step` | Step into a call or advance to the next line |
 | `n`, `next` | Step over calls |
 | `o`, `out` | Run until the function returns |
-| `b 12`, `break rules.rook:12` | Set a breakpoint in the current file or in another one |
+| `b 12`, `break rules.rk:12` | Set a breakpoint in the current file or in another one |
 | `clear` | Remove all breakpoints |
 | `c`, `continue` | Run to the next breakpoint or to completion |
 | `locals`, `p name` | Show variables and what they hold |
@@ -359,7 +361,7 @@ Stops are line-based. Statements on one line may share a stop. A variable can ke
 
 ## Editor integration
 
-Associate `.rook` files with the `rook` language ID. Start `["rook", "lsp"]` from the directory containing `rook.json`. The server uses JSON-RPC over standard input and output, with `Content-Length` framing and full-document synchronization.
+Associate `.rk` files with the `rook` language ID. Start `["rook", "lsp"]` from the directory containing `rook.json`. The server uses JSON-RPC over standard input and output, with `Content-Length` framing and full-document synchronization.
 
 The server publishes diagnostics on open and change. It supports completion, hover, go-to-definition, references, highlights, rename, signature help, document symbols, and formatting. After a dot it lists the members of that value, also while the line does not compile yet. Inside `down("")` it lists the keys, and inside `texture("")` the matching files of the `assets` directory. This needs Rook 0.4. While a file does not compile, go-to-definition looks names up by their text and can find the wrong member. During a syntax error, completion may use the last successful compilation. A diagnostic reports the first error from each compilation.
 

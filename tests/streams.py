@@ -413,7 +413,7 @@ def main():
     errors = []
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
-        source, rbc, exe = root / "app.rook", root / "app.rbc", root / "app"
+        source, rbc, exe = root / "app.rk", root / "app.rbc", root / "app"
         source.write_text(APP, encoding="utf-8")
         plain = listen(errors)
         control = socket.create_server(("127.0.0.1", 0))

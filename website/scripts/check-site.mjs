@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { deflateRawSync } from 'node:zlib'
 import { groups } from '../.vitepress/theme/manuals.mjs'
 import { release } from '../.vitepress/theme/release.mjs'
 
@@ -181,7 +182,7 @@ async function programs(part) {
     await page.click('.pg-run')
     await finished(page)
     const expected = await readFile(path.join(site, 'samples', name + '.out'), 'utf8')
-    const clean = text => text.replaceAll(/(?:samples\/|src\/)/g, '').replaceAll(name + '.rook', 'main.rook').trim()
+    const clean = text => text.replaceAll(/(?:samples\/|src\/)/g, '').replaceAll(name + '.rk', 'main.rk').trim()
     assert.equal(clean(await printed(page)), clean(expected), name)
   }
   await done(page)
@@ -250,7 +251,7 @@ async function saving() {
   const page = await play()
   await page.click('.pg-new')
   await edit(page, 'import shapes as shapes\n\nfn main() { print("${shapes.area(3)}") }\n')
-  answerWith(page, 'shapes.rook')
+  answerWith(page, 'shapes.rk')
   await page.click('.pg-editor [aria-label="Add a file"]')
   await edit(page, 'fn area(side: Int) -> Int { return side * side }\n')
   await until(page, 'Ready')
@@ -270,7 +271,7 @@ async function saving() {
   await page.waitForFunction(() => document.querySelector('.pg-title').textContent === 'Squares')
   assert.equal(await seen(page, '.pg-editor .pg-tab'), 2)
   answerWith(page)
-  await page.click('[aria-label="Remove shapes.rook"]')
+  await page.click('[aria-label="Remove shapes.rk"]')
   assert.equal(await seen(page, '.pg-editor .pg-tab'), 1)
   await until(page, '1 error')
   answerWith(page)
@@ -299,6 +300,16 @@ async function links() {
   await page.waitForFunction(() => document.querySelector('.pg-bar > p').textContent === 'Link copied')
   assert.equal(new URL(page.url()).hash, '#code=' + Buffer.from(source).toString('base64url'))
   await done(page)
+  const files = {
+    'main.rook': 'import shapes\nfn main() { print(area(3)) }\n',
+    'shapes.rook': 'fn area(n: Int) -> Int { return n * n }\n'
+  }
+  const old = await play('#files=' + deflateRawSync(JSON.stringify({ files })).toString('base64url'))
+  await old.click('.pg-run')
+  await finished(old)
+  assert.equal(await printed(old), '9')
+  assert.equal(await old.locator('[aria-label="Remove shapes.rk"]').count(), 1)
+  await done(old)
   const broken = await play('#code=%%%')
   assert.equal(await broken.locator('.pg-bar > p').textContent(), 'This link is damaged')
   await done(broken)

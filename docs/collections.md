@@ -1,8 +1,8 @@
 # Standard library
 
-[Language guide](language.md) · [Library tests](../tests/cases/library.rook)
+[Language guide](language.md) · [Library tests](../tests/cases/library.rk)
 
-The SDK ships [`core`](../lib/core.rook) and [`collections`](../lib/collections.rook) as Rook modules. Import the modules you use. The compiler specializes their generic types and functions for each call site. The [library reference](library.md) lists every module.
+The SDK ships [`core`](../lib/core.rk) and [`collections`](../lib/collections.rk) as Rook modules. Import the modules you use. The compiler specializes their generic types and functions for each call site. The [library reference](library.md) lists every module.
 
 ## Optional values and results
 
@@ -42,7 +42,7 @@ When a caller needs a reason for failure, return `core.Result<T, E>`. Its varian
 `match` or [pass the error to your caller](#pass-errors-to-the-caller) with `?`. For a
 best-effort operation, write `_ = await member.send(line)` to wait for the send and
 intentionally ignore its result. Writing `_ = member.send(line)` discards the task before
-it runs. See the [chat server](../examples/chat_server.rook).
+it runs. See the [chat server](../examples/chat_server.rk).
 
 `core.expect(result)` returns the value of a `Result<T, String>` that must not fail, since Rook 0.4. An error stops the program with its message. Use it in tests, tools and for files that ship with the program:
 

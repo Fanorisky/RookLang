@@ -334,7 +334,7 @@ Window, input, audio, plugin and `extern` functions need the main thread. A runn
 
 ## HTTP and TLS
 
-Run the [score server](../examples/score_server.rook) with `rook run examples/score_server.rook`.
+Run the [score server](../examples/score_server.rk) with `rook run examples/score_server.rk`.
 In another terminal use `curl http://127.0.0.1:8080/score`. A Rook client can
 use `match await http.get("http://127.0.0.1:8080/score")` inside an async function.
 The `Ok(response)` branch can read `response.status` and call
@@ -461,7 +461,7 @@ A `Connection` has the following methods. Each except `close` returns a task wit
 
 ## WebSocket
 
-Run the [chat server](../examples/chat_server.rook) with `rook run examples/chat_server.rook`. A browser page can join it with `new WebSocket("ws://127.0.0.1:8080")`. In Rook, connect with `await websocket.connect("ws://127.0.0.1:8080")`.
+Run the [chat server](../examples/chat_server.rk) with `rook run examples/chat_server.rk`. A browser page can join it with `new WebSocket("ws://127.0.0.1:8080")`. In Rook, connect with `await websocket.connect("ws://127.0.0.1:8080")`.
 
 | Operation | Result |
 | --- | --- |
@@ -486,7 +486,7 @@ A program can hold 256 TCP and WebSocket connections at once. Further clients wa
 
 ### Run a score service offline
 
-The [score service](../examples/score_service/src/main.rook) uses the
+The [score service](../examples/score_service/src/main.rk) uses the
 [`scoreboard` registry package](toolchain.md#registry) to remember the
 highest score for each player in memory. Its manifest and lockfile pin the
 Git commit and tree digest. The SDK includes the matching Git bundle.

@@ -96,7 +96,7 @@ const jobs = {
     for (const name of names) {
       for (const { params } of open(rook, name, files[name])) {
         for (const { range, severity, message } of params?.diagnostics || []) {
-          const at = /^(?:\/work\/)?([\w/-]+\.rook):(\d+):(\d+): (?:error: )?([^]*)$/.exec(message)
+          const at = /^(?:\/work\/)?([\w/-]+\.(?:rk|rook)):(\d+):(\d+): (?:error: )?([^]*)$/.exec(message)
           if (at) add({ file: at[1], line: +at[2], column: +at[3], error: true, text: at[4] })
           else add({ file: name, line: range.start.line + 1, column: range.start.character + 1, width: range.end.character - range.start.character, error: severity === 1, text: message })
         }

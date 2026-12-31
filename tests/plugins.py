@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="rook plugins ") as tmp:
     def declare(*items):
         manifest.write_text(json.dumps(dict(spec, native=items)))
 
-    consumer = pkg / "example.rook"
+    consumer = pkg / "example.rk"
     consumer.write_text("import lib as api\nfn main() { print(api.answer()) }\n")
     target = root / "stage"
     staging = [rook, "stage-plugins", consumer, "--target", host, "-o", target]
@@ -197,7 +197,7 @@ print(json.dumps([project["plugins"], project["components"], project["native"],
     (pkg / "native/vendor/dep.h").write_bytes(b"y")
     run(rook, "check", pkg, error="integrity mismatch")
     declare(component)
-    bad = root / "bad.rook"
+    bad = root / "bad.rk"
     for binding, error in [
         ('extern plugin "bad-id" { fn f() }', "plugin identifier"),
         ('extern plugin "sample" {}', "expected a plugin function"),
@@ -214,7 +214,7 @@ print(json.dumps([project["plugins"], project["components"], project["native"],
     app = root / "app"
     run(rook, "new", app)
     run(rook, "add", "../sample", "--offline", cwd=app)
-    (app / "src/main.rook").write_text("import sample as testlib\nfn main() { print(testlib.answer()) }")
+    (app / "src/main.rk").write_text("import sample as testlib\nfn main() { print(testlib.answer()) }")
     assert run(rook, "run", *flags, cwd=app) == "42"
-    (app / "src/main.rook").write_text('extern plugin "sample" { fn answer() -> Int }\nfn main() {}')
+    (app / "src/main.rk").write_text('extern plugin "sample" { fn answer() -> Int }\nfn main() {}')
     run(rook, "check", app, error="not declared in this package")

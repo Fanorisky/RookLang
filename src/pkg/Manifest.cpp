@@ -1,4 +1,5 @@
 #include "Manifest.hpp"
+#include "../source.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -64,9 +65,8 @@ bool isLexicallySafeRelativeRookPath(std::string_view relPath) noexcept {
     for (unsigned char ch : relPath) {
         if (ch < 0x20 || ch == 0x7f) return false;
     }
-    if (!relPath.ends_with(".rook")) return false;
-
     fs::path p(relPath);
+    if (!isSource(p)) return false;
     if (p.is_absolute() || p.has_root_name() || p.has_root_directory()) return false;
 
     int depth = 0;
@@ -80,7 +80,6 @@ bool isLexicallySafeRelativeRookPath(std::string_view relPath) noexcept {
         hasFilename = true;
     }
     if (!hasFilename || depth > 32) return false;
-    if (p.filename().string() == ".rook") return false;
     return true;
 }
 
@@ -158,7 +157,7 @@ Manifest Manifest::parseJson(std::string_view jsonText, ManifestRole role,
         throw makeManifestError(
             ErrorCode::RPKG003, "Invalid or unsafe package entry", repoContext,
             "field 'entry' ('" + m.entry +
-                "') must be a relative '.rook' file path strictly inside the package root");
+                "') must be a relative '.rk' or '.rook' file path strictly inside the package root");
     }
 
     if (raw.contains("type")) {
@@ -362,7 +361,7 @@ fs::path Manifest::validateEntryOnDisk(const fs::path& packageRoot,
     if (!isLexicallySafeRelativeRookPath(entry)) {
         throw makeManifestError(
             ErrorCode::RPKG003, "Invalid or unsafe package entry", repoContext,
-            "entry '" + entry + "' must be a relative '.rook' path inside package root");
+            "entry '" + entry + "' must be a relative '.rk' or '.rook' path inside package root");
     }
 
     std::error_code ec;

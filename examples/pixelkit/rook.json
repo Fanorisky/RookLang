@@ -2,7 +2,7 @@
   "name": "pixelkit",
   "version": "1.0.0",
   "type": "library",
-  "entry": "src/lib.rook",
+  "entry": "src/lib.rk",
   "rook": ">=0.5.0",
   "dependencies": {}
 }

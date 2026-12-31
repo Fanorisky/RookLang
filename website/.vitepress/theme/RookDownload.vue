@@ -66,7 +66,7 @@ cd RookLang
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j 2
 ctest --test-dir build --output-on-failure -j 2
-build/rook run examples/hello.rook" />
+build/rook run examples/hello.rk" />
       </div>
     </section>
 

@@ -26,7 +26,7 @@ def main():
     result = {"platform": platform.platform(), "samples": args.samples, "cases": {},
               "version": subprocess.check_output([folder / "rook", "--version"], text=True).strip()}
     slower = []
-    for src in sorted(cases.glob("*.rook")):
+    for src in sorted(cases.glob("*.rk")):
         old = baseline.get(src.stem)
         case = result["cases"][src.stem] = {"source_sha256": hashlib.sha256(src.read_bytes()).hexdigest()}
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,4 +1,5 @@
 #include "lsp.hpp"
+#include "../source.hpp"
 #include "assets.hpp"
 #include "names.hpp"
 #include "project.hpp"
@@ -603,7 +604,10 @@ struct LanguageServer::State {
                         it.disable_recursion_pending();
                     continue;
                 }
-                if (it->path().extension() != ".rook") continue;
+                if (!isSource(it->path())) continue;
+                if (it->path().extension() == ".rook" &&
+                    fs::is_regular_file(fs::path(it->path()).replace_extension(".rk"), ec))
+                    continue;
                 auto module =
                     fs::relative(it->path(), root, ec).replace_extension().generic_string();
                 if (!std::ranges::all_of(module, [](unsigned char c) {

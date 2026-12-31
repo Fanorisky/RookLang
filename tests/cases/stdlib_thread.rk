@@ -65,7 +65,7 @@ fn graphs() {
 fn failures() {
     let values = [1]
     let message = failure(thread.spawn(fn() -> Int { return values[5] }).joinBlocking())
-    assert(contains(message, "index 5 out of bounds") && contains(message, "stdlib_thread.rook"), message)
+    assert(contains(message, "index 5 out of bounds") && contains(message, "stdlib_thread.rk"), message)
 
     let sleeping = thread.start(fn() { while true { time.sleepMillis(60000) } })
     assert(!sleeping.done(), "still running")

@@ -149,7 +149,7 @@ class GitHost:
         if mode == "120000":
             blob = subprocess.run(
                 ["git", "hash-object", "-w", "--stdin"],
-                cwd=str(work), input="../outside.rook", text=True,
+                cwd=str(work), input="../outside.rk", text=True,
                 capture_output=True, check=True,
             ).stdout.strip()
             object_sha = blob
@@ -226,7 +226,7 @@ class Sandbox:
         return p
 
 
-def make_lib_manifest(name, version="1.0.0", entry="src/lib.rook", deps=None,
+def make_lib_manifest(name, version="1.0.0", entry="src/lib.rk", deps=None,
                       pkg_type="library", rook_req=None):
     data = {
         "name": name,
@@ -260,16 +260,16 @@ def scenario_01_valid_library_lifecycle():
         assert manifest["name"] == "noise", manifest
         assert manifest["type"] == "library", manifest
         assert manifest["version"] == "1.0.0", manifest
-        assert manifest["entry"] == "src/lib.rook", manifest
+        assert manifest["entry"] == "src/lib.rk", manifest
 
         sb.rook("test", cwd=lib_dir)
         sb.rook("package", "verify", cwd=lib_dir)
 
-        (lib_dir / "src/kernel.rook").write_text(
+        (lib_dir / "src/kernel.rk").write_text(
             "namespace kernel\nfn mix(x: Int) -> Int { return x * 7 + 3 }\n",
             encoding="utf-8",
         )
-        (lib_dir / "src/lib.rook").write_text(
+        (lib_dir / "src/lib.rk").write_text(
             "namespace noise\nimport kernel\n"
             "fn sample(x: Int) -> Int { return kernel.mix(x) }\n"
             'test "sample check" { assert(sample(5) == 38, "sample") }\n',
@@ -298,7 +298,7 @@ def scenario_01_valid_library_lifecycle():
             assert "sha256:" in json.dumps(lock)
             listed = sb.rook("list", cwd=app_dir).stdout
             assert imp_name in listed, listed
-            (app_dir / "src/main.rook").write_text(
+            (app_dir / "src/main.rk").write_text(
                 f"import {imp_name}\nfn main() {{ print({expr}) }}\n",
                 encoding="utf-8",
             )
@@ -367,7 +367,7 @@ def scenario_03_missing_rook_json_and_untagged():
             "untagged-lib",
             {
                 "rook.json": make_lib_manifest("untagged"),
-                "src/lib.rook": "fn ok() -> Int { return 1 }\n",
+                "src/lib.rk": "fn ok() -> Int { return 1 }\n",
             },
             tag=None,
         )
@@ -399,14 +399,14 @@ def scenario_04_invalid_manifests():
             "keyword-name": make_lib_manifest("match"),
             "bad-deps-type": json.dumps({
                 "name": "baddeps", "version": "1.0.0", "type": "library",
-                "entry": "src/lib.rook", "dependencies": ["not-an-object"],
+                "entry": "src/lib.rk", "dependencies": ["not-an-object"],
             }),
         }
         for repo_name, manifest_text in bad_repos.items():
             sb.host.publish_files(
                 "badmanifest",
                 repo_name,
-                {"rook.json": manifest_text, "src/lib.rook": "fn f() -> Int { return 1 }\n"},
+                {"rook.json": manifest_text, "src/lib.rk": "fn f() -> Int { return 1 }\n"},
                 tag="v1.0.0",
             )
 
@@ -429,7 +429,7 @@ def scenario_05_missing_escaped_entry_symlinks_submodules():
         sb.host.publish_files(
             "badentry",
             "missing-entry",
-            {"rook.json": make_lib_manifest("missing_entry", entry="src/does_not_exist.rook")},
+            {"rook.json": make_lib_manifest("missing_entry", entry="src/does_not_exist.rk")},
             tag="v1.0.0",
         )
         # Entry outside of the package
@@ -437,8 +437,8 @@ def scenario_05_missing_escaped_entry_symlinks_submodules():
             "badentry",
             "escaped-entry",
             {
-                "rook.json": make_lib_manifest("escaped_entry", entry="../outside.rook"),
-                "src/lib.rook": "fn ok() -> Int { return 1 }\n",
+                "rook.json": make_lib_manifest("escaped_entry", entry="../outside.rk"),
+                "src/lib.rk": "fn ok() -> Int { return 1 }\n",
             },
             tag="v1.0.0",
         )
@@ -448,11 +448,11 @@ def scenario_05_missing_escaped_entry_symlinks_submodules():
             "has-symlink",
             {
                 "rook.json": make_lib_manifest("has_symlink"),
-                "src/lib.rook": "fn ok() -> Int { return 1 }\n",
+                "src/lib.rk": "fn ok() -> Int { return 1 }\n",
             },
             mode="120000",
             object_sha="",
-            entry_path="src/evil_link.rook",
+            entry_path="src/evil_link.rk",
             tag="v1.0.0",
         )
         # Submodule
@@ -462,7 +462,7 @@ def scenario_05_missing_escaped_entry_symlinks_submodules():
             "has-submodule",
             {
                 "rook.json": make_lib_manifest("has_submodule"),
-                "src/lib.rook": "fn ok() -> Int { return 1 }\n",
+                "src/lib.rk": "fn ok() -> Int { return 1 }\n",
             },
             mode="160000",
             object_sha=dummy_sha,
@@ -488,7 +488,7 @@ def scenario_06_invalid_source_and_zero_code_execution():
             "syntax-err",
             {
                 "rook.json": make_lib_manifest("syntax_err"),
-                "src/lib.rook": "fn broken( -> Int { return 1 }\n",
+                "src/lib.rk": "fn broken( -> Int { return 1 }\n",
             },
             tag="v1.0.0",
         )
@@ -497,7 +497,7 @@ def scenario_06_invalid_source_and_zero_code_execution():
             "type-err",
             {
                 "rook.json": make_lib_manifest("type_err"),
-                "src/lib.rook": 'fn wrong() -> Int { return "not an int" }\n',
+                "src/lib.rk": 'fn wrong() -> Int { return "not an int" }\n',
             },
             tag="v1.0.0",
         )
@@ -506,14 +506,14 @@ def scenario_06_invalid_source_and_zero_code_execution():
             "steal-app-mod",
             {
                 "rook.json": make_lib_manifest("steal_app"),
-                "src/lib.rook": "import app_secret\nfn leak() -> Int { return 1 }\n",
+                "src/lib.rk": "import app_secret\nfn leak() -> Int { return 1 }\n",
             },
             tag="v1.0.0",
         )
         # Running anything of this library would never end.
         side_effect_files = {
             "rook.json": make_lib_manifest("inert_lib"),
-            "src/lib.rook": (
+            "src/lib.rk": (
                 "namespace inert_lib\n"
                 "fn safe_value() -> Int { return 77 }\n"
                 'fn main() { while true {} assert(false, "main executed during admission") }\n'
@@ -531,7 +531,7 @@ def scenario_06_invalid_source_and_zero_code_execution():
 
         sb.rook("new", "app")
         app_dir = sb.work / "app"
-        (app_dir / "src/app_secret.rook").write_text("fn hidden() -> Int { return 9 }\n", encoding="utf-8")
+        (app_dir / "src/app_secret.rk").write_text("fn hidden() -> Int { return 9 }\n", encoding="utf-8")
         before = (app_dir / "rook.json").read_bytes()
 
         for repo_name in ("syntax-err", "type-err", "steal-app-mod"):
@@ -541,7 +541,7 @@ def scenario_06_invalid_source_and_zero_code_execution():
             assert not (app_dir / "rook.lock").exists()
 
         sb.rook("add", "goodcode/inert-lib@v1.0.0", cwd=app_dir, timeout=15)
-        (app_dir / "src/main.rook").write_text(
+        (app_dir / "src/main.rk").write_text(
             "import inert_lib\nfn main() { print(inert_lib.safe_value()) }\n",
             encoding="utf-8",
         )
@@ -556,7 +556,7 @@ def scenario_07_incompatible_rook_version():
             "future-lib",
             {
                 "rook.json": make_lib_manifest("future_lib", rook_req=">=99.0.0"),
-                "src/lib.rook": "fn future() -> Int { return 99 }\n",
+                "src/lib.rk": "fn future() -> Int { return 99 }\n",
             },
             tag="v1.0.0",
         )
@@ -565,7 +565,7 @@ def scenario_07_incompatible_rook_version():
             "compat-lib",
             {
                 "rook.json": make_lib_manifest("compat_lib", rook_req=">=0.1.0"),
-                "src/lib.rook": "namespace compat_lib\nfn ok() -> Int { return 10 }\n",
+                "src/lib.rk": "namespace compat_lib\nfn ok() -> Int { return 10 }\n",
             },
             tag="v1.0.0",
         )
@@ -578,7 +578,7 @@ def scenario_07_incompatible_rook_version():
         assert (app_dir / "rook.json").read_bytes() == before
 
         sb.rook("add", "vercheck/compat-lib@v1.0.0", cwd=app_dir)
-        (app_dir / "src/main.rook").write_text(
+        (app_dir / "src/main.rk").write_text(
             "import compat_lib\nfn main() { print(compat_lib.ok()) }\n",
             encoding="utf-8",
         )
@@ -593,7 +593,7 @@ def publish_diamond_graph(host: GitHost):
             "math",
             {
                 "rook.json": make_lib_manifest("math", version=ver),
-                "src/lib.rook": (
+                "src/lib.rk": (
                     "namespace math\n"
                     f"fn version_num() -> Int {{ return {num} }}\n"
                     "fn sum2(a: Int, b: Int) -> Int { return a + b }\n"
@@ -606,7 +606,7 @@ def publish_diamond_graph(host: GitHost):
         "geometry",
         {
             "rook.json": make_lib_manifest("geometry", version="1.0.0"),
-            "src/lib.rook": "namespace geometry\nfn area(w: Int, h: Int) -> Int { return w * h }\n",
+            "src/lib.rk": "namespace geometry\nfn area(w: Int, h: Int) -> Int { return w * h }\n",
         },
         tag="v1.0.0",
     )
@@ -622,7 +622,7 @@ def publish_diamond_graph(host: GitHost):
                     "m": "github:dev/math@^1.1.0",
                 },
             ),
-            "src/lib.rook": (
+            "src/lib.rk": (
                 "namespace collision\n"
                 "import geo\n"
                 "import m\n"
@@ -643,7 +643,7 @@ def publish_diamond_graph(host: GitHost):
                     "collision": "github:dev/collision@^1.0.0",
                 },
             ),
-            "src/lib.rook": (
+            "src/lib.rk": (
                 "namespace physics\n"
                 "import math\n"
                 "import collision\n"
@@ -680,14 +680,14 @@ def scenario_08_valid_transitive_diamond_and_encapsulation():
             assert expected in tree_out, f"missing {expected} in rook tree:\n{tree_out}"
 
         # math=120, area(3,4)=12 -> box_score=132 -> simulate=120+132=252
-        (app_dir / "src/main.rook").write_text(
+        (app_dir / "src/main.rk").write_text(
             "import physics\nfn main() { print(physics.simulate(3, 4)) }\n",
             encoding="utf-8",
         )
         assert sb.rook("run", cwd=app_dir).stdout == "252\n"
 
         # A dependency of a dependency is not ours to import.
-        (app_dir / "src/main.rook").write_text(
+        (app_dir / "src/main.rk").write_text(
             "import geometry\nfn main() { print(geometry.area(2, 2)) }\n",
             encoding="utf-8",
         )
@@ -703,7 +703,7 @@ def scenario_09_invalid_transitive_dependency_atomic_rollback():
             "broken-geometry",
             {
                 "rook.json": make_lib_manifest("broken_geometry"),
-                "src/lib.rook": 'fn bad() -> Int { return "type error in leaf" }\n',
+                "src/lib.rk": 'fn bad() -> Int { return "type error in leaf" }\n',
             },
             tag="v1.0.0",
         )
@@ -715,7 +715,7 @@ def scenario_09_invalid_transitive_dependency_atomic_rollback():
                     "bad_physics",
                     deps={"broken_geometry": "github:dev/broken-geometry@^1.0.0"},
                 ),
-                "src/lib.rook": "namespace bad_physics\nfn step() -> Int { return 1 }\n",
+                "src/lib.rk": "namespace bad_physics\nfn step() -> Int { return 1 }\n",
             },
             tag="v1.0.0",
         )
@@ -741,7 +741,7 @@ def scenario_10_conflicting_version_requirements():
             "pkg-a",
             {
                 "rook.json": make_lib_manifest("pkg_a", deps={"math": "github:dev/math@^1.0.0"}),
-                "src/lib.rook": "namespace pkg_a\nimport math\nfn a() -> Int { return math.version_num() }\n",
+                "src/lib.rk": "namespace pkg_a\nimport math\nfn a() -> Int { return math.version_num() }\n",
             },
             tag="v1.0.0",
         )
@@ -750,7 +750,7 @@ def scenario_10_conflicting_version_requirements():
             "pkg-b",
             {
                 "rook.json": make_lib_manifest("pkg_b", deps={"math": "github:dev/math@^2.0.0"}),
-                "src/lib.rook": "namespace pkg_b\nimport math\nfn b() -> Int { return math.version_num() }\n",
+                "src/lib.rk": "namespace pkg_b\nimport math\nfn b() -> Int { return math.version_num() }\n",
             },
             tag="v1.0.0",
         )
@@ -775,7 +775,7 @@ def scenario_11_dependency_cycle():
             "cycle-a",
             {
                 "rook.json": make_lib_manifest("cycle_a", deps={"cycle_b": "github:dev/cycle-b@^1.0.0"}),
-                "src/lib.rook": "namespace cycle_a\nfn a() -> Int { return 1 }\n",
+                "src/lib.rk": "namespace cycle_a\nfn a() -> Int { return 1 }\n",
             },
             tag="v1.0.0",
         )
@@ -784,7 +784,7 @@ def scenario_11_dependency_cycle():
             "cycle-b",
             {
                 "rook.json": make_lib_manifest("cycle_b", deps={"cycle_a": "github:dev/cycle-a@^1.0.0"}),
-                "src/lib.rook": "namespace cycle_b\nfn b() -> Int { return 2 }\n",
+                "src/lib.rk": "namespace cycle_b\nfn b() -> Int { return 2 }\n",
             },
             tag="v1.0.0",
         )
@@ -806,14 +806,14 @@ def scenario_12_mutable_git_tag_protection_and_update():
             "mutable-lib",
             {
                 "rook.json": make_lib_manifest("mutable_lib", version="1.0.0"),
-                "src/lib.rook": "namespace mutable_lib\nfn val() -> Int { return 111 }\n",
+                "src/lib.rk": "namespace mutable_lib\nfn val() -> Int { return 111 }\n",
             },
             tag="v1.0.0",
         )
         sb.rook("new", "app")
         app_dir = sb.work / "app"
         sb.rook("add", "dev/mutable-lib@^1.0.0", cwd=app_dir)
-        (app_dir / "src/main.rook").write_text(
+        (app_dir / "src/main.rk").write_text(
             "import mutable_lib\nfn main() { print(mutable_lib.val()) }\n",
             encoding="utf-8",
         )
@@ -825,7 +825,7 @@ def scenario_12_mutable_git_tag_protection_and_update():
             "mutable-lib",
             {
                 "rook.json": make_lib_manifest("mutable_lib", version="1.0.0"),
-                "src/lib.rook": "namespace mutable_lib\nfn val() -> Int { return 222 }\n",
+                "src/lib.rk": "namespace mutable_lib\nfn val() -> Int { return 222 }\n",
             },
             tag="v1.0.0",
             force_tag=True,
@@ -855,7 +855,7 @@ def scenario_12_mutable_git_tag_protection_and_update():
             "mutable-lib",
             {
                 "rook.json": make_lib_manifest("mutable_lib", version="1.1.0"),
-                "src/lib.rook": "namespace mutable_lib\nfn val() -> Int { return 333 }\n",
+                "src/lib.rk": "namespace mutable_lib\nfn val() -> Int { return 333 }\n",
             },
             tag="v1.1.0",
         )
@@ -873,7 +873,7 @@ def scenario_13_frozen_lockfile_mismatch():
             "frozen-lib",
             {
                 "rook.json": make_lib_manifest("frozen_lib", version="1.0.0"),
-                "src/lib.rook": "namespace frozen_lib\nfn x() -> Int { return 5 }\n",
+                "src/lib.rk": "namespace frozen_lib\nfn x() -> Int { return 5 }\n",
             },
             tag="v1.0.0",
         )
@@ -925,7 +925,7 @@ def scenario_14_and_15_offline_hit_and_miss():
         sb.rook("new", "app")
         app_dir = sb.work / "app"
         sb.rook("add", "dev/physics@v2.0.0", cwd=app_dir)
-        (app_dir / "src/main.rook").write_text(
+        (app_dir / "src/main.rk").write_text(
             "import physics\nfn main() { print(physics.simulate(2, 5)) }\n",
             encoding="utf-8",
         )
@@ -971,20 +971,20 @@ def scenario_16_corrupt_cached_package():
             "tamper-lib",
             {
                 "rook.json": make_lib_manifest("tamper_lib", version="1.0.0"),
-                "src/lib.rook": "namespace tamper_lib\nfn secret() -> Int { return 42 }\n",
+                "src/lib.rk": "namespace tamper_lib\nfn secret() -> Int { return 42 }\n",
             },
             tag="v1.0.0",
         )
         sb.rook("new", "app")
         app_dir = sb.work / "app"
         sb.rook("add", "dev/tamper-lib@v1.0.0", cwd=app_dir)
-        (app_dir / "src/main.rook").write_text(
+        (app_dir / "src/main.rk").write_text(
             "import tamper_lib\nfn main() { print(tamper_lib.secret()) }\n",
             encoding="utf-8",
         )
         assert sb.rook("run", cwd=app_dir).stdout == "42\n"
 
-        cached_libs = list((sb.cache / "store").rglob("lib.rook"))
+        cached_libs = list((sb.cache / "store").rglob("lib.rk"))
         assert len(cached_libs) == 1, cached_libs
         malicious = "namespace tamper_lib\nfn secret() -> Int { return 999999 }\n"
 
@@ -993,7 +993,7 @@ def scenario_16_corrupt_cached_package():
         shutil.copytree(sb.cache, offline_cache)
         if (offline_cache / "git").exists():
             remove_tree(offline_cache / "git")
-        for f in (offline_cache / "store").rglob("lib.rook"):
+        for f in (offline_cache / "store").rglob("lib.rk"):
             f.write_text(malicious, encoding="utf-8")
 
         p_off = sb.rook("install", "--offline", cwd=app_dir,
@@ -1006,7 +1006,7 @@ def scenario_16_corrupt_cached_package():
         # Recovers from the mirror
         offline_with_git_cache = sb.tmp / "corrupt_offline_with_git"
         shutil.copytree(sb.cache, offline_with_git_cache)
-        for f in (offline_with_git_cache / "store").rglob("lib.rook"):
+        for f in (offline_with_git_cache / "store").rglob("lib.rk"):
             f.write_text(malicious, encoding="utf-8")
         dead_upstream_env = {
             "ROOK_PKG_CACHE": str(offline_with_git_cache),
@@ -1030,7 +1030,7 @@ def scenario_17_concurrent_cold_cache_installations():
         sb.rook("new", "template_app")
         tmpl = sb.work / "template_app"
         sb.rook("add", "dev/physics@v2.0.0", cwd=tmpl)
-        (tmpl / "src/main.rook").write_text(
+        (tmpl / "src/main.rk").write_text(
             "import physics\nfn main() { print(physics.simulate(4, 5)) }\n",
             encoding="utf-8",
         )
@@ -1078,10 +1078,10 @@ def scenario_18_19_20_21_mixed_local_git_vm_native_bundle():
         legacy_dir = sb.work / "legacy_util"
         (legacy_dir / "src").mkdir(parents=True)
         (legacy_dir / "rook.json").write_text(
-            json.dumps({"name": "legacy_util", "entry": "src/lib.rook"}, indent=2) + "\n",
+            json.dumps({"name": "legacy_util", "entry": "src/lib.rk"}, indent=2) + "\n",
             encoding="utf-8",
         )
-        (legacy_dir / "src/lib.rook").write_text(
+        (legacy_dir / "src/lib.rk").write_text(
             'fn banner(v: Int) -> String { return "score=" + str(v) }\n',
             encoding="utf-8",
         )
@@ -1092,7 +1092,7 @@ def scenario_18_19_20_21_mixed_local_git_vm_native_bundle():
             json.dumps({
                 "name": "some_app",
                 "type": "application",
-                "entry": "src/main.rook",
+                "entry": "src/main.rk",
                 "dependencies": {},
             }, indent=2) + "\n",
             encoding="utf-8",
@@ -1111,7 +1111,7 @@ def scenario_18_19_20_21_mixed_local_git_vm_native_bundle():
 
         (app_dir / "assets").mkdir()
         (app_dir / "assets/stage.txt").write_text("level-1\n", encoding="utf-8")
-        (app_dir / "src/main.rook").write_text(
+        (app_dir / "src/main.rk").write_text(
             "import legacy_util\n"
             "import physics\n"
             "fn compute() -> String {\n"
@@ -1163,7 +1163,7 @@ def scenario_22_failed_install_preserves_state_and_platform_diag():
             "rook-noise",
             {
                 "rook.json": make_lib_manifest("noise", version="1.0.0"),
-                "src/lib.rook": "namespace noise\nfn ping() -> Int { return 909 }\n",
+                "src/lib.rk": "namespace noise\nfn ping() -> Int { return 909 }\n",
             },
             tag="v1.0.0",
         )
@@ -1172,7 +1172,7 @@ def scenario_22_failed_install_preserves_state_and_platform_diag():
             "broken-src",
             {
                 "rook.json": make_lib_manifest("broken_src"),
-                "src/lib.rook": "fn oops( { }\n",
+                "src/lib.rk": "fn oops( { }\n",
             },
             tag="v1.0.0",
         )
@@ -1181,7 +1181,7 @@ def scenario_22_failed_install_preserves_state_and_platform_diag():
             "leaf-broken",
             {
                 "rook.json": make_lib_manifest("leaf_broken"),
-                "src/lib.rook": 'fn nope() -> Int { return "bad" }\n',
+                "src/lib.rk": 'fn nope() -> Int { return "bad" }\n',
             },
             tag="v1.0.0",
         )
@@ -1193,7 +1193,7 @@ def scenario_22_failed_install_preserves_state_and_platform_diag():
                     "parent_broken",
                     deps={"leaf": "github:bad/leaf-broken@^1.0.0"},
                 ),
-                "src/lib.rook": "namespace parent_broken\nfn ok() -> Int { return 1 }\n",
+                "src/lib.rk": "namespace parent_broken\nfn ok() -> Int { return 1 }\n",
             },
             tag="v1.0.0",
         )
@@ -1205,7 +1205,7 @@ def scenario_22_failed_install_preserves_state_and_platform_diag():
                     "conflict_v2",
                     deps={"math": "github:dev/math@^2.0.0"},
                 ),
-                "src/lib.rook": "namespace conflict_v2\nimport math\nfn v() -> Int { return math.version_num() }\n",
+                "src/lib.rk": "namespace conflict_v2\nimport math\nfn v() -> Int { return math.version_num() }\n",
             },
             tag="v1.0.0",
         )
@@ -1214,7 +1214,7 @@ def scenario_22_failed_install_preserves_state_and_platform_diag():
         app_dir = sb.work / "app"
         sb.rook("add", "Fanorisky/rook-noise@v1.0.0", cwd=app_dir)
         sb.rook("add", "dev/physics@v2.0.0", cwd=app_dir)
-        (app_dir / "src/main.rook").write_text(
+        (app_dir / "src/main.rk").write_text(
             "import noise\nimport physics\n"
             "fn main() { print(noise.ping() + physics.simulate(1, 1)) }\n",
             encoding="utf-8",
@@ -1244,7 +1244,7 @@ def scenario_22_failed_install_preserves_state_and_platform_diag():
         # Platform SDK diagnostic when importing `game` on standalone Rook CLI
         sb.rook("new", "game_import_check")
         gdir = sb.work / "game_import_check"
-        (gdir / "src/main.rook").write_text("import game\nfn main() {}\n", encoding="utf-8")
+        (gdir / "src/main.rk").write_text("import game\nfn main() {}\n", encoding="utf-8")
         pg = sb.rook("check", cwd=gdir, expect_ok=False)
         assert "Castrel Engine" in pg.stderr or "platform SDK" in pg.stderr, pg.stderr
 
@@ -1258,8 +1258,8 @@ def scenario_23_registry():
         for version in ("1.2.0", "1.10.0", "2.0.0-beta.1"):
             lib = sb.work / version
             lib.mkdir()
-            (lib / "rook.json").write_text(make_lib_manifest("scores", version, "lib.rook"))
-            (lib / "lib.rook").write_text(
+            (lib / "rook.json").write_text(make_lib_manifest("scores", version, "lib.rk"))
+            (lib / "lib.rk").write_text(
                 'namespace scores\nfn release() -> String { return "' + version + '" }\n')
             output = sb.rook("package", "verify", lib, "--offline").stdout
             digest = output.split("(")[-1].rstrip(")\n")
@@ -1275,7 +1275,7 @@ def scenario_23_registry():
         sb.rook("new", "real")
         real = sb.work / "real"
         sb.rook("add", "registry:scoreboard@1.0.0", "--offline", cwd=real)
-        (real / "src/main.rook").write_text(
+        (real / "src/main.rk").write_text(
             'import scoreboard\nfn main() { let scores = scoreboard.Scores(); print(scores.submit("Ada", 42)) }\n')
         fresh = {"ROOK_PKG_CACHE": str(sb.work / "empty-cache"), "ROOK_REGISTRY": str(index)}
         sb.rook("install", "--frozen", "--offline", cwd=real, env_extra=fresh)
@@ -1283,7 +1283,7 @@ def scenario_23_registry():
         # Packages of one repository work together.
         for package in ("sync", "cdb", "csv", "pixelkit", "sheets", "geometry"):
             sb.rook("add", "registry:" + package, "--offline", cwd=real)
-        (real / "src/main.rook").write_text("""import scoreboard
+        (real / "src/main.rk").write_text("""import scoreboard
 import sync
 import cdb
 import csv
@@ -1341,7 +1341,7 @@ fn main() {
             package = json.loads(lock)["packages"][0]
             for key in ("commit", "integrity", "version"):
                 assert package[key] == entry[key]
-            (app / "src/main.rook").write_text("import points\nfn main() { print(points.release()) }\n")
+            (app / "src/main.rk").write_text("import points\nfn main() { print(points.release()) }\n")
             missing = {"ROOK_REGISTRY": str(sb.work / "missing")}
             sb.rook("install", "--offline", "--frozen", cwd=app, env_extra=missing)
             assert sb.rook("run", "--offline", "--frozen", cwd=app, env_extra=missing).stdout.strip() == entry["version"]
@@ -1370,8 +1370,8 @@ def scenario_24_online_registry():
         sb = Sandbox(Path(raw))
         lib = sb.work / "lib"
         lib.mkdir()
-        (lib / "rook.json").write_text(make_lib_manifest("scores", "1.0.0", "lib.rook"))
-        (lib / "lib.rook").write_text("namespace scores\nfn best() -> Int { return 7 }\n")
+        (lib / "rook.json").write_text(make_lib_manifest("scores", "1.0.0", "lib.rk"))
+        (lib / "lib.rk").write_text("namespace scores\nfn best() -> Int { return 7 }\n")
         digest = sb.rook("package", "verify", lib, "--offline").stdout.split("(")[-1].rstrip(")\n")
         entry = {"name": "scores", "version": "1.0.0", "source": "github:dev/scores",
                  "description": "Track points", "integrity": digest,
@@ -1414,7 +1414,7 @@ def scenario_25_manifest_edited_during_resolution():
         env = Sandbox(Path(tmp))
         env.host.publish_files("dev", "late", {
             "rook.json": make_lib_manifest("late"),
-            "src/lib.rook": "fn one() -> Int { return 1 }\n",
+            "src/lib.rk": "fn one() -> Int { return 1 }\n",
         })
         env.rook("new", "app")
         manifest = env.work / "app/rook.json"

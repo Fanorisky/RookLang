@@ -1,6 +1,6 @@
 {
   "name": "score_service",
-  "entry": "src/main.rook",
+  "entry": "src/main.rk",
   "dependencies": {
     "scoreboard": "github:Fanorisky/RookLang@98f9d67bbcfeb675a0063c8234ff6a0f6d14c4a5"
   }

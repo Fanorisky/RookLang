@@ -97,6 +97,10 @@ rook::cli::Project rook::cli::project(fs::path input) {
     return project;
 }
 
+rook::cli::Project rook::cli::project(fs::path input, const ProjectOptions&) {
+    return project(std::move(input));
+}
+
 EMSCRIPTEN_BINDINGS(rook) {
     emscripten::function("run", &run);
     emscripten::function("test", &test);

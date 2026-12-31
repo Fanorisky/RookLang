@@ -21,9 +21,9 @@ cmake --install build --prefix "$PWD/build/sdk"
 cmake -S examples/embedding -B build/host -G Ninja \
   -DCMAKE_PREFIX_PATH="$PWD/build/sdk"
 cmake --build build/host
-build/sdk/bin/rook build examples/embedding/level.rook -o build/level.rbc
+build/sdk/bin/rook build examples/embedding/level.rk -o build/level.rbc
 build/host/host build/level.rbc
-build/host/compile_and_run examples/hello.rook build/sdk/share/rook
+build/host/compile_and_run examples/hello.rk build/sdk/share/rook
 ```
 
 The C host prints `Host score: 100`. The C++ host compiles the source and prints `Hello, Rook!` followed by `fib(10) = 55`.
@@ -32,16 +32,16 @@ From a binary SDK, skip installation and use `-DCMAKE_PREFIX_PATH="$PWD"`, `bin/
 
 ## Run an async program in a host
 
-The [loopback example](../examples/embedding/loopback.rook) starts a local
+The [loopback example](../examples/embedding/loopback.rk) starts a local
 HTTP listener on a port chosen by the OS. It gives the client and server
 one turn at a time and prints the response body, `42`. Both hosts drive
 `async fn main()` until it completes. The C host also prints `Host score: 0`
 because this example never calls `award`.
 
 ```sh
-build/sdk/bin/rook build examples/embedding/loopback.rook -o build/loopback.rbc
+build/sdk/bin/rook build examples/embedding/loopback.rk -o build/loopback.rbc
 build/host/host build/loopback.rbc
-build/host/compile_and_run examples/embedding/loopback.rook build/sdk/share/rook
+build/host/compile_and_run examples/embedding/loopback.rk build/sdk/share/rook
 ```
 
 Use CastleVM 0.2.2 or later for the RBC 9 programs written by Rook 0.2.3 and newer. Rook and CastleVM share their version number since 0.5.
@@ -50,7 +50,7 @@ its native code against the headers and libraries from the same SDK.
 
 ## Run bytecode from C
 
-The [C host](../examples/embedding/main.c) supplies a callback named `award` to [level.rook](../examples/embedding/level.rook). Each call updates the same integer in host memory.
+The [C host](../examples/embedding/main.c) supplies a callback named `award` to [level.rk](../examples/embedding/level.rk). Each call updates the same integer in host memory.
 
 1. Zero-initialize `CvHost` and populate the `CvBinding` array. Keep each callback's user data alive throughout execution.
 2. Call `cv_run_file` for a bytecode file or `cv_run_bytes` for an in-memory buffer.
@@ -75,7 +75,7 @@ target_link_libraries(my_host PRIVATE Rook::rook_compiler)
 int run_source() {
     rook::CompileOptions options;
     options.roots = {"lib"};
-    auto program = rook::compile("examples/hello.rook", options);
+    auto program = rook::compile("examples/hello.rk", options);
     rook::VM vm(std::move(program));
     return vm.run();
 }
@@ -103,9 +103,9 @@ CvValue rook_twice(CvContext* ctx, const CvValue* args, int count, void* user) {
 Use the installed headers and link the object when building the native program.
 
 ```sh
-printf 'extern fn twice(n: Int) -> Int\nfn main() { print(twice(21)) }\n' > main.rook
+printf 'extern fn twice(n: Int) -> Int\nfn main() { print(twice(21)) }\n' > main.rk
 cc -std=c11 -I build/sdk/include -c twice.c -o twice.o
-build/sdk/bin/rook build main.rook --native --link twice.o -o app
+build/sdk/bin/rook build main.rk --native --link twice.o -o app
 ./app
 ```
 

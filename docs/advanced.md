@@ -63,7 +63,7 @@ A guard can fail, so only unguarded arms count towards coverage. The tuple patte
 `(true, _)` and `(_, true)` still leave `(false, false)` uncovered. Integer and string
 literals always need a fallback for other values. If a large set of overlapping patterns
 exceeds the compiler's analysis limit, add a fallback arm or split the match.
-See the [nested examples](../tests/cases/match_nested.rook).
+See the [nested examples](../tests/cases/match_nested.rk).
 
 ## Construction and inheritance
 
@@ -71,7 +71,7 @@ Members are public by default. `private` restricts a member to its declaring cla
 
 A class may define one `constructor`. Defaulted fields initialize first. Assign the required fields at the outer level of the constructor before calling methods or passing `this` elsewhere. A derived constructor starts with `super(args)` to initialize inherited fields. A custom base constructor requires a derived constructor and an explicit base call.
 
-The base and derived constructors operate on the same object. A saved reference to `this` sees base behavior during base construction and the derived overrides once initialization completes. See the [constructor](../tests/cases/constructor.rook) and [identity](../tests/cases/identity.rook) tests.
+The base and derived constructors operate on the same object. A saved reference to `this` sees base behavior during base construction and the derived overrides once initialization completes. See the [constructor](../tests/cases/constructor.rk) and [identity](../tests/cases/identity.rk) tests.
 
 ```rook
 class Actor {
@@ -93,7 +93,7 @@ fn main() {
 }
 ```
 
-`super.damage` selects the implementation from the immediate parent of the class that contains the reference. Its receiver remains `this`. Calls to other virtual methods within the parent implementation still dispatch on that receiver. A bound [super method](../tests/cases/super.rook) retains this selection.
+`super.damage` selects the implementation from the immediate parent of the class that contains the reference. Its receiver remains `this`. Calls to other virtual methods within the parent implementation still dispatch on that receiver. A bound [super method](../tests/cases/super.rk) retains this selection.
 
 ## Structs and operators
 
@@ -114,7 +114,7 @@ fn main() {
 }
 ```
 
-[Structs](../tests/cases/structs.rook) copy on initialization, assignment, argument passing, return, and element storage. Nested structs copy recursively. Fields containing arrays or classes keep their references. Direct field updates and method calls change the original receiver. Structs cannot inherit classes or contain a cycle of direct struct fields. Value semantics do not imply stack allocation.
+[Structs](../tests/cases/structs.rk) copy on initialization, assignment, argument passing, return, and element storage. Nested structs copy recursively. Fields containing arrays or classes keep their references. Direct field updates and method calls change the original receiver. Structs cannot inherit classes or contain a cycle of direct struct fields. Value semantics do not imply stack allocation.
 
 The left operand supplies a binary operator implementation. Rook supports `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, `==`, `<`, `<=`, `>`, and `>=`, plus unary `-`, `~`, and `!`. Comparisons and `!` return `Bool`. The compiler negates `==` for `!=`. Each type has one implementation per symbol and operand count.
 
@@ -156,7 +156,7 @@ create a new instance or struct for each element.
 
 An interface declares required methods. A trait can also supply defaults. A class or struct uses `implements` to satisfy one or more contracts. Contract methods are public and must match the declared signatures. Resolve competing defaults with an explicit implementation.
 
-A subclass inherits contracts and may override implementations. Assigning a struct to an interface copies the struct. Interface equality compares reference identity. See the [contract examples](../tests/cases/contracts.rook).
+A subclass inherits contracts and may override implementations. Assigning a struct to an interface copies the struct. Interface equality compares reference identity. See the [contract examples](../tests/cases/contracts.rk).
 
 ## Generics
 
@@ -196,7 +196,7 @@ test "double a number or repeat text" {
 }
 ```
 
-Class and struct methods can introduce their own type parameters. A reference to a generic method can select a specialization such as `count.map<String>`. Generic methods use static specialization and cannot be overridden. Calls to virtual methods inside them still dispatch on the receiver. See [type constraints](../tests/cases/generics.rook) and [generic methods](../tests/cases/methods.rook).
+Class and struct methods can introduce their own type parameters. A reference to a generic method can select a specialization such as `count.map<String>`. Generic methods use static specialization and cannot be overridden. Calls to virtual methods inside them still dispatch on the receiver. See [type constraints](../tests/cases/generics.rk) and [generic methods](../tests/cases/methods.rk).
 
 ## Functions and closures
 
@@ -218,7 +218,7 @@ fn main() {
 }
 ```
 
-Each call to `counter` creates new storage. Closures capturing the same `var` share updates. Captured parameters, fixed bindings, and loop variables follow the ordinary struct-copy and reference rules. A closure inside a method retains access to `this` and the class's private members. See [functions](../tests/cases/functions.rook) and [closures](../tests/cases/closures.rook).
+Each call to `counter` creates new storage. Closures capturing the same `var` share updates. Captured parameters, fixed bindings, and loop variables follow the ordinary struct-copy and reference rules. A closure inside a method retains access to `this` and the class's private members. See [functions](../tests/cases/functions.rk) and [closures](../tests/cases/closures.rk).
 
 ## Coroutines
 
@@ -239,7 +239,7 @@ fn main() {
 
 Calling a coroutine creates a handle. `resume()` returns true at each yield. Completion returns false and sets `done()`. The last yielded value remains available after completion. A coroutine that only suspends uses `Coroutine<Void>` and a bare `yield`.
 
-Coroutines cooperate on the calling thread. A running coroutine cannot resume itself. Only its own body can yield. See [nested loops, methods, and closures](../tests/cases/coroutines.rook).
+Coroutines cooperate on the calling thread. A running coroutine cannot resume itself. Only its own body can yield. See [nested loops, methods, and closures](../tests/cases/coroutines.rk).
 
 ## Async tasks
 
@@ -281,7 +281,7 @@ async function in the resume chain. With profiling enabled, a failed
 process or HTTP operation prints the caller stack even when the application
 handles the error through `Result`. Trace events omit argument values.
 
-See the [async task tests](../tests/cases/async.rook).
+See the [async task tests](../tests/cases/async.rk).
 
 ## Compile-time evaluation
 
@@ -303,7 +303,7 @@ fn main() {
 
 Module-level constants have optional type annotations. `comptime(expr)` evaluates a constant expression. Both branches of a `comptime if` must parse, and only the selected branch contributes code. Compile-time functions can loop and call one another. Results must be integers, finite floats, Booleans, or strings.
 
-The compiler evaluates these expressions in a separate VM with a budget of one million instructions and 16 MiB of cumulative string allocations per compilation. Scalar operations, conversions, math, `substring`, and `assert` are available. I/O, randomness, platform functions, and host bindings are unavailable. See the [constant tests](../tests/cases/constants.rook).
+The compiler evaluates these expressions in a separate VM with a budget of one million instructions and 16 MiB of cumulative string allocations per compilation. Scalar operations, conversions, math, `substring`, and `assert` are available. I/O, randomness, platform functions, and host bindings are unavailable. See the [constant tests](../tests/cases/constants.rk).
 
 ## File names
 
@@ -346,4 +346,4 @@ macro fn trace(value) => print("${__FILE__}#${__LINE__} ${value}")
 fn main() { trace(twice(21)) }
 ```
 
-A macro evaluates its arguments exactly once from left to right and binds them to fixed local parameters. Free names resolve in the defining module. Each expansion is type-checked at the call site. `__FILE__` and `__LINE__` identify the outermost caller. Recursive expansion is rejected. See the [macro tests](../tests/cases/macros.rook).
+A macro evaluates its arguments exactly once from left to right and binds them to fixed local parameters. Free names resolve in the defining module. Each expansion is type-checked at the call site. `__FILE__` and `__LINE__` identify the outermost caller. Recursive expansion is rejected. See the [macro tests](../tests/cases/macros.rk).

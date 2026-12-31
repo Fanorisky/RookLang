@@ -310,7 +310,9 @@ std::string moduleLabel(std::string_view id) {
         return out;
     };
     auto owner = id.substr(0, split);
-    auto path = decode(id.substr(split + 1)) + ".rook";
+    const bool legacy = id.ends_with(":rook");
+    if (legacy) id.remove_suffix(std::string_view(":rook").size());
+    auto path = decode(id.substr(split + 1)) + (legacy ? ".rook" : ".rk");
     if (owner == ":sdk") return path + " in the SDK";
     if (owner.empty() || owner.starts_with(":r") || owner.starts_with(":p")) return path;
     return path + " in " + decode(owner);

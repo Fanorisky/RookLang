@@ -1,4 +1,5 @@
 #include "names.hpp"
+#include "../source.hpp"
 #include "../compiler/ast.hpp"
 #include "project.hpp"
 #include <algorithm>
@@ -160,7 +161,7 @@ bool Names::own(const std::string& path) const {
     const auto inside = fs::path(path).lexically_relative(root);
     if (inside.empty() || *inside.begin() == "..") return false;
     auto folder = root;
-    for (auto& part : inside.parent_path()) {
+    for (const auto& part : inside.parent_path()) {
         folder /= part;
         // A package inside the project has its own.
         if (skipped(part.string()) || fs::exists(folder / "rook.json")) return false;
@@ -178,7 +179,7 @@ std::vector<fs::path> Names::files() const {
             if (skipped(name) || item.is_symlink(ec)) continue;
             if (item.is_directory(ec)) {
                 if (!fs::exists(item.path() / "rook.json")) folders.push_back(item.path());
-            } else if (item.path().extension() == ".rook")
+            } else if (isSource(item.path()))
                 found.push_back(fs::weakly_canonical(item.path()));
         }
     }
@@ -191,7 +192,8 @@ std::string Names::stamp(const fs::path& path, const Overlay& changes) const {
                std::to_string(it->second.size());
     std::error_code ec;
     const auto time = fs::last_write_time(path, ec);
-    return ec ? "gone" : "file " + std::to_string(time.time_since_epoch().count());
+    if (ec) return "gone";
+    return "file " + std::to_string(static_cast<long long>(time.time_since_epoch().count()));
 }
 void Names::compileOne(const fs::path& path, const Overlay& changes) {
     auto proj = project(path);
@@ -350,7 +352,7 @@ Names::Rename Names::rename(const Place& place, const std::string& name) const {
     try {
         after.compileAll(next);
     } catch (const Diagnostic& e) {
-        if (fs::path(e.path).extension() != ".rook")
+        if (!isSource(e.path))
             return refuse(label({e.path, e.loc.line, e.loc.column}) + " uses the name '" + old +
                           "' too. Change it there first");
         return refuse("the project would no longer compile, " +
@@ -376,7 +378,7 @@ Names::Rename Names::rename(const Place& place, const std::string& name) const {
     const bool member =
         std::ranges::any_of(wanted, [&](auto& one) { return members.contains(one); });
     for (auto& [path, text] : texts) {
-        if (!own(path) || !path.ends_with(".rook") || (!member && !failed.contains(path))) continue;
+        if (!own(path) || !isSource(path) || (!member && !failed.contains(path))) continue;
         std::vector<ast::Token> tokens;
         try {
             tokens = ast::lex(path, 0, text.value);

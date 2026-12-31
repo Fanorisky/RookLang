@@ -1,6 +1,6 @@
 {
   "name": "ledger",
-  "entry": "src/main.rook",
+  "entry": "src/main.rk",
   "dependencies": {
     "sqlite": "github:Fanorisky/rook-sqlite@8ba1fa481a7aca526c8907b478c3bcb04846fb77"
   }

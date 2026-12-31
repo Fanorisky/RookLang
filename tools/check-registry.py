@@ -33,7 +33,7 @@ def releases(text):
 
 def check_records(current, base):
     errors = []
-    modules = {path.stem for path in (ROOT / "lib").glob("*.rook")}
+    modules = {path.stem for path in (ROOT / "lib").glob("*.rk")}
     for (name, version), item in current.items():
         label = f"{name}@{version}"
         unknown = set(item) - {*FIELDS, "native"}

@@ -21,13 +21,13 @@ def run(*args, code=0, stdin=None):
 
 
 def source(text):
-    path = Path("test.rook")
+    path = Path("test.rk")
     path.write_text(text, encoding="utf-8")
     return path
 
 
 def language():
-    path = repo / "tests/features.rook"
+    path = repo / "tests/features.rk"
     expected = 'rook "castle" \\ λ\nok 16 2.5\n'
     assert run(rook, "run", path).stdout == expected
     run(rook, "build", path, "-o", "first.rbc")
@@ -41,7 +41,7 @@ def language():
     assert "goto L" in Path("test.c").read_text()
     assert "Virtual" in run(rook, "disasm", "first.rbc").stdout
     run(rook, "run", source("fn main() -> Int { return 37 }"), code=37)
-    run(rook, "build", "test.rook", "--native", "-o", "exit")
+    run(rook, "build", "test.rk", "--native", "-o", "exit")
     run("./exit", code=37)
 
 
@@ -74,7 +74,7 @@ def errors():
         ("fn main() { print(" + "(" * 200 + "1" + ")" * 200 + ") }", "nesting too deep"),
     ]:
         p = run(rook, "check", source(text), code=1)
-        assert msg in p.stderr and "test.rook:" in p.stderr, p.stderr
+        assert msg in p.stderr and "test.rk:" in p.stderr, p.stderr
     for text, msg in [
         ("let a = [1]; print(a[-1])", "out of bounds"),
         ("let a = [0, 1]; a[2] = 3", "index 2 out of bounds for length 2"),
@@ -227,8 +227,8 @@ async fn main() {
     assert "unused core.Result" not in result.stderr, result
     assert run(rook, "build", ignored, "-o", "ignored.rbc").stderr == warned
     assert not run(rook, "run", "ignored.rbc").stderr
-    assert not run(rook, "check", repo / "tests/cases/discard.rook").stderr
-    assert not run(rook, "check", repo / "tests/cases/propagate.rook").stderr
+    assert not run(rook, "check", repo / "tests/cases/discard.rk").stderr
+    assert not run(rook, "check", repo / "tests/cases/propagate.rk").stderr
     assert "requires build, run or test" in run(rook, "check", "demo", "--target", "fake", code=1).stderr
     assert "requires --target" in run(rook, "build", "demo", "--release", code=1).stderr
     if os.name != "nt":
@@ -248,17 +248,17 @@ assert project["offline"] == ("--abi" in sys.argv)
 print(json.dumps([sys.argv[1], sys.argv[3:], project["name"], project["release"], project["config"]]))
 """)
         tool.chmod(0o755)
-        main = Path("demo/src/main.rook").read_text()
-        Path("demo/src/main.rook").write_text(
+        main = Path("demo/src/main.rk").read_text()
+        Path("demo/src/main.rk").write_text(
             main + 'class Quiet { fn say() { print("nobody hears this") } }\nfn silent() { Quiet().say() }\n')
         plain = run(rook, "run", "demo").stdout
         built = run(rook, "build", "demo", "--target", "fake", "--release", "--offline",
                     "--", "--abi", "x")
         assert run(rook, "run", "shipped.rbc").stdout == plain != ""
         shipped = Path("shipped.rbc").read_bytes()
-        assert b"src/main.rook" in shipped and str(Path.cwd()).encode() not in shipped
+        assert b"src/main.rk" in shipped and str(Path.cwd()).encode() not in shipped
         assert b"nobody hears this" not in shipped
-        Path("demo/src/main.rook").write_text(main)
+        Path("demo/src/main.rk").write_text(main)
         assert json.loads(built.stdout) == ["build", ["--abi", "x"], "demo", True,
                                             {"id": "org.example.demo"}]
         assert json.loads(run(rook, "run", "demo", "--target", "fake").stdout)[:2] == ["run", []]
@@ -269,8 +269,8 @@ print(json.dumps([sys.argv[1], sys.argv[3:], project["name"], project["release"]
             Path("demo/assets", name).write_text(name)
         manifest["assets"] = {"ogg": True}
         Path("demo/rook.json").write_text(json.dumps(manifest))
-        main = Path("demo/src/main.rook").read_text()
-        Path("demo/src/main.rook").write_text(
+        main = Path("demo/src/main.rk").read_text()
+        Path("demo/src/main.rk").write_text(
             'const NAME = "used.txt"\n@asset() fn use(name: String) {}\nfn other() { use(NAME); pass("passed.txt") }\n'
             'fn pass(name: String) { use(name) }\n' + main)
         run(rook, "bundle", "demo", "-o", "plain")
@@ -305,7 +305,7 @@ sys.exit(pathlib.Path("fail").exists())
         Path("fail").touch()
         assert "packing the assets failed" in run(rook, "bundle", "demo", "-o", "p3", code=1).stderr
         packer.unlink()
-        Path("demo/src/main.rook").write_text(main)
+        Path("demo/src/main.rk").write_text(main)
         run(rook, "build", "demo", "--target", "fake", "--watch", code=1)
         tool.write_text("""#!/usr/bin/env python3
 import json, pathlib, sys
@@ -315,12 +315,12 @@ print(json.dumps([sys.argv[1], sys.argv[3:], [t["name"] for t in tests]]))
 assert all(isinstance(t["function"], int) for t in tests)
 sys.exit(4)
 """)
-        main = Path("demo/src/main.rook")
+        main = Path("demo/src/main.rk")
         original = main.read_text()
         main.write_text('fn main() {}\ntest "one" {}\ntest "two" {}\n')
         tested = run(rook, "test", "demo", "--target", "fake", "--filter", "o", "--", "--x", code=4)
         assert json.loads(tested.stdout) == ["run", ["--x"],
-                                             ["src/main.rook:2 one", "src/main.rook:3 two"]]
+                                             ["src/main.rk:2 one", "src/main.rk:3 two"]]
         assert "no matching tests" in run(
             rook, "test", "demo", "--target", "fake", "--filter", "zero", code=1).stderr
         main.write_text(original)
@@ -329,7 +329,7 @@ sys.exit(4)
 import json, os, pathlib, sys, time
 stage = pathlib.Path(sys.argv[2])
 assert json.loads((stage / "project.json").read_text())["watch"]
-main = pathlib.Path("demo/src/main.rook")
+main = pathlib.Path("demo/src/main.rk")
 update = stage / "update.rbc"
 def change(text, arrives):
     main.write_text(text)
@@ -379,8 +379,8 @@ def debugger():
     """An editor stops a program, looks around and changes breakpoints while it runs."""
     folder = Path("debugged/src")
     folder.mkdir(parents=True)
-    Path("debugged/rook.json").write_text('{"name": "debugged", "entry": "src/main.rook"}')
-    (folder / "hero.rook").write_text("""namespace hero
+    Path("debugged/rook.json").write_text('{"name": "debugged", "entry": "src/main.rk"}')
+    (folder / "hero.rk").write_text("""namespace hero
 import collections
 enum Mood { Calm, Angry(level: Int) }
 class Hero {
@@ -393,7 +393,7 @@ class Hero {
     }
 }
 """)
-    main = folder / "main.rook"
+    main = folder / "main.rk"
     main.write_text("""import hero
 fn main() {
     let ada = hero.Hero("Ada")
@@ -441,56 +441,56 @@ fn main() {
         return {item["name"]: item for item in ask(f"vars {frame}")["items"]}
 
     try:
-        assert stop() == ("start", [("main", "main.rook", 3)])
+        assert stop() == ("start", [("main", "main.rk", 3)])
         say("only debugged/src")
-        assert ask("lines 8,1,99 debugged/src/hero.rook")["lines"] == [9, 0, 0]
-        assert go("c") == ("breakpoint", [("hero::Hero.hurt", "hero.rook", 9), ("main", "main.rook", 8)])
+        assert ask("lines 8,1,99 debugged/src/hero.rk")["lines"] == [9, 0, 0]
+        assert go("c") == ("breakpoint", [("hero::Hero.hurt", "hero.rk", 9), ("main", "main.rk", 8)])
         assert variables(0)["by"]["value"] == "0"
         ada = variables(1)["ada"]
         assert ada["type"] == "Hero" and ada["value"] == 'Hero(name: "Ada", mood: Angry(2), bag: Map("key": 3))', ada
         assert [item["name"] for item in ask(f"open {ada['id']}")["items"]] == ["name", "mood", "bag"]
-        assert ask("lines - debugged/src/hero.rook")["lines"] == []
+        assert ask("lines - debugged/src/hero.rk")["lines"] == []
         assert go("n")[1][0][2] == 10
-        assert go("o") == ("step", [("main", "main.rook", 8)])
-        assert go("s") == ("step", [("fn", "main.rook", 6), ("main", "main.rook", 8)])
+        assert go("o") == ("step", [("main", "main.rk", 8)])
+        assert go("s") == ("step", [("fn", "main.rk", 6), ("main", "main.rk", 8)])
         assert variables(0)["total"] == {"name": "total", "type": "Int", "value": "0", "id": 0}
-        assert go("n") == ("step", [("main", "main.rook", 7)])
+        assert go("n") == ("step", [("main", "main.rk", 7)])
         assert ask("c")["event"] == "running"
         say("pause")
         assert stop()[0] == "pause"
         assert ask("c")["event"] == "running"
-        assert ask("lines 11 debugged/src/main.rook")["lines"] == [11]
-        assert stop() == ("breakpoint", [("main", "main.rook", 11)])
+        assert ask("lines 11 debugged/src/main.rk")["lines"] == [11]
+        assert stop() == ("breakpoint", [("main", "main.rk", 11)])
         p.stdin.close()
         assert p.wait() == 1
     finally:
         timer.cancel()
         p.kill()
     main.write_text("fn main() {\n let few = [1, 2]\n print(few[5])\n}\n")
-    failed = run(rook, "debug", "debugged", stdin="b main.rook:3\nc\nc\nlocals\nc\n", code=1)
+    failed = run(rook, "debug", "debugged", stdin="b main.rk:3\nc\nc\nlocals\nc\n", code=1)
     assert "breakpoint at 3" in failed.stderr and "error: index 5" in failed.stderr, failed.stderr
     assert "few = 2 [1, 2]" in failed.stderr or "few = [1, 2]" in failed.stderr, failed.stderr
 
 
 def runner():
     run(rook, "new", "app")
-    path = Path("app/src/main.rook")
+    path = Path("app/src/main.rk")
     path.write_text("""import rules
 fn main() { assert(false, "entry must not run") }
 test "green" { assert(1 + 1 == 2, "sum") }
 test "red" { assert(false, "intentional") }
 test "green after failure" { assert(heapSize() == 0, "fresh VM") }
 """)
-    Path("app/src/rules.rook").write_text("""namespace rules
+    Path("app/src/rules.rk").write_text("""namespace rules
 private fn price() -> Int { return 21 }
 test "imported" { assert(price() * 2 == 42, "private") }
 """)
     result = run(rook, "test", "app", code=1)
     assert "3 passed, 1 failed" in result.stdout and "green after failure" in result.stdout
-    assert "FAIL src/main.rook:4 red" in result.stderr and "intentional" in result.stderr
+    assert "FAIL src/main.rk:4 red" in result.stderr and "intentional" in result.stderr
     assert "2 passed, 0 failed" in run(rook, "test", "app", "--filter", "green").stdout
     assert "no matching tests" in run(rook, "test", "app", "--filter", "absent", code=1).stderr
-    assert "1 passed" in run(rook, "test", "app/src/rules.rook").stdout
+    assert "1 passed" in run(rook, "test", "app/src/rules.rk").stdout
     run(rook, "build", "app")
     assert "$test" not in run(rook, "disasm", "app/out/app.rbc").stdout
     assert "requires Rook source" in run(rook, "test", "app/out/app.rbc", code=1).stderr
@@ -510,14 +510,14 @@ def packages():
     run(rook, "new", "app")
     os.chdir("wrapper")
     run(rook, "add", "../hello")
-    Path("src/lib.rook").write_text('import hello\nasync fn save() {}\n'
+    Path("src/lib.rk").write_text('import hello\nasync fn save() {}\n'
                                    'fn wrap() -> String { save(); return "[" + greeting() + "]" }')
     assert "warning: unused Task" in run(rook, "check").stderr
     os.chdir("../app")
     run(rook, "add", "../wrapper")
     run(rook, "add", "../wrapper", code=1)
     assert "wrapper ../wrapper" in run(rook, "list").stdout
-    Path("src/main.rook").write_text("import wrapper\nfn main() { print(wrap()) }")
+    Path("src/main.rk").write_text("import wrapper\nfn main() { print(wrap()) }")
     wrapped = run(rook, "run")
     assert wrapped.stdout == "[Hello from hello!]\n" and not wrapped.stderr, wrapped
     os.chdir("../hello")
@@ -536,8 +536,8 @@ def folders():
     for name in ("hello", "app"):
         Path(name).rename(base / name)
     app = base / "app"
-    (app / "src/rules.rook").write_text("namespace rules\nfn price() -> Int { return 42 }\n")
-    main = app / "src/main.rook"
+    (app / "src/rules.rk").write_text("namespace rules\nfn price() -> Int { return 42 }\n")
+    main = app / "src/main.rk"
     main.write_text('import rules\nfn main() { print(rules.price()) }\ntest "price" { assert(rules.price() == 42, "") }\n')
     failures = []
 
@@ -566,9 +566,9 @@ def folders():
 def formatter():
     given = (repo / "tests/format/layout.txt").read_bytes().replace(b"\r\n", b"\n")
     expected = (repo / "tests/format/layout.expected.txt").read_bytes().replace(b"\r\n", b"\n")
-    path = Path("layout.rook")
+    path = Path("layout.rk")
     path.write_bytes(given)
-    assert run(rook, "fmt", "--check", path, code=1).stdout == "layout.rook\n"
+    assert run(rook, "fmt", "--check", path, code=1).stdout == "layout.rk\n"
     assert path.read_bytes() == given
     run(rook, "fmt", path)
     assert path.read_bytes() == expected, path.read_text(encoding="utf-8")
@@ -589,29 +589,29 @@ def formatter():
     assert not list(Path.cwd().glob("*.tmp"))
 
     # Real programs keep their meaning, and lost indentation comes back.
-    sources = [*(repo / "lib").glob("*.rook"), *(repo / "tests/cases").glob("*.rook"),
-               *(repo / "examples").rglob("*.rook")]
+    sources = [*(repo / "lib").glob("*.rk"), *(repo / "tests/cases").glob("*.rk"),
+               *(repo / "examples").rglob("*.rk")]
     for i, sample in enumerate(sources):
         for tree in ("one", "two"):
             Path(tree).mkdir(exist_ok=True)
         text = sample.read_text(encoding="utf-8")
-        Path(f"one/{i}.rook").write_bytes(text.encode("utf-8"))
+        Path(f"one/{i}.rk").write_bytes(text.encode("utf-8"))
         flat = text if "/*" in text else re.sub(r"(?m)^[ \t]+", "", text)
-        Path(f"two/{i}.rook").write_bytes(flat.encode("utf-8"))
+        Path(f"two/{i}.rk").write_bytes(flat.encode("utf-8"))
     run(rook, "fmt", "one", "two")
     assert run(rook, "fmt", "--check", "one", "two").stdout == ""
     for i, sample in enumerate(sources):
-        assert Path(f"one/{i}.rook").read_bytes() == Path(f"two/{i}.rook").read_bytes(), sample
+        assert Path(f"one/{i}.rk").read_bytes() == Path(f"two/{i}.rk").read_bytes(), sample
 
     Path("out").mkdir()
-    Path("out/skip.rook").write_text("fn  a(){}")
-    Path("bad.rook").write_text("fn main( {")
-    Path("good.rook").write_text("fn  main( ){}")
+    Path("out/skip.rk").write_text("fn  a(){}")
+    Path("bad.rk").write_text("fn main( {")
+    Path("good.rk").write_text("fn  main( ){}")
     p = run(rook, "fmt", code=1)
-    assert "bad.rook:1:" in p.stderr and p.stdout == "./good.rook\n", p
-    assert Path("bad.rook").read_text() == "fn main( {"
-    assert Path("good.rook").read_text() == "fn main() {}\n"
-    assert Path("out/skip.rook").read_text() == "fn  a(){}"
+    assert "bad.rk:1:" in p.stderr and p.stdout == "./good.rk\n", p
+    assert Path("bad.rk").read_text() == "fn main( {"
+    assert Path("good.rk").read_text() == "fn main() {}\n"
+    assert Path("out/skip.rk").read_text() == "fn  a(){}"
     assert "not a Rook source" in run(rook, "fmt", "missing", code=1).stderr
 
 
@@ -619,8 +619,8 @@ def docs():
     root = Path("shapes")
     (root / "src").mkdir(parents=True)
     (root / "rook.json").write_text(json.dumps(
-        {"name": "shapes", "version": "1.2.0", "type": "library", "entry": "src/lib.rook"}))
-    (root / "src/lib.rook").write_text("""//! Shapes <here>. See [it](#Point).
+        {"name": "shapes", "version": "1.2.0", "type": "library", "entry": "src/lib.rk"}))
+    (root / "src/lib.rk").write_text("""//! Shapes <here>. See [it](#Point).
 import detail
 
 /// A point with `x`.
@@ -650,7 +650,7 @@ private fn nope() {}
 fn save<T: __rook_json_encode>(value: T) {}
 fn main() {}
 """)
-    (root / "src/detail.rook").write_text("""class Widget<T> {
+    (root / "src/detail.rk").write_text("""class Widget<T> {
     var v: T
     constructor(v: T) { this.v = v }
 }
@@ -682,19 +682,19 @@ fn main() {}
         (root / "out/doc/index.html").symlink_to(victim.resolve())
         assert "refusing to write through a link" in run(rook, "doc", root, code=1).stderr
         assert victim.read_text() == "keep"
-    run(rook, "doc", root / "src/detail.rook", "-o", "site")
+    run(rook, "doc", root / "src/detail.rk", "-o", "site")
     assert "constructor(v: T)" in Path("site/modules/detail.html").read_text(encoding="utf-8")
-    Path("lib.rook").write_text("fn outer\n<T>\n(x: T) -> T { return x }")
+    Path("lib.rk").write_text("fn outer\n<T>\n(x: T) -> T { return x }")
     Path("src").mkdir()
-    Path("src/lib.rook").write_text("fn inner() {}")
-    Path("a#b.rook").write_text("import src.lib as i\nimport lib as o\nstruct S { var x: Int }")
-    run(rook, "doc", "a#b.rook", "-o", "names")
+    Path("src/lib.rk").write_text("fn inner() {}")
+    Path("a#b.rk").write_text("import src.lib as i\nimport lib as o\nstruct S { var x: Int }")
+    run(rook, "doc", "a#b.rk", "-o", "names")
     assert "modules/a%23b.html#S" in Path("names/index.html").read_text(encoding="utf-8")
     pages = [p.read_text(encoding="utf-8") for p in Path("names/modules").glob("lib*.html")]
     assert any("fn outer&lt;T&gt;(x: T) -&gt; T" in p for p in pages), pages
     assert any("fn inner()" in p for p in pages)
-    Path("empty.rook").write_text("fn main() {}")
-    assert "no public declarations" in run(rook, "doc", "empty.rook", code=1).stderr
+    Path("empty.rk").write_text("fn main() {}")
+    assert "no public declarations" in run(rook, "doc", "empty.rk", code=1).stderr
 
 
 def assets():
@@ -702,7 +702,7 @@ def assets():
         Path(folder).mkdir(parents=True)
     for name in ("hero.png", "sub/a.ogg", "../other/late.png", "../other/hero.png"):
         Path("assets", name).write_text("")
-    Path("rook.json").write_text('{"name": "game", "entry": "src/main.rook", "dependencies": {}}')
+    Path("rook.json").write_text('{"name": "game", "entry": "src/main.rk", "dependencies": {}}')
     library = """namespace %s
 @asset("png", "jpg")
 fn load(scale: Int, path: String = "none.png") -> Int { return path.length }
@@ -712,10 +712,10 @@ class Loader {
 }
 fn own() -> Int { return %s }
 """
-    Path("src/files.rook").write_text(library % ("files", 'load(1, "hero.png")'))
+    Path("src/files.rk").write_text(library % ("files", 'load(1, "hero.png")'))
 
     def main(body):
-        Path("src/main.rook").write_text(
+        Path("src/main.rk").write_text(
             f'import files\nconst NAME = "hreo.png"\nfn main() {{\nlet l = files.Loader()\n{body}\n}}\n')
 
     good = """print(files.load(1, "hero.png") + files.load(2) + l.any("sub/a.ogg") + l.any("sub/../hero.png"))
@@ -751,11 +751,11 @@ print(files.load(1, NAME))"""
     main('}\ntest "one" { print(files.load(1, "late.png"))')
     assert "late.png" in run(rook, "test", ".", code=1).stderr
     main('print("ok")')
-    Path("src/files.rook").write_text(library % ("files", 'load(1, "gone.png")'))
-    assert "files.rook:8:" in run(rook, "check", ".", code=1).stderr
+    Path("src/files.rk").write_text(library % ("files", 'load(1, "gone.png")'))
+    assert "files.rk:8:" in run(rook, "check", ".", code=1).stderr
 
     # A function can examine the text of the file while compiling.
-    Path("src/files.rook").write_text("""namespace files
+    Path("src/files.rk").write_text("""namespace files
 import collections
 import json
 extern fn host() -> Int
@@ -781,7 +781,7 @@ class Loader {
 
     def content(rows, body="", initial="1", code=1):
         table.write_text(rows)
-        Path("src/main.rook").write_text(f"""import files
+        Path("src/main.rk").write_text(f"""import files
 import fs
 import collections
 struct Other {{ var id: String }}
@@ -810,27 +810,27 @@ fn main() {{ print(files.Loader().load<Item>("table.json")) }}
         assert "not available while checking files" in content('[{"id":"a"}]', body, "start()"), body
     assert "instruction limit" in content('[{"id":"a"}]', "fn start() -> Int { while true {} return 1 }", "start()")
     assert "Item.$price" in content('[{"id":"a"}]', "", "1 / 0")
-    Path("src/main.rook").write_text('import files\nstruct A {}\nfn main() { files.Loader().load<A>("table.json") }')
+    Path("src/main.rk").write_text('import files\nstruct A {}\nfn main() { files.Loader().load<A>("table.json") }')
     assert "A must be a struct with the field 'id: String'" in run(rook, "check", ".", code=1).stderr
 
     # A package checks its own files, not those of the game that uses it.
     Path("dep/src").mkdir(parents=True)
-    Path("dep/rook.json").write_text('{"name": "dep", "version": "1.0.0", "type": "library", "entry": "src/lib.rook"}')
-    Path("dep/src/lib.rook").write_text(library % ("dep", 'load(1, "gone.png")'))
-    Path("src/files.rook").unlink()
+    Path("dep/rook.json").write_text('{"name": "dep", "version": "1.0.0", "type": "library", "entry": "src/lib.rk"}')
+    Path("dep/src/lib.rk").write_text(library % ("dep", 'load(1, "gone.png")'))
+    Path("src/files.rk").unlink()
     Path("rook.json").write_text(
-        '{"name": "game", "entry": "src/main.rook", "dependencies": {"dep": "./dep"}}')
-    Path("src/main.rook").write_text('import dep\nfn main() { print(dep.own()) }')
+        '{"name": "game", "entry": "src/main.rk", "dependencies": {"dep": "./dep"}}')
+    Path("src/main.rk").write_text('import dep\nfn main() { print(dep.own()) }')
     run(rook, "check", ".")
-    Path("src/main.rook").write_text('import dep\nfn main() { print(dep.load(1, "gone.png")) }')
-    assert "main.rook:2:" in run(rook, "check", ".", code=1).stderr
+    Path("src/main.rk").write_text('import dep\nfn main() { print(dep.load(1, "gone.png")) }')
+    assert "main.rk:2:" in run(rook, "check", ".", code=1).stderr
 
     # Loose files without an asset directory are not checked.
     Path("rook.json").unlink()
     Path("assets").rename("art")
     Path("loose").mkdir()
-    Path("loose/a.rook").write_text('@asset("png") fn f(s: String) {}\nfn main() { f("x.png") }')
-    run(rook, "check", "loose/a.rook")
+    Path("loose/a.rk").write_text('@asset("png") fn f(s: String) {}\nfn main() { f("x.png") }')
+    run(rook, "check", "loose/a.rk")
     for text, message in [
         ("@other() fn a() {}", "unknown annotation, expected @asset"),
         ('@asset("png") fn a(n: Int) {}', "@asset requires a String parameter"),
@@ -839,8 +839,8 @@ fn main() {{ print(files.Loader().load<Item>("table.json")) }}
         ('@asset("json", nope) fn a(s: String) {}', "unknown function 'nope' in @asset"),
         ('@asset(".png") fn a(s: String) {}', "@asset expects file extensions"),
     ]:
-        Path("loose/b.rook").write_text(text)
-        assert message in run(rook, "check", "loose/b.rook", code=1).stderr, text
+        Path("loose/b.rk").write_text(text)
+        assert message in run(rook, "check", "loose/b.rk", code=1).stderr, text
 
 
 def language_server(*messages):
@@ -866,13 +866,13 @@ def generate():
         folder = repo / "examples" / package
         run(rook, "check", folder)
         os.chdir(folder)
-        assert " 0 failed" in run(rook, "test", f"tests/{package}.rook").stdout
+        assert " 0 failed" in run(rook, "test", f"tests/{package}.rk").stdout
         os.chdir(tmp)
     Path("src").mkdir()
     Path("assets").mkdir()
-    Path("rook.json").write_text('{"name": "game", "entry": "src/main.rook", "dependencies": {}}')
-    names, data, main = Path("assets/names.lst"), Path("src/data.rook"), Path("src/main.rook")
-    Path("src/gen.rook").write_text("""namespace gen
+    Path("rook.json").write_text('{"name": "game", "entry": "src/main.rk", "dependencies": {}}')
+    names, data, main = Path("assets/names.lst"), Path("src/data.rk"), Path("src/main.rk")
+    Path("src/gen.rk").write_text("""namespace gen
 import core
 import encoding
 import env
@@ -930,7 +930,7 @@ fn main() {
 }
 """)
     code = run(rook, "expand", ".").stdout
-    assert code.startswith('// src/data.rook:2 @generate gen.names("names.lst")\n'), code
+    assert code.startswith('// src/data.rk:2 @generate gen.names("names.lst")\n'), code
     assert 'const whoBob = "Bob"' in code, code
     assert "no library generates code for the type X" in run(rook, "expand", ".", "--type", "X", code=1).stderr
 
@@ -967,7 +967,7 @@ fn main() {
         data.write_text(f"import gen\n{extra}\n@generate {code}\n")
         text = run(rook, "check", ".", code=1).stderr
         assert message in text, (code, text)
-    fails('gen.names("nams.lst")', 'data.rook:3:21: error: asset "nams.lst" does not exist. Did you mean "names.lst"?')
+    fails('gen.names("nams.lst")', 'data.rk:3:21: error: asset "nams.lst" does not exist. Did you mean "names.lst"?')
     fails('gen.names("../rook.json")', "does not exist")
     fails('gen.names("names.lst", "a")', "expected Float")
     fails('gen.names("names.lst", 1, "a", false, 2)', "wrong number of arguments for 'gen.names'")
@@ -1001,7 +1001,7 @@ fn main() {
         if message is None:
             return result.stdout
         assert message in result.stderr, (first, second, result.stderr)
-        assert "src/data.rook:2:" in result.stderr.replace("\\", "/"), result.stderr
+        assert "src/data.rk:2:" in result.stderr.replace("\\", "/"), result.stderr
     assert pair("x.length * 10", "7") == "41\n"
     assert '@generate gen.pair("a.txt", "b.txt")\n' in run(rook, "expand", ".").stdout
     pair("bad", "7", "assets/a.txt:1:2: error: bad a")
@@ -1011,14 +1011,14 @@ fn main() {
     pair("1", "nothing", "assets/b.txt:3:5: error: unknown variable 'nothing'")
     pair("1 +", "7", "assets/a.txt:1:4: error: expected expression")
     b.unlink()
-    assert 'data.rook:2:29: error: asset "b.txt" does not exist' in run(rook, "check", ".", code=1).stderr
+    assert 'data.rk:2:29: error: asset "b.txt" does not exist' in run(rook, "check", ".", code=1).stderr
     fails('gen.pair("a.txt", 1)', "expects the name of a file in quotes here")
     fails('gen.pair("a.txt")', "wrong number of arguments for 'gen.pair'")
 
     data.write_text("const whoAnn = 1\nfn show() {}")
     for code, message in (
-        ("print(d.whoAn)", "main.rook:3:9: error: unknown variable 'd.whoAn'. Did you mean 'd.whoAnn'?"),
-        ("d.nothing.x = 1", "main.rook:3:3: error: unknown variable 'd.nothing'"),
+        ("print(d.whoAn)", "main.rk:3:9: error: unknown variable 'd.whoAn'. Did you mean 'd.whoAnn'?"),
+        ("d.nothing.x = 1", "main.rk:3:3: error: unknown variable 'd.nothing'"),
         ("let d = [1]\nprint(d.size)", "[Int] has no field 'size'")):
         main.write_text(f"import data as d\nfn main() {{\n{code}\n}}")
         text = run(rook, "check", ".", code=1).stderr
@@ -1029,7 +1029,7 @@ fn main() {
         main.write_text(f"import gen\nimport derive\n{code}\nfn main() {{}}\n")
         text = run(rook, "check", ".", code=1).stderr
         assert message in text, (code, text)
-    Path("src/derive.rook").write_text("""namespace derive
+    Path("src/derive.rk").write_text("""namespace derive
 import core
 import meta
 @derivable(good) interface Good { fn count() -> Int }
@@ -1049,8 +1049,8 @@ private fn adds(type: meta.Declaration) -> core.Result<String, String> { return 
 private fn shape(type: Int) -> Int { return 1 }
 interface Bare { fn count() -> Int }
 """)
-    rejects("class C {}\n@derive(derive.Good)\nstruct A { var n: Int\nvar c: C }", "main.rook:6:5: error: no classes")
-    rejects('@derive(derive.Good)\nstruct A { var n: String }', "main.rook:3:9: error: in the code that @derive(derive.Good) wrote: ")
+    rejects("class C {}\n@derive(derive.Good)\nstruct A { var n: Int\nvar c: C }", "main.rk:6:5: error: no classes")
+    rejects('@derive(derive.Good)\nstruct A { var n: String }', "main.rk:3:9: error: in the code that @derive(derive.Good) wrote: ")
     rejects("@derive(derive.Good)\nstruct A { var n = 1 }", "field 'n' needs a written type because of @derive")
     rejects("@derive(derive.Good, derive.More)\nstruct A { var n: Int }", "two generators write the method 'count' of A")
     rejects("@derive(derive.Good, derive.Good)\nstruct A { var n: Int }", "duplicate interface")
@@ -1069,7 +1069,7 @@ interface Bare { fn count() -> Int }
     rejects("@wrong(f)\nclass A {}", "unknown annotation")
     rejects("@generator()\nfn g() {}", "a @generator is a public function whose first parameter is a meta.File")
     rejects("enum E { fn f() {} }", "enum variants come before its methods")
-    Path("src/loop.rook").write_text(Path("src/derive.rook").read_text().replace("namespace derive", "namespace loop")
+    Path("src/loop.rk").write_text(Path("src/derive.rk").read_text().replace("namespace derive", "namespace loop")
                                      + "@derive(More) struct Self { var n: Int = 1 }")
     rejects("import loop", "depends on this file, move the type to another file")
 
@@ -1078,7 +1078,7 @@ interface Bare { fn count() -> Int }
     data.write_text('import gen\n@generate gen.names("names.lst")\n')
     text = "import data as d\nimport derive\n@derive(derive.Good)\nstruct A { var n: Int }\nfn main() { print(A(1).count(), d.idAnn) }\n"
     text = text.replace("print(A(1).count(), d.idAnn)", "print(A(1).count()); print(d.idAnn)")
-    uri = (Path.cwd() / "src/main.rook").as_uri()
+    uri = (Path.cwd() / "src/main.rk").as_uri()
     doc = {"uri": uri, "version": 1, "languageId": "rook"}
 
     def at(line, column):
@@ -1099,17 +1099,17 @@ interface Bare { fn count() -> Int }
     assert {"d.idAnn", "d.all"} <= labels and "count" not in labels, labels
     assert replies[2]["contents"]["value"] == "fn A.count() -> Int", replies[2]
     assert replies[3]["range"]["start"]["line"] == 2, replies[3]
-    assert replies[4]["uri"].endswith("src/data.rook") and replies[4]["range"]["start"]["line"] == 1, replies[4]
+    assert replies[4]["uri"].endswith("src/data.rk") and replies[4]["range"]["start"]["line"] == 1, replies[4]
     assert "count" not in {item["name"] for item in replies[5]}
     assert notes[1][0]["range"]["start"] == {"line": 2, "character": 8}, notes[1]
     names.write_text("bad\n")
-    doc = {"uri": (Path.cwd() / "src/data.rook").as_uri(), "version": 1, "languageId": "rook"}
+    doc = {"uri": (Path.cwd() / "src/data.rk").as_uri(), "version": 1, "languageId": "rook"}
     _, notes = language_server(("textDocument/didOpen", {"textDocument": {**doc, "text": data.read_text()}}))
     assert notes[0][0]["range"]["start"] == {"line": 1, "character": 20} and "a bad line" in notes[0][0]["message"], notes
 
 
 def members():
-    Path("shapes.rook").write_text("""namespace shapes
+    Path("shapes.rk").write_text("""namespace shapes
 class Shape {
     var width: Float = 1
     private var secret: Int = 0
@@ -1133,7 +1133,7 @@ class Hero {
 }
 fn main() { Hero().act(shapes.make()) }
 """
-    uri = (Path.cwd() / "hero.rook").as_uri()
+    uri = (Path.cwd() / "hero.rk").as_uri()
     square = {"side", "width", "grow"}
     cases = {"this.": {"body", "parts", "lives", "act"}, "this.li": {"body", "parts", "lives", "act"},
              "shapes.": {"Shape", "Square", "make"}, "Mode.": {"Idle", "Run"},
@@ -1162,7 +1162,7 @@ fn main() { Hero().act(shapes.make()) }
 
 def suggestions():
     """Names at a place. `|` is the cursor, the second set must be there, the third must not."""
-    Path("shapes.rook").write_text("""namespace shapes
+    Path("shapes.rk").write_text("""namespace shapes
 class Shape {
     var width: Float = 1
     private var secret: Int = 0
@@ -1172,7 +1172,7 @@ class Shape {
 }
 """)
     Path("extra").mkdir()
-    Path("extra/colors.rook").write_text("namespace colors\nconst RED = 1\nfn mix(a: Int) -> Int { return a }\n")
+    Path("extra/colors.rk").write_text("namespace colors\nconst RED = 1\nfn mix(a: Int) -> Int { return a }\n")
     whole = """import collections
 import shapes
 import strings
@@ -1218,7 +1218,7 @@ fn main() { Bag().fill(1, Item("a", Loot.Nothing)) }
         ("mystery.|", none, names | item | {"grow", "set"}), ("print(\"a |", none, names), ("// a |", none, names),
         ("colors.|", {"RED", "mix"}, names), ("col|", {"colors", "collections"}, none), ("1.|", none, names),
     ]
-    uri = (Path.cwd() / "bag.rook").as_uri()
+    uri = (Path.cwd() / "bag.rk").as_uri()
     doc = {"uri": uri, "version": 1, "languageId": "rook"}
     support = {"capabilities": {"textDocument": {"completion": {"completionItem": {"snippetSupport": True}}}}}
 
@@ -1282,9 +1282,9 @@ def names():
     (root / "src").mkdir(parents=True)
     (root / "tests").mkdir()
     (root / "assets").mkdir()
-    (root / "rook.json").write_text('{"name": "names", "entry": "src/main.rook"}')
+    (root / "rook.json").write_text('{"name": "names", "entry": "src/main.rk"}')
     texts = {
-        "src/main.rook": """import shapes as s
+        "src/main.rk": """import shapes as s
 import json
 import core
 struct Saved { var gold: Int = 1 }
@@ -1305,7 +1305,7 @@ fn main() {
     <print>print(str(1))
 }
 """,
-        "src/shapes.rook": """namespace shapes
+        "src/shapes.rk": """namespace shapes
 interface Sized { fn area() -> Int }
 class Shape implements Sized {
     var <extent>size: Int = 1
@@ -1314,10 +1314,10 @@ class Shape implements Sized {
 enum Kind { Small, Big(size: Int) }
 fn scale(by: Int, more: Int = 1) -> Int { return by * more }
 """,
-        "tests/shapes.rook": """import src.shapes
+        "tests/shapes.rk": """import src.shapes
 test "scales" { assert(shapes.scale(2) == 2 && shapes.Shape().area() == 1, "scale") }
 """,
-        "src/gen.rook": """namespace gen
+        "src/gen.rk": """namespace gen
 import meta
 import core
 import shapes
@@ -1325,7 +1325,7 @@ import shapes
     return Ok("fn read(it: shapes.Shape) -> Int { return " + meta.copied(file.text, 1, 1) + "}")
 }
 """,
-        "src/page.rook": """import gen
+        "src/page.rk": """import gen
 @generate gen.reader("sum.txt")
 """,
         "assets/sum.txt": "it.size + it.area()",
@@ -1341,7 +1341,7 @@ import shapes
         texts[name] = text
         (root / name).write_text(text, encoding="utf-8")
 
-    def ask(*requests, opened=("src/main.rook", "src/shapes.rook"), changes=None):
+    def ask(*requests, opened=("src/main.rk", "src/shapes.rk"), changes=None):
         messages = [{"id": 0, "method": "initialize", "params": {}}]
         for name in opened:
             messages.append({"method": "textDocument/didOpen", "params": {"textDocument": {
@@ -1435,14 +1435,14 @@ import shapes
 def lsp():
     Path("game/assets").mkdir(parents=True)
     Path("game/assets/hero.png").write_text("")
-    Path("game/rook.json").write_text('{"name": "game", "entry": "main.rook", "dependencies": {}}')
-    asset = {"uri": (Path.cwd() / "game/main.rook").as_uri(), "version": 1, "languageId": "rook"}
+    Path("game/rook.json").write_text('{"name": "game", "entry": "main.rk", "dependencies": {}}')
+    asset = {"uri": (Path.cwd() / "game/main.rk").as_uri(), "version": 1, "languageId": "rook"}
     loads = '@asset("png") fn load(name: String) {}\nfn main() { load("🌙.png"); print(""); print(down("🌙🌙"))\nprint(texture("hero.png")) }'
-    uri = (Path.cwd() / "new file.rook").as_uri()
+    uri = (Path.cwd() / "new file.rk").as_uri()
     doc = {"uri": uri, "version": 1, "languageId": "rook"}
     position = {"textDocument": doc, "position": {"line": 1, "character": 19}}
     content = "fn answer() -> Int { return 42 }\nfn main() { print(answer()) }"
-    Path("types.rook").write_text("namespace types\nstruct Rank { var amount: Int }\nprivate class Secret {}")
+    Path("types.rk").write_text("namespace types\nstruct Rank { var amount: Int }\nprivate class Secret {}")
     advanced = """import types as t
 enum Action { Wait, Hit(amount: Int) }
 trait Rated { fn rating() -> Int }
@@ -1501,7 +1501,7 @@ fn main() { let x = t.Rank(4);  print(x.amount) }
     outline = {s["name"] for s in results[8]["result"]}
     assert {"Wait", "Hit", "Action", "twice", "Rated", "transform"} <= outline
     assert "Rank" not in outline
-    assert results[9]["result"]["uri"] == (Path.cwd() / "types.rook").as_uri(), results[9]
+    assert results[9]["result"]["uri"] == (Path.cwd() / "types.rk").as_uri(), results[9]
     edit = results[10]["result"][0]
     assert "\nfn main() { let x = t.Rank(4); print(x.amount) }\n" in edit["newText"]
     assert "enum Action { Wait, Hit(amount: Int) }" in edit["newText"]
@@ -1534,14 +1534,14 @@ fn main() { print("🌙"); disk.readText("a"); work(1); work(true) }
         highlights.append(line[2 * start["character"]:2 * end["character"]].decode("utf-16-le"))
     assert sorted(highlights) == ["readText", "save"], notes
 
-    Path("numbers.rook").write_text("fn twice<T>(x: T) -> T { return x + x }")
+    Path("numbers.rk").write_text("fn twice<T>(x: T) -> T { return x + x }")
     bad = "import numbers as n\nfn main() { print(n.twice(false)) }"
     error = run(rook, "check", source(bad), code=1).stderr
-    assert "numbers.rook:1:" in error and "in twice<Bool>" in error, error
-    assert "test.rook:2:21: note: requested here" in error, error
+    assert "numbers.rk:1:" in error and "in twice<Bool>" in error, error
+    assert "test.rk:2:21: note: requested here" in error, error
     _, notes = language_server(("textDocument/didOpen", {"textDocument": {**doc, "text": bad}}))
     issue, = notes[0]
-    assert "twice<Bool>" in issue["message"] and "numbers.rook" in issue["message"], issue
+    assert "twice<Bool>" in issue["message"] and "numbers.rk" in issue["message"], issue
     assert issue["range"]["start"] == {"line": 1, "character": 20}, issue
 
     # A default value has its own compiler-generated helper. The diagnostic
@@ -1549,7 +1549,7 @@ fn main() { print("🌙"); disk.readText("a"); work(1); work(true) }
     default = source('fn take<T>(x: T = 1) {}\nfn main() { take<String>() }')
     error = run(rook, "check", default, code=1).stderr
     assert "expected String, got Int (in take<String>)" in error, error
-    assert "test.rook:2:13: note: requested here" in error and "$" not in error, error
+    assert "test.rk:2:13: note: requested here" in error and "$" not in error, error
 
 
 def native():
@@ -1606,7 +1606,7 @@ fn main() {
     run(rook, "build", path, "--native", "--link", "host.o", "-o", "single")
     for flags in [(), ("--limit", "100")]:
         assert run("./single", *flags).stdout == "1.75\n"
-    Path("bindings.rook").write_text("namespace host\nextern fn twice(n: Int) -> Int")
+    Path("bindings.rk").write_text("namespace host\nextern fn twice(n: Int) -> Int")
     path = source("import bindings as host\nfn main() { let f = host.twice; print(f(21)) }")
     run(rook, "build", path, "--native", "--link", "host.o", "-o", "app")
     assert run("./app").stdout == "42\n"

@@ -1,4 +1,5 @@
 #include "project.hpp"
+#include "../source.hpp"
 #include "../links.hpp"
 #include <algorithm>
 #include <fstream>
@@ -16,7 +17,7 @@ void collect(const fs::path& dir, std::vector<fs::path>& files) {
         if (name.string().starts_with(".") || isLink(path)) continue;
         if (entry.is_directory()) {
             if (name != "out" && name != "node_modules") collect(path, files);
-        } else if (path.extension() == ".rook")
+        } else if (isSource(path))
             found.push_back(path);
     }
     std::ranges::sort(found);
@@ -58,7 +59,7 @@ int formatFiles(const std::vector<std::string>& args) {
     for (auto& input : inputs) {
         if (fs::is_directory(input))
             collect(input, files);
-        else if (input.extension() == ".rook")
+        else if (isSource(input))
             files.push_back(input);
         else
             throw std::runtime_error("not a Rook source file: " + input.string());

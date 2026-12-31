@@ -1,4 +1,5 @@
 #include "compiler.hpp"
+#include "../source.hpp"
 #include "../links.hpp"
 #include "rook/castle.h"
 #include "rook/plugin_contract.hpp"
@@ -538,6 +539,8 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Extend&
             auto id = identify(file, owner, sdk);
             if (id.empty()) id = identify(link, owner, sdk);
             if (id.empty()) id = "$file$" + encode(file.stem().string(), true);
+            // A legacy entry and a new module can share a stem.
+            if (file.extension() == ".rook") id += ":rook";
             c.p.files.push_back(file.string());
             c.moduleOwners.push_back(owner);
             c.sdkOwned.push_back(sdk);
@@ -609,14 +612,17 @@ Program compile(const fs::path& input, const CompileOptions& opts, const Extend&
             auto find = [&](const std::vector<fs::path>& roots) {
                 for (auto& root : roots) {
                     if (root.empty()) continue;
-                    auto candidate = root / (t.text + ".rook");
-                    std::error_code ec;
-                    bool onDisk = pkg ? isLink(candidate) ||
-                                            fs::exists(fs::symlink_status(candidate, ec))
-                                      : fs::is_regular_file(candidate);
-                    if ((onDisk || (opts.overlay && opts.overlay(normalizePath(candidate)))) &&
-                        normalizePath(candidate).string() != file)
+                    for (auto suffix : sourceExtensions) {
+                        auto candidate = root / (t.text + suffix);
+                        std::error_code ec;
+                        bool onDisk = pkg ? isLink(candidate) ||
+                                                fs::exists(fs::symlink_status(candidate, ec))
+                                          : fs::is_regular_file(candidate);
+                        if (!onDisk && !(opts.overlay && opts.overlay(normalizePath(candidate))))
+                            continue;
+                        if (normalizePath(candidate).string() == file) break;
                         return std::pair{candidate, onDisk};
+                    }
                 }
                 return std::pair{fs::path(), false};
             };

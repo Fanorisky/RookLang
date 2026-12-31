@@ -7,7 +7,7 @@
 
 namespace rook {
 std::string displayType(const std::string&, bool origin = false);
-// "src/lib.rook in github:dev/x" for a module identity or a name that has one.
+// "src/lib.rk in github:dev/x" for a module identity or a name that has one.
 std::string moduleLabel(std::string_view);
 std::string baseName(const std::string&);
 std::vector<std::string> typeArguments(const std::string&);

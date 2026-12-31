@@ -73,7 +73,7 @@ struct Manifest {
         bool checkEntryOnDisk = true,
         std::string* source = nullptr);
 
-    // Verifies entry exists, is a regular .rook file, has no symlink components escaping
+    // Verifies entry exists, is a regular .rk or .rook file, has no symlink components escaping
     // packageRoot, and resolves strictly inside canonical packageRoot (throws RPKG003 on failure).
     std::filesystem::path validateEntryOnDisk(
         const std::filesystem::path& packageRoot,

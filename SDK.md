@@ -10,8 +10,8 @@ Start in the extracted SDK directory.
 export PATH="$PWD/bin:$PATH"
 rook --version
 castlevm --version
-rook run examples/hello.rook
-rook build examples/hello.rook -o hello.rbc
+rook run examples/hello.rk
+rook build examples/hello.rk -o hello.rbc
 castlevm hello.rbc
 ```
 

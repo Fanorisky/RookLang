@@ -2,6 +2,6 @@
   "name": "scoreboard",
   "version": "1.0.0",
   "type": "library",
-  "entry": "src/lib.rook",
+  "entry": "src/lib.rk",
   "dependencies": {}
 }

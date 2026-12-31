@@ -30,7 +30,7 @@ def attempt(root, seed):
                               check=True).stdout
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
         return "skipped"
-    source, bytecode = root / f"p{seed}.rook", root / f"p{seed}.rbc"
+    source, bytecode = root / f"p{seed}.rk", root / f"p{seed}.rbc"
     # Every fourth program has text that is not UTF-8, which fails when it is measured.
     source.write_bytes(text.decode().encode("latin-1") if seed % 4 == 0 else text)
     # Some programs leave a loop from inside a closure, which the compiler rejects.

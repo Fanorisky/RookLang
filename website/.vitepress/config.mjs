@@ -15,7 +15,7 @@ export default defineConfig({
   markdown: {
     languages: [rookGrammar],
     theme: rookTheme,
-    // Names the file of a block such as ```rook [src/main.rook]
+    // Names the file of a block such as ```rook [src/main.rk]
     config(md) {
       const { fence } = md.renderer.rules
       const titles = { output: 'Output', expand: 'Output of rook expand' }

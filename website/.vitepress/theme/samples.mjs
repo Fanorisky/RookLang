@@ -1,21 +1,21 @@
-const sources = import.meta.glob(['../../samples/*.rook', '../../samples/ledger/src/main.rook'], { query: '?raw', import: 'default', eager: true })
+const sources = import.meta.glob(['../../samples/*.rk', '../../samples/ledger/src/main.rk'], { query: '?raw', import: 'default', eager: true })
 const outputs = import.meta.glob('../../samples/*.out', { query: '?raw', import: 'default', eager: true })
 
 export function sample(name, command = 'run') {
   return {
     name,
-    file: name + '.rook',
-    command: `rook ${command} ${name}.rook`,
-    source: sources[`../../samples/${name}.rook`].trimEnd(),
+    file: name + '.rk',
+    command: `rook ${command} ${name}.rk`,
+    source: sources[`../../samples/${name}.rk`].trimEnd(),
     output: (outputs[`../../samples/${name}.out`] || '').trimEnd()
   }
 }
 
 export const ledger = {
   name: 'ledger',
-  file: 'src/main.rook',
+  file: 'src/main.rk',
   command: 'rook run --trust-plugins',
-  source: sources['../../samples/ledger/src/main.rook'].trimEnd(),
+  source: sources['../../samples/ledger/src/main.rk'].trimEnd(),
   output: outputs['../../samples/ledger.out'].trimEnd()
 }
 

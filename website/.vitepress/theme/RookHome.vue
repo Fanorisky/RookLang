@@ -15,7 +15,7 @@ const uses = [
   {
     title: 'Command-line tools',
     text: 'Read arguments and files, print results and return an exit code. This one counts repeated words.',
-    code: { ...sample('words'), command: 'rook run words.rook -- notes.txt' },
+    code: { ...sample('words'), command: 'rook run words.rk -- notes.txt' },
     link: ['/playground.html#words', 'Run it in the playground']
   },
   {
@@ -134,7 +134,7 @@ const commands = [
           <p>Types are checked before anything runs. Most of the time you don't write them, because Rook infers them from the code. There is no null, so a missing value is always visible in the type.</p>
           <p><a :href="withBase('/playground.html#overdue')">Fix it in the playground</a></p>
         </div>
-        <RookCode title="overdue.rook" :source="overdue.source.split('\n\n').slice(0, 2).join('\n\n')" mark="Overdue" :command="overdue.command" :output="overdue.output" error />
+        <RookCode title="overdue.rk" :source="overdue.source.split('\n\n').slice(0, 2).join('\n\n')" mark="Overdue" :command="overdue.command" :output="overdue.output" error />
       </div>
     </section>
 
@@ -145,7 +145,7 @@ const commands = [
           <p>Develop on CastleVM, which starts straight from source and compiles as it runs. Ship portable bytecode, or let your C compiler turn it into an executable.</p>
         </div>
         <div class="paths">
-          <div class="path-source"><strong>main.rook</strong><span>Your program</span></div>
+          <div class="path-source"><strong>main.rk</strong><span>Your program</span></div>
           <div class="path-ends">
             <div><code>rook run</code><strong><img :src="withBase('/castlevm.svg')" width="44" height="44" alt="">CastleVM</strong><span>Machine code as you go, with live reload, a debugger and a profiler</span></div>
             <div><code>rook build --native</code><strong>Native executable</strong><span>Compiled through C11 and optimized by your C compiler</span></div>

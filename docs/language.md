@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Advanced features](advanced.md)
 
-A Rook program starts at `fn main()`. Declare `fn main() -> Int` to return an exit status to the operating system. A library can omit `main`. Save any complete example on this page as `sample.rook` and run `rook run sample.rook`.
+A Rook program starts at `fn main()`. Declare `fn main() -> Int` to return an exit status to the operating system. A library can omit `main`. Save any complete example on this page as `sample.rk` and run `rook run sample.rk`.
 
 ## Bindings and functions
 
@@ -156,7 +156,7 @@ Arrays are zero-indexed. An empty literal needs a type from its context. Otherwi
 
 A loop over an array saves its original length and stops early if the array shrinks past the next index. Appending elements cannot extend the loop. Removing elements can shift an item past the current index. Struct elements are copied on iteration. Use an index to modify the stored struct.
 
-A loop can also consume a [coroutine](advanced.md#coroutines) that yields values. Breaking out leaves the coroutine suspended. See the [iteration tests](../tests/cases/iteration.rook).
+A loop can also consume a [coroutine](advanced.md#coroutines) that yields values. Breaking out leaves the coroutine suspended. See the [iteration tests](../tests/cases/iteration.rk).
 
 ## Tuples
 
@@ -234,7 +234,7 @@ Classes and arrays have reference semantics. Their default equality compares ide
 
 ## Modules and imports
 
-An import such as `import world.player` loads `world/player.rook`. The compiler loads each file once, whatever name reaches it.
+An import such as `import world.player` looks for `world/player.rk`, then `world/player.rook`, in each search directory. The compiler loads each file once, whatever name reaches it.
 
 ```text
 import enemies                  // Enemy()
@@ -261,7 +261,7 @@ Every module has one owner: the project, a package, or the SDK. An import looks 
 - If the owner has both a file and a dependency with that name, the import is an error. Rename the dependency in `rook.json`, or write a longer path such as `import src.utils`.
 - A file can replace an SDK module with the same name for its own owner. The SDK and other packages keep using the original, so a new SDK module never changes an existing project.
 - SDK modules import only other SDK modules.
-- A module never imports itself. `math.rook` can write `import math` to reach the standard library.
+- A module never imports itself. `math.rk` can write `import math` to reach the standard library.
 
 ### Names that meet
 
@@ -276,7 +276,7 @@ An enum variant such as `Idle` needs no qualifier where its enum can be written 
 `public import` makes the public names of another module part of this one. Use it to offer one entry point for several files.
 
 ```text
-// shapes.rook
+// shapes.rk
 public import shapes.circle
 public import shapes.square
 ```
@@ -291,7 +291,7 @@ public import shapes.square
 A type is identified by the module that declares it, not by the path used to reach it. `facade.Item` and `a.Item` are the same type if `facade` exports it from `a`, and so are `Box<facade.Item>` and `Box<a.Item>`. Types with the same name in two modules are different, and the compiler shows their files when it reports a mismatch:
 
 ```text
-expected Item (src/a.rook), got Item (src/b.rook)
+expected Item (src/a.rk), got Item (src/b.rk)
 ```
 
 The identity consists of the owner, the path inside the owner, the namespace, and the name. It does not depend on import order, aliases, or where the project, a package, or the SDK is stored. A package is known by its canonical source, without the version, because a program contains one version of each package. A local package is known by its declared name.

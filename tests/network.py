@@ -212,7 +212,7 @@ def main():
     rook, castle = sys.argv[1:]
     with tempfile.TemporaryDirectory() as folder, ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         root = Path(folder)
-        source, rbc, exe = root / "app.rook", root / "app.rbc", root / "app"
+        source, rbc, exe = root / "app.rk", root / "app.rbc", root / "app"
         source.write_text(APP)
         args = ["--", f"http://127.0.0.1:{server.server_port}", sys.executable]
         if shutil.which("openssl"):

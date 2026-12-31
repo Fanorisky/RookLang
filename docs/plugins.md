@@ -15,7 +15,7 @@ rook test sample --trust-plugins
 rook new app
 cd app
 rook add ../sample
-printf 'import sample\nfn main() { print(sample.answer()) }\n' > src/main.rook
+printf 'import sample\nfn main() { print(sample.answer()) }\n' > src/main.rk
 rook install --offline
 rook run --offline --frozen --trust-plugins
 rook build --native --offline --frozen --trust-plugins
@@ -26,11 +26,11 @@ The two programs print 42. The VM loads an approved library. The native executab
 
 ## Installed packages
 
-The registry carries three independent MIT-licensed bindings, [mathx](https://github.com/Fanorisky/rook-mathx), [sqlite](https://github.com/Fanorisky/rook-sqlite) and [box2d](https://github.com/Fanorisky/rook-box2d). SQLite is public domain. Preserve Box2D's MIT notice when redistributing it. The [combined example](../tests/registry_plugins.rook) sends a Box2D position and a mathx result through a prepared SQL statement. Run this from an extracted SDK's top directory with its `bin` on PATH.
+The registry carries three independent MIT-licensed bindings, [mathx](https://github.com/Fanorisky/rook-mathx), [sqlite](https://github.com/Fanorisky/rook-sqlite) and [box2d](https://github.com/Fanorisky/rook-box2d). SQLite is public domain. Preserve Box2D's MIT notice when redistributing it. The [combined example](../tests/registry_plugins.rk) sends a Box2D position and a mathx result through a prepared SQL statement. Run this from an extracted SDK's top directory with its `bin` on PATH.
 
 ```sh
 rook new sample_app
-cp tests/registry_plugins.rook sample_app/src/main.rook
+cp tests/registry_plugins.rk sample_app/src/main.rk
 cd sample_app
 rook add registry:mathx@1.0.0 --offline
 rook add registry:sqlite@1.0.0 --offline
@@ -63,7 +63,7 @@ A native package must specify a numeric `version` with three components. Each co
   "name": "sample",
   "type": "library",
   "version": "1.0.0",
-  "entry": "src/lib.rook",
+  "entry": "src/lib.rk",
   "dependencies": {},
   "native": [{
     "id": "sample", "abi": "1.0", "root": "native",

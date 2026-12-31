@@ -4,12 +4,73 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import compare
 import run
 
 
 class ProvenanceTests(unittest.TestCase):
+    def test_game_imports_use_one_copy_of_the_loop(self):
+        with tempfile.TemporaryDirectory() as temp:
+            engine = Path(temp)
+            src = engine / 'examples/chess/src'
+            src.mkdir(parents=True)
+            (src / 'main.rk').write_text('import game\nimport game.state as state\n')
+            (engine / 'lib/game').mkdir(parents=True)
+            state = engine / 'lib/game/state.rk'
+            state.write_text('import game\n')
+            game = engine / 'lib/game.rk'
+            game.write_text('    app.init()\n        present()\n    app.shutdown()\n')
+            before = run.workload_info('chess', engine)
+            entry, _ = run.prepare_game('chess', engine, engine / 'work')
+            self.assertEqual((entry.parent / 'game/state.rk').read_text(), state.read_text())
+            self.assertIn('frameSample()', (entry.parent / 'game.rk').read_text())
+            self.assertNotIn('frameSample()', game.read_text())
+            state.write_text('import game\nimport core\n')
+            self.assertNotEqual(run.workload_info('chess', engine), before)
+
+    def test_older_castrel_checkout(self):
+        with tempfile.TemporaryDirectory() as temp:
+            engine = Path(temp)
+            (engine / 'examples').mkdir()
+            (engine / 'lib').mkdir()
+            (engine / 'examples/scene.rook').write_text('import game\n')
+            (engine / 'lib/game.rook').write_text('    app.init()\n        present()\n    app.shutdown()\n')
+            with patch.dict(run.GAMES, scene=3):
+                files = run.workload_info('scene', engine)['files']
+            paths = {item['path'] for item in files}
+            self.assertIn('CastrelEngine/examples/scene.rook', paths)
+            self.assertIn('CastrelEngine/lib/game.rook', paths)
+            work = engine / 'work'
+            work.mkdir()
+            with patch.dict(run.GAMES, scene=3):
+                entry, _ = run.prepare_game('scene', engine, work)
+            self.assertEqual(entry.read_text(), 'import game\n')
+            self.assertIn('frameSample()', (work / 'game.rook').read_text())
+            (engine / 'examples/scene.rk').write_text('import game as g\n')
+            self.assertEqual(run.game_source(engine / 'examples/scene.rk').suffix, '.rk')
+
+    def test_separate_first_frame_of_each_run(self):
+        def sample(args, seed):
+            if '--screenshot' in args:
+                args[-1].write_bytes(b'png')
+            first = 100 if seed == 17 else 200
+            return SimpleNamespace(stdout='', stderr=f'Castrel renderer=software frames=3\n'
+                                   f'BENCH 3 {first + 6} 0 0 8 {first} 2 4\n')
+
+        with tempfile.TemporaryDirectory() as temp, patch.dict(run.GAMES, scene=3), \
+                patch.object(run, 'execute', sample):
+            program = Path(temp) / 'game'
+            program.touch()
+            opts = SimpleNamespace(warmup=0, samples=2, check_allocations=False)
+            result = run.measure('scene', {'native': [program]}, opts)
+            metrics = result['targets']['native']['metrics']
+            self.assertEqual(metrics['first_frame_ns'], 150)
+            self.assertEqual(metrics['median_after_first_ns'], 3)
+            self.assertEqual(metrics['median_frame_ns'], 4)
+
     def test_frame_metrics_use_nearest_rank_percentiles(self):
         metrics = run.frame_metrics(list(range(1, 101)))
         self.assertEqual(metrics['median_frame_ns'], 50.5)
@@ -251,7 +312,7 @@ class ProvenanceTests(unittest.TestCase):
         self.assertEqual(compare.compare(report, report), 0)
         new_report = self.new_game_report({'backend': 'gl', 'driver': 'Mesa 25.0'})
         legacy_game_report = {'cases': new_report['cases']}
-        for sample in legacy_game_report['cases']['towers']['targets']['native']['samples']:
+        for sample in legacy_game_report['cases']['scene']['targets']['native']['samples']:
             sample['renderer'] = {'backend': 'software'}
         self.assertEqual(compare.compare(legacy_game_report, new_report), 0)
 
@@ -271,7 +332,7 @@ class ProvenanceTests(unittest.TestCase):
     def test_compare_checks_every_measured_renderer_sample(self):
         before = self.new_game_report({'backend': 'gl', 'driver': 'Mesa 25.0'})
         after = self.new_game_report({'backend': 'gl', 'driver': 'Mesa 25.0'})
-        after['cases']['towers']['targets']['native']['samples'][1]['renderer'] = {
+        after['cases']['scene']['targets']['native']['samples'][1]['renderer'] = {
             'backend': 'gl', 'driver': 'Mesa 24.0'}
         with self.assertRaisesRegex(ValueError, 'changed within the run'):
             compare.compare(before, after)
@@ -288,7 +349,7 @@ class ProvenanceTests(unittest.TestCase):
                 'active_configuration_flags'].__setitem__('cxx_flags', '-O0')),
             ('benchmark protocol', lambda report: report['provenance']['run'].__setitem__(
                 'measured_seeds', [17, 18, 19])),
-            ('workload inputs', lambda report: report['provenance']['workloads']['towers'].__setitem__(
+            ('workload inputs', lambda report: report['provenance']['workloads']['scene'].__setitem__(
                 'sha256', 'different workload')),
         )
         for label, mutate in mutations:
@@ -347,11 +408,11 @@ class ProvenanceTests(unittest.TestCase):
                                          'active_configuration_flags': {'cxx_flags': ''}}},
                     'run': {'samples': 2, 'warmup': 0, 'warmup_seeds': [],
                             'measured_seeds': [17, 18], 'target_order': 'rotates', 'vm': False,
-                            'renderer': 'auto', 'game_runtime_flags': {'towers': []},
+                            'renderer': 'auto', 'game_runtime_flags': {'scene': []},
                             'check_allocations': False},
-                    'workloads': {'towers': {'sha256': 'same workload'}},
+                    'workloads': {'scene': {'sha256': 'same workload'}},
                 },
-                'cases': {'towers': case}}
+                'cases': {'scene': case}}
 
 
 if __name__ == '__main__':

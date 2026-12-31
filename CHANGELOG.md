@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- New projects and examples use `.rk`. Existing `.rook` files still work. When both names exist in one folder, imports prefer `.rk`.
+- Castrel benchmarks load one copy of the game loop and report the first frame separately.
+
 ## 0.5.0
 
 ### Language and compiler

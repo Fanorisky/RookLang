@@ -80,7 +80,7 @@ async fn load(a: String, b: String) -> core.Result<Point, String> {
     let point = Point(x, 10 + await fetch(b)?)
     return core.Result<Point, String>.Ok(point)
 }
-async fn runner(text: String) -> core.Result<Int, String> {
+async fn relay(text: String) -> core.Result<Int, String> {
     let doubled = (await load(text, "one")?).x * 2
     return core.Result<Int, String>.Ok(doubled)
 }
@@ -127,6 +127,6 @@ async fn main() {
         Ok(_) => assert(false, "")
         Err(error) => assert(error == "bad number 'k'", "async failure")
     }
-    assert(show(await runner("two")) == "4" && show(await runner("v")) == "bad number 'v'", "runner")
+    assert(show(await relay("two")) == "4" && show(await relay("v")) == "bad number 'v'", "relay")
     print("ok")
 }
