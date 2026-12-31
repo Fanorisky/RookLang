@@ -1,0 +1,3 @@
+// expected Bool, got Int
+fn sink<T>(item: T, ready: Bool) {}
+fn start<U>(item: U) { sink(item, 2) }

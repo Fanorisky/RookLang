@@ -179,7 +179,9 @@ The compiler specializes generic functions, classes, structs, enums, interfaces,
 
 Rook checks return paths and known scalar types in generic bodies even before the first
 call. For example, a function declared as `fn price<T>(item: T) -> Int` cannot return
-`"free"`. Only the selected branch of a `comptime if` contributes to these checks.
+`"free"`. The compiler checks operands and arguments too. It rejects `item || 1`
+because the right operand must be a `Bool`, whatever the type of `item`.
+Only the selected branch of a `comptime if` contributes to these checks.
 
 Operations that depend on a type argument still need a concrete use. In the example
 below, `+` works for both specializations. A call to `twice(true)` would report the

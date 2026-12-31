@@ -1,0 +1,2 @@
+// expected Bool, got String
+fn enabled<T>(item: T) { let bad = item || "no" }

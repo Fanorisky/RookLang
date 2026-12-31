@@ -1,0 +1,2 @@
+// expected Bool, got String
+coroutine fn ids<T>(item: T) -> Bool { yield (item && "wrong") || false }

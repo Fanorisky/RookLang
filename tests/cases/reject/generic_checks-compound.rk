@@ -1,0 +1,2 @@
+// operator '+' is undefined for Int and Bool
+fn count<T>(item: T) { var n = 1; n += false }

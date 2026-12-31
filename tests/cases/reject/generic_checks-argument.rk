@@ -1,0 +1,3 @@
+// expected Bool, got Int
+fn require(yes: Bool) {}
+async fn check<T>(item: T) { require(123) }

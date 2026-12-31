@@ -25,8 +25,20 @@ fn pick<T>(x: T, available: Bool) -> Int {
 }
 
 fn active<T>(item: T) -> String {
-    comptime if false { return 1 }
+    comptime if false { return 1 && true }
     return "active"
+}
+
+struct Flag {
+    var enabled: Bool
+    operator &(other: Bool) -> Bool { return this.enabled && other }
+}
+
+fn flags<T>(left: T) -> Bool { return left & true }
+fn combine<T>(item: T, n: Float) -> Float { return n + 1 }
+fn promoted<T>(item: T) -> Bool {
+    let sqrt = fn(text: String) -> Int { return text.length }
+    return combine(item, 2) > sqrt("ok") && 1.0 == 1
 }
 
 async fn later<T>(item: T) -> T {
@@ -49,6 +61,7 @@ async fn main() {
     assert(box.value() == 7 && box.convert(float) == 7.0, "generic method")
     assert(pick(1, true) == 7 && pick(1, false) == 5, "nested scopes")
     assert(active(5) == "active", "inactive branch")
+    assert(flags(Flag(true)) && promoted(false), "overloads, local shadowing and promotion")
     assert(await later(true), "async result")
     let sequence = one(5)
     assert(sequence.resume() && sequence.value() == 4, "coroutine")

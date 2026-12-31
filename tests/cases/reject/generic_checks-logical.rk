@@ -1,0 +1,2 @@
+// expected Bool, got Int
+fn enabled<T>(item: T) -> Bool { return 1 && true }

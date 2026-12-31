@@ -1,0 +1,2 @@
+// operator '-' is undefined for String and Int
+fn price<T>(item: T) -> T { let amount = 1 + ("x" - 3); return item }

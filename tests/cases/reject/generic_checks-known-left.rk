@@ -1,0 +1,2 @@
+// expected Int, got Float
+fn mask<T>(item: T) -> Int { return 1.5 & item }

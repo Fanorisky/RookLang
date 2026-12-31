@@ -1,0 +1,2 @@
+// invalid unary '~' on Bool
+fn unused<T>(item: T) { let invert = fn(value: Bool) -> Int { return ~value } }

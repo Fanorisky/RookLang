@@ -1,0 +1,2 @@
+// operator '<' is undefined for String and String
+class Box<T> { fn enabled() -> Bool { return "left" < "right" } }

@@ -1,0 +1,2 @@
+// expected Float, got String
+fn testCall<T>(item: T) { print(sqrt("bad")) }
