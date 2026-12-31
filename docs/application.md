@@ -179,6 +179,11 @@ Patterns support alternatives, groups `(...)`, `(?:...)` and `(?<name>...)`, cla
 - `await time.sleep(ms)` pauses one task while others continue.
 - `time.now() -> time.DateTime` returns the current date and time in UTC. `time.fromUnixMillis` and `time.toUnixMillis` convert between the two forms, `time.format` writes ISO 8601 text, and `time.parse` reads it as `core.Result<time.DateTime, String>`. `time.weekday(date)` returns 0 for Sunday. Local time zones are not available.
 
+Years outside 0000 through 9999 take a sign and six to nine digits. For example,
+`time.parse("0000-01-01T00:00:00+01:00")` returns the instant that `time.format`
+writes as `-000001-12-31T23:00:00.000Z`. Parsing fails if the UTC instant falls
+outside the range of signed 64-bit Unix milliseconds.
+
 ## Digests and encodings
 
 ```rook

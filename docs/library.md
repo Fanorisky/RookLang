@@ -214,9 +214,9 @@ fn now() -> DateTime
 // 0 is Sunday and 6 is Saturday.
 fn weekday(date: DateTime) -> Int
 fn daysInMonth(year: Int, month: Int) -> Int
-// Write ISO 8601 text such as `2026-01-31T09:05:00.000Z`.
+// Write ISO 8601 text such as `2026-01-31T09:05:00.000Z`. Years outside 0000 through 9999 have a sign and at least six digits.
 fn format(date: DateTime) -> String
-// Read ISO 8601 text and convert it to UTC. Accepts `YYYY-MM-DD`, or a date and time with optional seconds, fraction, and offset. A time without an offset is UTC.
+// Read ISO 8601 text and convert it to UTC. The year is four digits or a sign and six to nine digits. A date can include a time with optional seconds, fraction and offset. A time without an offset is UTC. The instant must fit in signed 64-bit Unix milliseconds.
 fn parse(text: String) -> core.Result<DateTime, String>
 ```
 
