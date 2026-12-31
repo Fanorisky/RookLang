@@ -626,23 +626,31 @@ class Lower {
         expansion.pop_back();
         return result;
     }
-    void noteAsset(const Expr& e, const Compilation::AssetParameter& asset) {
-        if (!c.reportAsset || asset.index + 1 >= e.children.size()) return;
-        if (const auto* text = ownText(e.children[asset.index + 1]))
-            c.reportAsset(
-                {*text, *asset.types, e.children[asset.index + 1].token.loc, asset.check});
+    void noteAsset(const Expr& e, const Compilation::AssetParameter& asset, int helper = -1) {
+        if (!c.reportAsset) return;
+        if (helper < 0 && asset.index + 1 >= e.children.size()) return;
+        const auto& arg = helper < 0 ? e.children[asset.index + 1] : *c.bodies[helper].init;
+        if (const auto* text = ownText(arg, helper))
+            c.reportAsset({*text, *asset.types, arg.token.loc, asset.check});
     }
     bool ownSource(Loc at) const {
         return at.file >= 0 && !c.origins.contains(at.file) && !c.sdkOwned.at(at.file) &&
                c.moduleOwners.at(at.file).empty();
     }
     // The text of a literal or constant in the project's own code.
-    const std::string* ownText(const Expr& given) {
+    const std::string* ownText(const Expr& given, int helper = -1) {
         const auto* argument = &given;
         if (!ownSource(given.token.loc)) return nullptr;
-        if (argument->kind == E::Name && !local(argument->token.text))
-            if (auto it = c.constants.find(argument->token.text); it != c.constants.end())
-                argument = &it->second;
+        if (given.kind == E::Name) {
+            const auto& name = given.token.text;
+            // A default can see earlier parameters, but never the caller's locals.
+            if (helper >= 0) {
+                const auto& fn = p.functions[helper];
+                for (int i = 0; i < fn.params; ++i)
+                    if (fn.regs[i].name == name) return nullptr;
+            } else if (local(name)) return nullptr;
+            if (auto it = c.constants.find(name); it != c.constants.end()) argument = &it->second;
+        }
         return argument->kind == E::String ? &argument->token.text : nullptr;
     }
     void noteKey(const Expr& e) {
@@ -703,8 +711,8 @@ class Lower {
         };
         // Default values run in the callee's scope, after the arguments given.
         auto invokeFunction = [&](Op op, int index, int id) {
-            if (auto it = c.assetFunctions.find(id); it != c.assetFunctions.end())
-                noteAsset(e, it->second);
+            auto asset = c.assetFunctions.find(id);
+            if (asset != c.assetFunctions.end()) noteAsset(e, asset->second);
             auto& fn = p.functions[id];
             size_t receiver = args.size(), given = e.children.size() - 1;
             size_t count = size_t(fn.params) - receiver;
@@ -722,6 +730,8 @@ class Lower {
                     args.push_back(argument(i, t));
                     continue;
                 }
+                if (asset != c.assetFunctions.end() && asset->second.index == i)
+                    noteAsset(e, asset->second, helpers[i - required]);
                 std::vector<int> before(args.begin(), args.begin() + receiver);
                 for (size_t j = receiver; j < args.size(); ++j)
                     before.push_back(copy(args[j]));

@@ -332,6 +332,8 @@ fn main() { print(story("intro.txt")) }
 
 Rook runs `check` while it compiles, without access to files, the network or `extern` functions, and with a limit on instructions. It returns groups of four strings. `["error", message, "", ""]` reports a mistake, and a message that starts with a JSON path such as `$[2].name` points to that value. `["id", "", type, id]` declares an id, and `["link", path, type, id]` requires one. If the marked function is generic, `check` has the same type parameters, and `type` is the first type argument.
 
+An omitted path uses the default from the declaration, including one inherited by an override. Rook checks that default only when a call uses it. Passing a path explicitly checks the supplied path instead.
+
 Only string literals and constants are checked. A name that is put together while the program runs, as above, is not. Packages and loose files without an `assets` directory are skipped.
 
 ## Generated code

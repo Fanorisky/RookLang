@@ -312,6 +312,8 @@ void Compilation::layout(int i, int depth) {
                 fail(loc, "override inherits the default values of '" + name + "'");
             if (auto it = argumentDefaults.find(cls.methods[slot]); it != argumentDefaults.end())
                 argumentDefaults[func] = it->second;
+            if (auto it = assetFunctions.find(cls.methods[slot]); it != assetFunctions.end())
+                assetFunctions.try_emplace(func, it->second);
             cls.methods[slot] = func;
         } else {
             if (f.overrideMethod) fail(loc, "no inherited method '" + name + "' to override");

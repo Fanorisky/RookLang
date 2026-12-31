@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Calls that omit an `@asset` path now check the default file too.
 - Renaming a local to `str` no longer changes string interpolation.
 - `?` now copies structs out of `Option` and `Result`. Calling a method on the extracted struct could change a stored map key.
 - New projects and examples use `.rk`. Existing `.rook` files still work. When both names exist in one folder, imports prefer `.rk`.

@@ -718,7 +718,7 @@ fn own() -> Int { return %s }
         Path("src/main.rk").write_text(
             f'import files\nconst NAME = "hreo.png"\nfn main() {{\nlet l = files.Loader()\n{body}\n}}\n')
 
-    good = """print(files.load(1, "hero.png") + files.load(2) + l.any("sub/a.ogg") + l.any("sub/../hero.png"))
+    good = """print(files.load(1, "hero.png") + l.any("sub/a.ogg") + l.any("sub/../hero.png"))
 print(files.load(1, "${1}.png"))
 let NAME = "local"
 print(files.load(1, NAME))"""
@@ -727,6 +727,7 @@ print(files.load(1, NAME))"""
         result = run(rook, command, ".")
         assert not result.stderr, result.stderr
     cases = [
+        ('files.load(2)', 'files.rk:3:36: error: asset "none.png" does not exist'),
         ('files.load(1, NAME)', '5:21: error: asset "hreo.png" does not exist. Did you mean "hero.png"?'),
         ('l.any("a.ogg")', 'Did you mean "sub/a.ogg"?'),
         ('l.any("nothing like it")', 'asset "nothing like it" does not exist\n'),
@@ -754,6 +755,23 @@ print(files.load(1, NAME))"""
     Path("src/files.rk").write_text(library % ("files", 'load(1, "gone.png")'))
     assert "files.rk:8:" in run(rook, "check", ".", code=1).stderr
 
+    Path("src/files.rk").write_text("""namespace files
+const DEFAULT = "gone.png"
+class Loader {
+    @asset("png") fn read(path: String = DEFAULT) -> String { return path }
+}
+class Child extends Loader {
+    override fn read(path: String) -> String { return path }
+}
+@asset("png") fn dynamic(path: String = "${1}.png") -> String { return path }
+""")
+    main('print(files.Child().read("hero.png")); print(files.dynamic())')
+    run(rook, "check", ".")
+    main('let DEFAULT = "hero.png"\nprint(files.Child().read())')
+    assert 'asset "gone.png" does not exist' in run(rook, "check", ".", code=1).stderr
+    main('}\ntest "missing" { print(files.Loader().read())')
+    assert "gone.png" in run(rook, "test", ".", code=1).stderr
+
     # A function can examine the text of the file while compiling.
     Path("src/files.rk").write_text("""namespace files
 import collections
@@ -774,7 +792,7 @@ private fn check<T>(type: String, text: String) -> [String] {
     }
 }
 class Loader {
-    @asset("json", check) fn load<T: __rook_json_row>(path: String) -> Int { return path.length }
+    @asset("json", check) fn load<T: __rook_json_row>(path: String = "table.json") -> Int { return path.length }
 }
 """)
     table = Path("assets/table.json")
@@ -792,7 +810,7 @@ struct Item {{
     var other: files.Ref<Other> = files.Ref<Other>("anything")
 }}
 {body}
-fn main() {{ print(files.Loader().load<Item>("table.json")) }}
+fn main() {{ print(files.Loader().load<Item>()) }}
 """)
         errors = run(rook, "check", ".", code=code).stderr
         assert code == 0 or "table.json:" in errors, errors
