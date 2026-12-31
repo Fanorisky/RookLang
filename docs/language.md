@@ -54,7 +54,7 @@ Functions, methods, and constructors accept default values. Extern functions, op
 | `Float` | Double-precision number. Examples include `1.25` and `1e-3`. An `Int` or `Float32` converts to `Float` when required. |
 | `Float32` | Single-precision number. Use `float32(x)` to narrow a `Float`. An `Int` converts through `Float` when a `Float32` is required. |
 | `Bool` | Conditions require `true` or `false`. Numbers have no implicit truth value. |
-| `String` | UTF-8 text in double quotes. Concatenation uses `+`. Interpolation evaluates expressions from left to right and converts each result with `str`. |
+| `String` | UTF-8 text in double quotes. Concatenation uses `+`. Interpolation evaluates expressions from left to right and uses the built-in string conversion even when a local is named `str`. |
 | `Void` | A function result with no value. A variable cannot store `Void`. |
 
 Integer division truncates toward zero. The remainder has the sign of the dividend. Dividing the minimum integer by `-1` returns the minimum integer. Division by zero and out-of-range conversions to `Int` raise runtime errors. Use `int(x)` to truncate a float.

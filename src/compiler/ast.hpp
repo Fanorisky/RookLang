@@ -43,6 +43,7 @@ enum class E {
     Float32,
     Bool,
     String,
+    Interpolate,
     Name,
     Array,
     Unary,
@@ -71,6 +72,7 @@ inline std::string literalType(E kind) {
     case E::Bool:
         return "Bool";
     case E::String:
+    case E::Interpolate:
         return "String";
     default:
         return {};

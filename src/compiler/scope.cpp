@@ -594,6 +594,7 @@ struct Scope::State {
         case E::Float32:
         case E::Bool:
         case E::String:
+        case E::Interpolate:
             return instance(native(literalType(e.kind)));
         case E::Array: {
             Type item;

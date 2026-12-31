@@ -318,6 +318,12 @@ class Parser {
         // In 'await task?' the operator applies to the awaited result.
         if (eat("await")) return {E::Await, t, {expression(unaryLevel, false)}};
         if (eat("match")) return match(t);
+        if (eat("$str")) {
+            want("(");
+            auto item = expression();
+            want(")");
+            return {E::Interpolate, t, {std::move(item)}};
+        }
         if (eat("comptime")) {
             want("(");
             auto result = compileTime(t);

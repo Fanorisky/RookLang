@@ -114,6 +114,9 @@ class Infer {
             if (known.contains(e.token.text)) return "";
             return "";
         }
+        case E::Interpolate:
+            expression(e.children[0], fn, locals, {}, changed);
+            return "String";
         case E::Unary: {
             auto inner = e.token.text == "!" ? "Bool" : expected;
             auto t = expression(e.children[0], fn, locals, inner, changed);

@@ -109,7 +109,8 @@ std::vector<Token> lex(const std::string& path, int file, const std::string& s,
                     if (!resumed) symbol("(", start);
                     tokens.push_back({Kind::String, std::move(str), start});
                     symbol("+", loc);
-                    tokens.push_back({Kind::Id, "str", loc});
+                    // A local called str must not capture this conversion.
+                    symbol("$str", loc);
                     symbol("(", loc);
                     splices.push_back({loc, 0});
                     advance();

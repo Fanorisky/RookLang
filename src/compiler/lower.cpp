@@ -1098,6 +1098,12 @@ class Lower {
             return call(e, expected);
         case E::Await:
             return awaitTask(e);
+        case E::Interpolate: {
+            int item = copy(value(x[0], "*"));
+            int dst = reg("String");
+            emit(Op::Builtin, dst, -1, -1, CV_Str, {item});
+            return dst;
+        }
         case E::Try:
             return propagate(e);
         case E::Tuple: {

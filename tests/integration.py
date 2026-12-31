@@ -1413,6 +1413,17 @@ import shapes
     broken = {**texts, main: texts[main] + "fn oops( {"}
     assert "fix the errors first" in renamed("scale", "times", changes=broken)
 
+    example = """fn main() {
+    let label = fn(n: Int) -> String { return "hidden" }
+    print("total = ${42}")
+    print(label(42))
+}
+"""
+    after, _ = renamed((main, 1, 8), "str", changes={**texts, main: example})
+    assert after[main] == example.replace("label", "str")
+    Path("renamed.rk").write_text(after[main])
+    assert run(rook, "run", "renamed.rk").stdout == "total = 42\nhidden\n"
+
     uses, own, shown, declared, fixed = ask(
         ("references", "scale", {}), ("references", "scale", {"context": {"includeDeclaration": False}}), ("documentHighlight", "outer", {}),
         ("definition", "area", {}), ("prepareRename", (main, 12, 4), {}))
