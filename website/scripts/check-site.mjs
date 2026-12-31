@@ -315,6 +315,32 @@ async function links() {
   await done(broken)
 }
 
+async function compiler() {
+  const page = await play('#structs')
+  // Runs share a worker, but each one gets a new WebAssembly table.
+  page.on('console', message => {
+    if (message.text().includes('Rook runs in the interpreter:')) page.problems.push(message.text())
+  })
+  async function run(source, expected) {
+    await edit(page, source)
+    await page.click('.pg-run')
+    await finished(page)
+    assert.equal((await printed(page)).trim(), expected)
+  }
+  await run('import meta\nfn main() { print(meta.warning("menu.ui", 3, 7, "unknown style")) }',
+    '// warning | menu.ui:3:7: unknown style')
+  await run('import time\nimport core\nfn main() { print(time.format(core.expect(time.parse("0000-01-01T00:00:00+01:00")))) }',
+    '-000001-12-31T23:00:00.000Z')
+  for (const name of ['propagate_values', 'interpolation']) {
+    await run(await readFile(path.join(site, '../tests/cases', name + '.rk'), 'utf8'), 'ok')
+  }
+  await edit(page, 'fn enabled<T>(item: T) -> Bool { return 1 && true }\nfn main() {}')
+  await until(page, '1 error')
+  await page.locator('.pg-panel [role=tab]', { hasText: 'Problems' }).click()
+  assert.match(await page.locator('.pg-problems').textContent(), /expected Bool, got Int/)
+  await done(page)
+}
+
 async function stopping() {
   const page = await play()
   await edit(page, 'fn main() {\n    var n = 0\n    while true { n += 1 }\n}\n')
@@ -370,7 +396,7 @@ async function homePage() {
   await done(page)
 }
 
-const checks = [versions, desktopManual, tabletManual, phoneManual, widths, editing, saving, links, stopping, phonePlayground, homePage, () => programs(0), () => programs(1), () => programs(2)]
+const checks = [versions, desktopManual, tabletManual, phoneManual, widths, editing, saving, links, compiler, stopping, phonePlayground, homePage, () => programs(0), () => programs(1), () => programs(2)]
 let failed = 0
 await Promise.all([0, 1, 2].map(async () => {
   for (let check; (check = checks.shift());) {
