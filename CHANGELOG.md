@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `?` now copies structs out of `Option` and `Result`. Calling a method on the extracted struct could change a stored map key.
 - New projects and examples use `.rk`. Existing `.rook` files still work. When both names exist in one folder, imports prefer `.rk`.
 - Castrel benchmarks load one copy of the game loop and report the first frame separately.
 

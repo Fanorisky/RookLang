@@ -87,6 +87,10 @@ fn main() {
 
 This prints `'x' is not a digit`. The function must return a `core.Result` whose error type accepts the original error. The success types can differ. On a `core.Option<T>`, `?` reads the value or returns `None` from a function that returns an option.
 
+A struct read through `?` is a copy. Calling `point?.move()` changes that copy. To keep
+the change, bind `let p = point?` and work with `p`. Writing `point?.x = 4` is an error
+because the temporary would be discarded. Classes and arrays keep their references.
+
 The operator binds as tightly as a call, so `load()?.name` reads a field of the value. In an async function, `await fetch()?` awaits the task and then checks its result. Two adjacent question marks form the `??` operator. Write `(nested()?)?` to unwrap a nested result. Constructors, coroutines, default values, and field initializers cannot use `?`.
 
 ## Array operations

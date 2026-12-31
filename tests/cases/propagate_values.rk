@@ -1,0 +1,68 @@
+import collections as c
+import core
+
+struct Point {
+    var x: Int
+    fn move() { this.x += 100 }
+}
+
+class Counter {
+    var count: Int = 0
+    fn increment() { this.count += 1 }
+}
+
+struct Pair {
+    var point: Point
+    var counter: Counter
+    var points: [Point]
+}
+
+fn moveKey(key: core.Option<Point>) -> core.Option<Int> {
+    key?.move()
+    return Some(0)
+}
+
+fn moveResult(item: core.Result<Point, String>) -> core.Result<Int, String> {
+    item?.move()
+    return Ok(0)
+}
+
+async fn change(item: core.Option<Pair>) -> core.Option<Int> {
+    yield
+    item?.point.move()
+    item?.counter.count += 1
+    item?.counter.increment()
+    item?.points[0].x = 8
+    let local = item?
+    local.point.x = 9
+    return Some(local.point.x)
+}
+
+async fn main() {
+    // At nine entries the map starts looking up keys by hash.
+    for size in [8, 9, 32] {
+        let table = c.Map<core.Option<Point>, Int>()
+        for i in 0..size { table.set(Some(Point(i)), i) }
+        for key in table.keys() { _ = moveKey(key) }
+        let keys = table.keys()
+        for i in 0..size {
+            assert((table.get(keys[i]) ?? -1) == i, "map lost its own key")
+            assert((keys[i] ?? Point(-1)).x == i, "stored point changed")
+        }
+    }
+    let result: core.Result<Point, String> = Ok(Point(2))
+    _ = moveResult(result)
+    assert(core.expect(result).x == 2, "result changed")
+    assert(moveResult(Err("failed")) == core.Result<Int, String>.Err("failed"), "error propagation")
+    let pair: core.Option<Pair> = Some(Pair(Point(3), Counter(), [Point(4)]))
+    assert((await change(pair) ?? 0) == 9, "local copy")
+    assert(await change(None) == core.Option<Int>.None, "empty option")
+    match pair {
+        Some(p) => {
+            assert(p.point.x == 3, "nested struct")
+            assert(p.counter.count == 2 && p.points[0].x == 8, "shared references")
+        }
+        None => { assert(false, "missing pair") }
+    }
+    print("ok")
+}

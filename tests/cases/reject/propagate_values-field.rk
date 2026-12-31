@@ -1,0 +1,8 @@
+// cannot assign to a field of a temporary struct
+import core
+struct Point { var x: Int }
+fn set(p: core.Option<Point>) -> core.Option<Int> {
+    p?.x = 4
+    return Some(0)
+}
+fn main() {}

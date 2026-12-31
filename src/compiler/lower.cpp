@@ -27,6 +27,8 @@ class Lower {
     Function& f;
     std::vector<std::map<std::string, Local>> scopes{1};
     std::vector<Loop> loops;
+    // Struct temporaries from '?' and their nested value fields.
+    std::set<int> unwrapped;
     Captures captures;
     std::vector<std::string> expansion;
     Loc expansionSite;
@@ -136,6 +138,8 @@ class Lower {
         if (src < 0) return src;
         int cls = c.classId(type(src));
         if (cls < 0 || c.copies[cls] < 0) return src;
+        // The first binding can take the copy that '?' already made.
+        if (unwrapped.erase(src)) return src;
         int dst = reg(type(src));
         emit(Op::Call, dst, -1, -1, c.copies[cls], {src});
         return dst;
@@ -436,7 +440,10 @@ class Lower {
         }
         leave(result);
         patch(skip);
-        return payload(subject, *success, 0);
+        int itemReg = payload(subject, *success, 0);
+        int resultReg = copy(itemReg);
+        if (resultReg != itemReg) unwrapped.insert(resultReg);
+        return resultReg;
     }
     void leave(int result) {
         if (!frame) {
@@ -577,6 +584,10 @@ class Lower {
         access(c.fieldAccess[cls][field], slot.name);
         int dst = reg(slot.type);
         emit(Op::Get, dst, obj, -1, field);
+        if (unwrapped.contains(obj)) {
+            int nested = c.classId(slot.type);
+            if (nested >= 0 && c.copies[nested] >= 0) unwrapped.insert(dst);
+        }
         return dst;
     }
     int expand(const Macro& macro, const Expr& e, const std::string& expected) {
@@ -1257,6 +1268,8 @@ class Lower {
                 std::tie(obj, cls) = memberTarget(lhs);
             index = c.field(cls, lhs.token.text);
             if (index < 0) error("unknown or read-only field '" + lhs.token.text + "'");
+            if (unwrapped.contains(obj))
+                error("cannot assign to a field of a temporary struct. Bind the value to a local first");
             access(c.fieldAccess[cls][index], lhs.token.text);
             noteMember(lhs, cls);
             t = p.classes[cls].fields[index].type;
