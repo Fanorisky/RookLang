@@ -1,5 +1,5 @@
 // The site reads every version label and download link from here.
-const version = '0.5.0'
+const version = '0.6.0'
 const published = false
 const files = `https://github.com/Fanorisky/RookLang/releases/download/v${version}`
 

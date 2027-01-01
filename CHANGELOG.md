@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0
+
 - Updated CastleVM to reuse the collector's work list and mark dense arrays of scalar records in blocks. Game hosts can spread heap sweeping across frames and measure pauses with the JIT running.
 - Fixed a WebAssembly table error that made the playground fall back to the interpreter on later runs.
 - `time.parse` and `time.format` handle signed years, including offsets that cross year 0000 or 9999.
