@@ -44,7 +44,7 @@ fn main() {
 }
 ```
 
-[Run this example in your browser](https://fanorisky.github.io/RookLang/playground.html#shapes) or [build Rook locally](#installing-rook). If you add a variant to `Shape`, the compiler reports every `match` that does not handle it.
+[Run this example in your browser](https://fanorisky.github.io/RookLang/playground.html#shapes) or [install Rook locally](#installing-rook). If you add a variant to `Shape`, the compiler reports every `match` that does not handle it.
 
 ## Targets
 
@@ -58,7 +58,22 @@ CI builds and tests Rook on Linux and Windows with MinGW-w64. The macOS job runs
 
 ## Installing Rook
 
-Use a recursive Git clone to build the current compiler with its matching version of CastleVM. [Get Rook](https://fanorisky.github.io/RookLang/download.html) lists the available builds.
+The [Rook 0.6.0 SDK](https://github.com/Fanorisky/RookLang/releases/tag/v0.6.0) includes the compiler, CastleVM and the standard library. The installers check the archive's SHA-256 checksum and install it for your user.
+
+**Linux x86_64**
+
+```sh
+curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh -s -- --version 0.6.0
+```
+
+**Windows x86_64** in PowerShell
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri https://fanorisky.github.io/RookLang/install.ps1 -OutFile install.ps1
+.\install.ps1 -Version 0.6.0
+```
+
+Open a new terminal and run `rook --version`. If you prefer a manual install, [verify and unpack the archive](docs/toolchain.md#verify-an-archive). For development, [build from source](#build-on-linux) with the matching version of CastleVM.
 
 ### Build on Linux
 
@@ -91,7 +106,7 @@ rook build hello --native
 hello/out/hello
 ```
 
-A new project contains a manifest, an entry file, and a test. Run `rook --help` to list every command.
+A new project contains a manifest, an entry file, and a test. The native build also needs C11 and C++20 compilers. On Windows, run it from an MSYS2 MINGW64 shell with GCC. Run `rook --help` to list every command.
 
 ## Documentation
 

@@ -385,21 +385,27 @@ References and rename cover all files of the project, also tests and files that 
 
 ## Installation and updates
 
-Open the [browser playground](#browser-playground) to try Rook right away. For a local compiler, follow the [source build instructions](https://fanorisky.github.io/RookLang/download.html#source). The recursive clone includes CastleVM. If you cloned the repository without submodules, run the first command below before configuring CMake.
+Try the [browser playground](#browser-playground) right away, install the SDK to work locally or [build the development version](#build-from-source).
+
+### Install the SDK
+
+The installers download the [Rook 0.6.0 SDK](https://github.com/Fanorisky/RookLang/releases/tag/v0.6.0), check its SHA-256 checksum and run `rook --version` before switching to it. They install under `~/.rook` without administrator rights. Omit the version option to get the latest release.
+
+**Linux x86_64**
 
 ```sh
-git submodule update --init --recursive
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j 2
-export PATH="$PWD/build:$PATH"
-rook run examples/hello.rk
+curl -fsSL https://fanorisky.github.io/RookLang/install.sh -o install.sh
+sh install.sh --version 0.6.0
 ```
 
-After pulling changes, repeat these commands from the repository root. The `export` applies to the current shell.
+**Windows x86_64** in PowerShell
 
-### Published SDKs
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri https://fanorisky.github.io/RookLang/install.ps1 -OutFile install.ps1
+.\install.ps1 -Version 0.6.0
+```
 
-When a binary SDK is available, [Get Rook](https://fanorisky.github.io/RookLang/download.html) lists its installers. They download the chosen release from GitHub, compare its SHA-256 checksum and start the new compiler once before switching to it. They need no administrator rights.
+Open a new terminal and run `rook --version` and `castlevm --version`. If PowerShell blocks the script, you can [unpack the SDK manually](#verify-an-archive).
 
 | Linux | Windows | Effect |
 | --- | --- | --- |
@@ -408,7 +414,37 @@ When a binary SDK is available, [Get Rook](https://fanorisky.github.io/RookLang/
 | `--no-path` | `-NoPath` | Do not change `PATH` |
 | `--force` | `-Force` | Install Rook although Castrel Engine, which contains it, is present |
 
-To pass options on Windows, download the script first and run `powershell -ExecutionPolicy Bypass -File install.ps1 -NoPath`.
+### Verify an archive
+
+Download the archive and the corresponding checksum file into one directory. For **Linux**, use the [SDK](https://github.com/Fanorisky/RookLang/releases/download/v0.6.0/rook-0.6.0-linux-x86_64.tar.gz) and [SHA-256 checksums](https://github.com/Fanorisky/RookLang/releases/download/v0.6.0/rook-0.6.0-SHA256SUMS.txt).
+
+```sh
+sha256sum --check --ignore-missing rook-0.6.0-SHA256SUMS.txt
+```
+
+Check that the SDK line ends in `OK` before extracting it. The same checksum file covers the [source archive](https://github.com/Fanorisky/RookLang/releases/download/v0.6.0/rook-0.6.0-source.tar.gz), which includes CastleVM.
+
+```sh
+tar -xzf rook-0.6.0-linux-x86_64.tar.gz
+export PATH="$PWD/rook-0.6.0-linux-x86_64/bin:$PATH"
+rook --version
+```
+
+For **Windows**, use the [ZIP](https://github.com/Fanorisky/RookLang/releases/download/v0.6.0/rook-0.6.0-windows-x86_64.zip) and [Windows checksum](https://github.com/Fanorisky/RookLang/releases/download/v0.6.0/rook-0.6.0-windows-SHA256SUMS.txt). In PowerShell, run the following commands from the download directory.
+
+```powershell
+$zip = 'rook-0.6.0-windows-x86_64.zip'
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash
+$sums = Get-Content -LiteralPath 'rook-0.6.0-windows-SHA256SUMS.txt'
+if ($sums -notcontains "$hash  $zip") { throw "Checksum mismatch" }
+Expand-Archive -LiteralPath $zip -DestinationPath .
+$env:Path = "$PWD\rook-0.6.0-windows-x86_64\bin;$env:Path"
+rook --version
+```
+
+Keep the SDK directory intact. These commands put its `bin` directory on the path for the current shell.
+
+### Upgrade an SDK installed by the script
 
 `versions` in the installation directory holds the selected version and the one before it, and `current` points to the selected one. To uninstall, delete the directory and remove its line from your shell profile, or its entry from the user variable `Path` on Windows.
 
@@ -420,6 +456,21 @@ To pass options on Windows, download the script first and run `powershell -Execu
 | `rook upgrade --notify off` | Stop the daily check. `on` starts it again |
 
 Once a day, commands such as `rook run` ask GitHub in the background for the newest version number, and mention a newer version when they end. They never install it. The check runs only in a terminal, and not when the variable `CI` is set. These commands work in an SDK that an installer set up. `rook update` is a different command for the dependencies of a project.
+
+### Build from source
+
+Install the [build prerequisites](https://fanorisky.github.io/RookLang/download.html#source) for your system. A recursive clone includes the version of CastleVM that Rook expects.
+
+```sh
+git clone --recurse-submodules https://github.com/Fanorisky/RookLang.git
+cd RookLang
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j 2
+export PATH="$PWD/build:$PATH"
+rook run examples/hello.rk
+```
+
+For the exact 0.6.0 sources, add `--branch v0.6.0` to the clone command or unpack the verified source archive and start at the CMake step. After pulling changes into an existing checkout, run `git submodule update --init --recursive` before rebuilding.
 
 ## Build environment
 

@@ -1,6 +1,6 @@
 // The site reads every version label and download link from here.
 const version = '0.6.0'
-const published = false
+const published = true
 const files = `https://github.com/Fanorisky/RookLang/releases/download/v${version}`
 
 export const release = {
@@ -9,11 +9,11 @@ export const release = {
   label: published ? `Rook ${version}` : `Rook ${version} (development build)`,
   page: `https://github.com/Fanorisky/RookLang/releases/tag/v${version}`,
   linux: `${files}/rook-${version}-linux-x86_64.tar.gz`,
-  linuxSize: '9.6 MB',
+  linuxSize: '10.3 MB',
   windows: `${files}/rook-${version}-windows-x86_64.zip`,
-  windowsSize: '10.3 MB',
+  windowsSize: '10.9 MB',
   source: `${files}/rook-${version}-source.tar.gz`,
-  sourceSize: '5.1 MB',
+  sourceSize: '5.2 MB',
   checksums: `${files}/rook-${version}-SHA256SUMS.txt`,
   windowsChecksums: `${files}/rook-${version}-windows-SHA256SUMS.txt`
 }
