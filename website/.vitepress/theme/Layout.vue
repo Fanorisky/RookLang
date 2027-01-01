@@ -31,7 +31,7 @@ const footer = [
     ['Native plugins', '/documentation/plugins.html']
   ] },
   { title: 'Use', links: [
-    ['Download', '/download.html'],
+    ['Get Rook', '/download.html'],
     ['Packages', '/packages.html'],
     ['Targets', '/targets.html'],
     ['Changelog', '/changelog.html']

@@ -17,7 +17,7 @@ The CLI creates `hello/rook.json`, `hello/src/main.rk`, and a `.gitignore` for `
 
 Commands accept a source file, project directory, or manifest. Omitting the path selects the current directory. Without a manifest, the CLI looks for `main.rk`, then `main.rook`, in the selected directory. Output goes to `out/` by default. Use `-o` to select another path.
 
-Existing `.rook` sources work alongside `.rk`. To migrate a project, rename the files and change `entry` in `rook.json` to match. Imports already omit the extension. An explicit path, including a manifest entry, selects that exact file.
+You can migrate a `.rook` project one file at a time. Rename `src/helper.rook` to `src/helper.rk` and leave `import helper` alone. If both files are present, the [import](language.md#modules-and-imports) picks `helper.rk`. When you rename the main file, update `entry` in `rook.json` and any scripts that pass its path to `rook`. An explicit path selects that exact file. Run `rook check` and `rook test` from the project directory to check the move.
 
 | Command | Result |
 | --- | --- |
@@ -38,6 +38,16 @@ The run, build, disassembly, and bundle commands also accept bytecode. When bund
 Pass application arguments after `--`, for example `rook run hello -- input.txt --verbose`. This also works with `rook debug`, `rook test`, `castlevm hello/out/hello.rbc`, and the native executable, which also takes words without a dash and without the separator. The program reads the arguments with [`env.args()`](application.md#environment-and-time). Put toolchain and runtime flags before the separator.
 
 `rook run --watch` reloads changed sources between frames. It sets the environment variable `ROOK_WATCH=1` so that a platform can detect live reloading. Every `rook run` sets `ROOK_RUN=1`, which lets a platform offer tools that a finished program does not need. With `--target PLATFORM`, the tool of the platform sends the changes to the device.
+
+## Browser playground
+
+The [playground](https://fanorisky.github.io/RookLang/playground.html) starts at `main.rk`. Press **Run** or **Ctrl+Enter** to run the program. If the file has tests and no `main`, **Run** runs the tests. When you have both, choose **More → Run the tests**.
+
+- Choose **Add a file** beside the tabs and name it `shapes.rk`. Put `fn area(side: Int) -> Int { return side * side }` in it. In `main.rk`, add `import shapes` at the top and `print(area(4))` inside `main`. For projects with a manifest or package dependencies, use the command line.
+- Each run starts with a fresh copy of the files in the editor. A program can read a tab called `notes.txt` with `fs.readText("notes.txt")`. Writes during the run leave the tab unchanged and disappear when the run ends.
+- Edits stay in this browser. **More → Download this file** saves the active tab. **Copy link** shares the whole program, including data files. Check their contents before sharing.
+
+Opening an older saved program or link changes `.rook` names to `.rk` when the new names are available. If both versions exist, the editor keeps both tabs.
 
 ## Optimizing native builds
 
@@ -357,7 +367,13 @@ Stops are line-based. Statements on one line may share a stop. A variable can ke
 
 `rook debug --json` is for editors. The [CastleVM documentation](https://github.com/Fanorisky/CastleVM/blob/main/docs/runtime.md#debugger-protocol) describes its messages.
 
-`--profile` writes function counts, instruction counts, and inclusive timings to standard error. During VM runs it also emits `Castle GC event` lines with live heap counts before and after collection, reclaimed objects, and pause time. Time includes nested calls and frame waits, so adding the function time column overcounts total duration. `--limit` counts Rook instructions, including native builds before C optimization. It does not limit allocations or the cost of a single host call.
+`rook run . --profile` selects the interpreter and writes function counts, instruction counts and timings to standard error. Each function's time includes nested calls and frame waits. Adding those times together counts the same work more than once.
+
+For each collection, the VM writes a `Castle GC event` line. Read `pause_ms` for the length of the pause. The heap sizes before and after count managed objects, as does `heapSize()`. A single large byte buffer can change memory use considerably without adding many objects. Calling `collect()` pauses the current thread and changes the timing of later collections.
+
+To measure a game with the JIT running, use the [Castrel frame report](https://fanorisky.github.io/CastrelEngine/guide/frame-times.html). C++ hosts can read [CastleVM's collection counters](https://github.com/Fanorisky/CastleVM/blob/main/docs/runtime.md#measuring-collection-pauses) between frames.
+
+`--limit` counts Rook instructions, including native builds before C optimization. It does not limit allocations or the cost of a single host call.
 
 ## Editor integration
 
@@ -369,12 +385,21 @@ References and rename cover all files of the project, also tests and files that 
 
 ## Installation and updates
 
-The installers for [Linux](https://fanorisky.github.io/RookLang/install.sh) and [Windows](https://fanorisky.github.io/RookLang/install.ps1) download a release from GitHub, compare its SHA-256 checksum and start the new compiler once before they switch to it. They need no administrator rights.
+Open the [browser playground](#browser-playground) to try Rook right away. For a local compiler, follow the [source build instructions](https://fanorisky.github.io/RookLang/download.html#source). The recursive clone includes CastleVM. If you cloned the repository without submodules, run the first command below before configuring CMake.
 
 ```sh
-curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh
-curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh -s -- --version 0.5.0 --no-path
+git submodule update --init --recursive
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j 2
+export PATH="$PWD/build:$PATH"
+rook run examples/hello.rk
 ```
+
+After pulling changes, repeat these commands from the repository root. The `export` applies to the current shell.
+
+### Published SDKs
+
+When a binary SDK is available, [Get Rook](https://fanorisky.github.io/RookLang/download.html) lists its installers. They download the chosen release from GitHub, compare its SHA-256 checksum and start the new compiler once before switching to it. They need no administrator rights.
 
 | Linux | Windows | Effect |
 | --- | --- | --- |

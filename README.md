@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://fanorisky.github.io/RookLang/">Website</a> ·
+  <a href="https://fanorisky.github.io/RookLang/playground.html">Playground</a> ·
   <a href="docs/language.md">Language guide</a> ·
   <a href="docs/collections.md">Standard library</a> ·
   <a href="docs/toolchain.md">Toolchain</a> ·
@@ -43,7 +44,7 @@ fn main() {
 }
 ```
 
-If you add a variant to `Shape`, the compiler reports every `match` that does not handle it.
+[Run this example in your browser](https://fanorisky.github.io/RookLang/playground.html#shapes) or [build Rook locally](#installing-rook). If you add a variant to `Shape`, the compiler reports every `match` that does not handle it.
 
 ## Targets
 
@@ -57,31 +58,11 @@ CI builds and tests Rook on Linux and Windows with MinGW-w64. The macOS job runs
 
 ## Installing Rook
 
-On Linux x86_64, run this in a terminal. It installs into `~/.rook` without root.
-
-```sh
-curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh
-```
-
-On Windows, use PowerShell.
-
-```powershell
-irm https://fanorisky.github.io/RookLang/install.ps1 | iex
-```
-
-Install the newest release later, look for one without installing it, or select a version. The version before stays on disk, so going back needs no download.
-
-```sh
-rook upgrade
-rook upgrade --check
-rook upgrade --version 0.5.0
-```
-
-The [toolchain guide](docs/toolchain.md#installation-and-updates) lists the installer options. The archives are on the [releases page](https://github.com/Fanorisky/RookLang/releases), and you can also build Rook from source.
+Use a recursive Git clone to build the current compiler with its matching version of CastleVM. [Get Rook](https://fanorisky.github.io/RookLang/download.html) lists the available builds.
 
 ### Build on Linux
 
-You need a C11 and C++20 compiler, CMake 3.20 or newer, Ninja, and nlohmann/json 3.9 or newer. The tests also use Python 3.9 or newer, Git, and OpenSSL. On Debian or Ubuntu:
+You need Git, C11 and C++20 compilers, CMake 3.20 or newer, Ninja and nlohmann/json 3.9 or newer. The tests also use Python 3.9 or newer and OpenSSL. On Debian or Ubuntu, run these commands in a terminal.
 
 ```sh
 sudo apt install build-essential cmake ninja-build nlohmann-json3-dev python3 git openssl
@@ -93,12 +74,12 @@ export PATH="$PWD/build:$PATH"
 rook run examples/hello.rk
 ```
 
-Run the test suite with `ctest --test-dir build --output-on-failure -j 2`. After pulling updates, run `git submodule update --init --recursive`.
+The last command prints `Hello, Rook!` and `fib(10) = 55`. The `export` line puts the build on your path for this terminal session. Run the test suite with `ctest --test-dir build --output-on-failure -j 2`. After pulling updates, run `git submodule update --init --recursive` and rebuild.
 
 ### Build on macOS and Windows
 
-- **macOS:** install `gcc`, `ninja`, `nlohmann-json`, and `openssl@3` with Homebrew. Set `CC` and `CXX` to the versioned Homebrew GCC and G++, then use the same CMake commands.
-- **Windows:** use an MSYS2 MinGW-w64 shell with the GCC, CMake, Ninja, and nlohmann-json packages. Executables built this way use the MinGW runtime.
+- On **macOS**, run `brew install gcc cmake ninja nlohmann-json openssl@3`. Set `CC` and `CXX` to the versioned Homebrew GCC and G++, then follow the Linux instructions starting at `git clone`.
+- On **Windows**, use an MSYS2 MINGW64 shell with Git, GCC, CMake and Ninja. The [Windows build script](.github/windows.sh) shows how to install the nlohmann/json headers before configuring Rook.
 
 ## Getting started
 

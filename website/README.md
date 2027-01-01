@@ -16,7 +16,7 @@ Run `npm run build` to validate the production site. The default deployment base
 
 ## Content
 
-- Version labels and download links come from `.vitepress/theme/release.mjs`. Change that file when a release is published.
+- Set `published` in `.vitepress/theme/release.mjs` to `false` while the SDK is a draft. The site then directs visitors to the playground and the recursive Git build. After verifying that the release, both SDK archives, the source archive and checksums are public, update the version and sizes and set `published` to `true`. Rebuild the site and run `node scripts/check-site.mjs` to check the selected mode.
 - The programs on the site live in `samples/`. Each `.out` file holds real output. Run `ROOK_BIN=/path/to/rook npm run samples` to check them, and add `-- --update` to record new output. The check only compiles `release.rk`, and skips `ledger/`, which needs `--trust-plugins` and a C compiler. Record those two by hand.
 - The manuals come from `docs/`, and `.vitepress/theme/manuals.mjs` puts them into the menu. `docs/library.md` is written by `tools/library-reference.py`. After a build, `node scripts/check-docs.mjs` tests that every manual is in the menu and that all links work.
 - The Packages page reads `registry/index.json`. Preparation also writes that file to `public/registry/` and to `public/registry.git`, a static Git repository that `rook search` and `rook add` fetch.

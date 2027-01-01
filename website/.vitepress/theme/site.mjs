@@ -5,5 +5,5 @@ export const nav = [
   { text: 'Tour', href: '/tour.html', icon: 'compass' },
   { text: 'Docs', href: '/documentation/', icon: 'book-open' },
   { text: 'Packages', href: '/packages.html', icon: 'package' },
-  { text: 'Download', href: '/download.html', icon: 'download' }
+  { text: 'Get Rook', href: '/download.html', icon: 'download' }
 ]

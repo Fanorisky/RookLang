@@ -61,9 +61,23 @@ const answerWith = (page, text) => page.once('dialog', dialog => dialog.accept(t
 async function versions() {
   const page = await open('download.html')
   const links = await page.locator('main a, #content a').evaluateAll(all => all.map(a => a.href).filter(href => href.includes('/releases/download/')))
-  assert.ok(links.length >= 3 && links.every(link => link.includes(release.version)), 'All downloads belong to ' + release.version)
+  if (release.published) {
+    assert.ok(links.length >= 3 && links.every(link => link.includes(release.version)), 'All downloads belong to ' + release.version)
+  } else {
+    assert.equal(links.length, 0, 'A draft SDK has no public archives')
+    assert.equal(await seen(page, '.page-hero a[href$="/playground.html"]'), 1)
+    assert.equal(await seen(page, '.page-hero a[href="#source"]'), 1)
+    const commands = await page.locator('#source pre').textContent()
+    assert.ok(commands.includes('git clone --recurse-submodules https://github.com/Fanorisky/RookLang.git'))
+    assert.ok(commands.includes('cmake --build build') && commands.includes('rook run examples/hello.rk'))
+    assert.doesNotMatch(await page.locator('main').textContent(), /install\.(sh|ps1)|rook upgrade/)
+    await page.goto(home)
+    assert.equal(await seen(page, '.hero-copy a[href$="/playground.html"]'), 1)
+    assert.equal(await seen(page, '.hero-copy a[href$="/download.html"]'), 1)
+    assert.doesNotMatch(await page.locator('main').textContent(), /install\.(sh|ps1)|rook upgrade/)
+  }
   await page.goto(home + 'tour.html')
-  assert.match(await page.locator('.page-hero').textContent(), new RegExp(release.label.replaceAll('.', '\\.')))
+  assert.ok((await page.locator('.page-hero').textContent()).includes(release.label))
   await done(page)
 }
 

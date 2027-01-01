@@ -1,4 +1,4 @@
 ---
-title: Download
-description: Download the Rook SDK for Linux, or build Rook from source on Linux, Windows and macOS.
+title: Get Rook
+description: Try Rook in your browser or build the compiler and CastleVM from source on Linux, Windows and macOS.
 ---

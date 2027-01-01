@@ -311,14 +311,18 @@ The compiler evaluates these expressions in a separate VM with a budget of one m
 
 ```rook
 @asset("png", "jpg")
-fn load(path: String, scale: Int = 1) -> Int { return path.length * scale }
+fn load(path: String = "hero.png", scale: Int = 1) -> Int { return path.length * scale }
 
-fn main() { print(load("${"hero"}.png")) }
+fn main() { print(load()) }
 ```
 
 `@asset(...)` before a function or method says that its first `String` parameter names a file in the project's `assets` directory, with one of the listed extensions. `@asset()` accepts any file. `rook check`, `build`, `bundle` and `test` report a name that does not exist, differs in upper and lower case, or has another extension. `rook run` prints a warning and starts anyway.
 
-A function name after the extensions examines the text of the file as well:
+Here `load()` checks `assets/hero.png`. If the file is missing, the error points to the default path in the declaration. Calling `load("ship.jpg")` checks only `assets/ship.jpg`. The same rule applies when a method inherits a default from its base class.
+
+Rook can check string literals and constants. It skips names built at runtime, such as `load("${name}.png")`. It also skips packages and loose files without an `assets` directory.
+
+You can also name a function that examines the text of the file.
 
 ```rook
 private fn check(type: String, text: String) -> [String] {
@@ -333,10 +337,6 @@ fn main() { print(story("intro.txt")) }
 ```
 
 Rook runs `check` while it compiles, without access to files, the network or `extern` functions, and with a limit on instructions. It returns groups of four strings. `["error", message, "", ""]` reports a mistake, and a message that starts with a JSON path such as `$[2].name` points to that value. `["id", "", type, id]` declares an id, and `["link", path, type, id]` requires one. If the marked function is generic, `check` has the same type parameters, and `type` is the first type argument.
-
-An omitted path uses the default from the declaration, including one inherited by an override. Rook checks that default only when a call uses it. Passing a path explicitly checks the supplied path instead.
-
-Only string literals and constants are checked. A name that is put together while the program runs, as above, is not. Packages and loose files without an `assets` directory are skipped.
 
 ## Generated code
 

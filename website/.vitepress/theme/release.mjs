@@ -1,10 +1,12 @@
 // The site reads every version label and download link from here.
 const version = '0.5.0'
+const published = false
 const files = `https://github.com/Fanorisky/RookLang/releases/download/v${version}`
 
 export const release = {
   version,
-  label: `Rook ${version}`,
+  published,
+  label: published ? `Rook ${version}` : `Rook ${version} (development build)`,
   page: `https://github.com/Fanorisky/RookLang/releases/tag/v${version}`,
   linux: `${files}/rook-${version}-linux-x86_64.tar.gz`,
   linuxSize: '9.6 MB',
@@ -17,5 +19,11 @@ export const release = {
 }
 export const install = {
   linux: 'curl -fsSL https://fanorisky.github.io/RookLang/install.sh | sh',
-  windows: 'irm https://fanorisky.github.io/RookLang/install.ps1 | iex'
+  windows: 'irm https://fanorisky.github.io/RookLang/install.ps1 | iex',
+  source: `git clone --recurse-submodules https://github.com/Fanorisky/RookLang.git
+cd RookLang
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j 2
+export PATH="$PWD/build:$PATH"
+rook run examples/hello.rk`
 }

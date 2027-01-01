@@ -1,5 +1,6 @@
 <script setup>
 import { withBase } from 'vitepress'
+import { release } from './release.mjs'
 
 const groups = [
   { title: 'Run and compile', items: [
@@ -7,8 +8,8 @@ const groups = [
     ['Native C11', 'Available', 'rook build --native compiles the same source to an executable.']
   ] },
   { title: 'Computers', lead: 'These systems run the compiler, CastleVM and native programs.', items: [
-    ['Linux', 'Available', 'CI covers x86_64 with glibc. A ready-made SDK is on the download page.'],
-    ['Windows', 'Available', 'Install a ready SDK on x86-64. Native builds use the GCC of MSYS2.'],
+    ['Linux', 'Available', release.published ? 'CI covers x86_64 with glibc. A ready-made SDK is on the download page.' : 'CI covers x86_64 with glibc. Build from a recursive Git clone with CMake and Ninja.'],
+    ['Windows', 'Available', release.published ? 'Install a ready SDK on x86-64. Native builds use the GCC of MSYS2.' : 'Build from source in an MSYS2 MINGW64 shell with GCC.'],
     ['macOS', 'Available', 'Build with Homebrew GCC, Ninja and nlohmann-json. Set CC and CXX to the versioned GCC tools.']
   ] },
   { title: 'Phones and browsers', lead: 'Reached through Castrel Engine, which packages Rook applications for these systems.', items: [
@@ -36,7 +37,7 @@ const tuples = [
     <section class="page-hero">
       <div class="wrap">
         <h1>Targets</h1>
-        <p>Where Rook programs run today, and how far each target has been tested.</p>
+        <p>Where Rook programs run today, and how far each target has been tested. <a :href="withBase('/download.html#source')">Build from source</a></p>
       </div>
     </section>
     <section class="band">

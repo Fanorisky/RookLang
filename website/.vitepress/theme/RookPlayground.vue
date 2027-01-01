@@ -243,7 +243,7 @@ function addFile() {
   const name = prompt('Name of the new file, such as shapes.rk or notes.txt')?.trim()
   if (!name) return
   if (!validName(name) || name in files.value) {
-    notice.value = 'Choose a new name that ends with .rk, .txt, .json or .csv'
+    notice.value = 'Choose an unused name ending in .rk, .rook, .txt, .json or .csv'
     return
   }
   files.value[name] = ''
@@ -418,6 +418,7 @@ onBeforeUnmount(() => {
           <button v-if="hasTests" type="button" @click="start('test')"><Icon name="check" />Run the tests</button>
           <button type="button" @click="download"><Icon name="download" />Download this file</button>
           <button type="button" @click="menu = ''; editor.format()"><Icon name="braces" />Format the code</button>
+          <a :href="withBase('/documentation/toolchain.html#browser-playground')" target="_blank" rel="noopener"><Icon name="book-open" />Playground help</a>
           <a :href="withBase('/playground/licenses.txt')" target="_blank"><Icon name="file-text" />Licenses</a>
         </div>
       </div>

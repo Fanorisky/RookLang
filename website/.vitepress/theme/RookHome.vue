@@ -97,9 +97,13 @@ const commands = [
         <div class="hero-copy">
           <h1>A general-purpose language for tools, services and native apps</h1>
           <p>Rook checks your types, compiles your program to machine code the moment you run it, and builds the same source into a native executable when you ship.</p>
-          <div class="actions">
+          <div v-if="release.published" class="actions">
             <a class="btn" :href="withBase('/download.html')">Get Rook</a>
             <a class="btn btn-quiet" :href="withBase('/tour.html')">Take the tour</a>
+          </div>
+          <div v-else class="actions">
+            <a class="btn" :href="withBase('/playground.html')">Try in browser</a>
+            <a class="btn btn-quiet" :href="withBase('/download.html')">Build from source</a>
           </div>
           <p class="hero-note">{{ release.label }}. Free and open source under the MIT license.</p>
         </div>
@@ -211,18 +215,20 @@ const commands = [
     <section class="band board start">
       <div class="wrap split">
         <div>
-          <h2>Start your first project</h2>
-          <p>Install Rook with one command on Linux and Windows. On macOS, build it from source.</p>
+          <h2>{{ release.published ? 'Start your first project' : 'Run Rook locally' }}</h2>
+          <p v-if="release.published">Install Rook with one command on Linux and Windows. On macOS, build it from source.</p>
+          <p v-else>Clone the repository with CastleVM, build the compiler and run the example. The build guide lists the tools you need for Linux, Windows and macOS.</p>
           <div class="actions">
-            <a class="btn" :href="withBase('/download.html')">Get Rook</a>
+            <a class="btn" :href="withBase('/download.html')">{{ release.published ? 'Get Rook' : 'Build guide' }}</a>
             <a class="btn btn-quiet" :href="withBase('/documentation/language.html')">Read the language guide</a>
           </div>
         </div>
-        <RookShell title="Terminal" :text="`${install.linux}
+        <RookShell v-if="release.published" title="Terminal" :text="`${install.linux}
 rook new hello
 rook run hello
 rook test hello
 rook build hello --native`" />
+        <RookShell v-else title="Linux" :text="install.source" />
       </div>
     </section>
   </main>

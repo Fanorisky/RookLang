@@ -179,10 +179,22 @@ Patterns support alternatives, groups `(...)`, `(?:...)` and `(?<name>...)`, cla
 - `await time.sleep(ms)` pauses one task while others continue.
 - `time.now() -> time.DateTime` returns the current date and time in UTC. `time.fromUnixMillis` and `time.toUnixMillis` convert between the two forms, `time.format` writes ISO 8601 text, and `time.parse` reads it as `core.Result<time.DateTime, String>`. `time.weekday(date)` returns 0 for Sunday. Local time zones are not available.
 
-Years outside 0000 through 9999 take a sign and six to nine digits. For example,
-`time.parse("0000-01-01T00:00:00+01:00")` returns the instant that `time.format`
-writes as `-000001-12-31T23:00:00.000Z`. Parsing fails if the UTC instant falls
-outside the range of signed 64-bit Unix milliseconds.
+`time.parse` converts a numeric offset to UTC. A time without an offset is already UTC. Formatting always writes milliseconds and `Z`. Converting to UTC can change the year, so `time.format` uses a sign and six to nine digits for years outside 0000 through 9999.
+
+```rook
+import core
+import time
+
+test "an offset moves the date into the next year" {
+    let instant = core.expect(time.parse("9999-12-31T23:30:00-01:00"))
+    let text = time.format(instant)
+    assert(text == "+010000-01-01T00:30:00.000Z", text)
+    let again = core.expect(time.parse(text))
+    assert(time.toUnixMillis(again) == time.toUnixMillis(instant), "same instant")
+}
+```
+
+At the other end, `0000-01-01T00:00:00+01:00` becomes `-000001-12-31T23:00:00.000Z`. Parsing returns `Err` for negative zero (`-000000`) or an instant outside the range of signed 64-bit Unix milliseconds.
 
 ## Digests and encodings
 

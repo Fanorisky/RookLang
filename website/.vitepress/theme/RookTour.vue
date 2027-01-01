@@ -12,7 +12,7 @@ const steps = [
   { id: 'missing', title: 'When a case is missing', text: 'Add a variant and forget to handle it, and the program no longer compiles. The error names the variant.', ...sample('overdue'), mark: 'Overdue', error: true },
   { id: 'structs', title: 'Structs and operators', text: 'Structs are values, so assigning one makes a copy. They can define operators such as +.', ...sample('structs') },
   { id: 'classes', title: 'Classes', text: 'Classes are shared by reference and support inheritance. An override has to say so.', ...sample('classes') },
-  { id: 'generics', title: 'Generics', text: 'Functions and types can take type parameters. The compiler builds a version for each type you use.', ...sample('generics') },
+  { id: 'generics', title: 'Generics', text: 'Here map turns a Box<Int> into a Box<String>. Rook catches a missing return even in an unused method. It checks operations that depend on T and U when a call supplies those types.', ...sample('generics') },
   { id: 'closures', title: 'Closures', text: 'A function can return another function that remembers the variables around it.', ...sample('closures') },
   { id: 'coroutines', title: 'Coroutines', text: 'A coroutine pauses at each yield and continues when it is resumed. A for loop can read its values one at a time.', ...sample('coroutines') },
   { id: 'async', title: 'Async and await', text: 'A task gives way to others at each yield or await. Here two tasks take turns. Processes and HTTP requests work this way too.', ...sample('async') },

@@ -54,12 +54,14 @@ Functions, methods, and constructors accept default values. Extern functions, op
 | `Float` | Double-precision number. Examples include `1.25` and `1e-3`. An `Int` or `Float32` converts to `Float` when required. |
 | `Float32` | Single-precision number. Use `float32(x)` to narrow a `Float`. An `Int` converts through `Float` when a `Float32` is required. |
 | `Bool` | Conditions require `true` or `false`. Numbers have no implicit truth value. |
-| `String` | UTF-8 text in double quotes. Concatenation uses `+`. Interpolation evaluates expressions from left to right and uses the built-in string conversion even when a local is named `str`. |
+| `String` | UTF-8 text in double quotes. Concatenation uses `+`. Interpolation evaluates expressions from left to right. |
 | `Void` | A function result with no value. A variable cannot store `Void`. |
 
 Integer division truncates toward zero. The remainder has the sign of the dividend. Dividing the minimum integer by `-1` returns the minimum integer. Division by zero and out-of-range conversions to `Int` raise runtime errors. Use `int(x)` to truncate a float.
 
 Use `\n`, `\r`, `\t`, `\"`, and `\\` for escapes. Write `\${x}` for literal interpolation syntax. Both `.length` and `substring(text, start, count)` count Unicode scalar values. `Bytes.length` still counts bytes. Rook has no null literal. Use [`Option<T>`](collections.md) to represent a missing value.
+
+Interpolation uses the built-in conversion. If you [rename](toolchain.md#editor-integration) a local function to `str`, `"${42}"` still produces `"42"`. An explicit call such as `"${str(42)}"` uses the local function.
 
 ### Choosing a floating-point type
 
@@ -235,6 +237,8 @@ Classes and arrays have reference semantics. Their default equality compares ide
 ## Modules and imports
 
 An import such as `import world.player` looks for `world/player.rk`, then `world/player.rook`, in each search directory. The compiler loads each file once, whatever name reaches it.
+
+Directory order comes first. For example, `import helper` in `src/shop/menu.rk` finds `src/shop/helper.rook` before `src/helper.rk`. You can [rename source files](toolchain.md#project-layout) without changing the import.
 
 ```text
 import enemies                  // Enemy()
