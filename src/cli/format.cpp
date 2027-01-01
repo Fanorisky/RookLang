@@ -71,7 +71,7 @@ int formatFiles(const std::vector<std::string>& args) {
             if (!in) throw std::runtime_error("cannot open " + path.string());
             std::string text{std::istreambuf_iterator<char>(in), {}};
             in.close();
-            auto result = format(path.string(), text);
+            auto result = rook::format(path.string(), text);
             if (result == text) continue;
             if (check)
                 status = 1;
