@@ -79,7 +79,7 @@ The last command prints `Hello, Rook!` and `fib(10) = 55`. The `export` line put
 ### Build on macOS and Windows
 
 - On **macOS**, run `brew install gcc cmake ninja nlohmann-json openssl@3`. Set `CC` and `CXX` to the versioned Homebrew GCC and G++, then follow the Linux instructions starting at `git clone`.
-- On **Windows**, use an MSYS2 MINGW64 shell with Git, GCC, CMake and Ninja. The [Windows build script](.github/windows.sh) shows how to install the nlohmann/json headers before configuring Rook.
+- On **Windows**, use an MSYS2 MINGW64 shell with Git, GCC, CMake and Ninja. The [Windows build script](https://github.com/Fanorisky/RookLang/blob/main/.github/windows.sh) shows how to install the nlohmann/json headers before configuring Rook.
 
 ## Getting started
 
